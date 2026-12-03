@@ -177,8 +177,12 @@ class Operator(QExpr):
         return self**(-1)
 
     def __mul__(self, other):
+        from sympy.physics.quantum.dagger import Dagger
 
         if isinstance(other, IdentityOperator):
+            # If this is a Dagger operator, return the daggered operator
+            if isinstance(self, Dagger):
+                return self
             return self
 
         return Mul(self, other)
@@ -306,8 +310,12 @@ class IdentityOperator(Operator):
         return r'{\mathcal{I}}'
 
     def __mul__(self, other):
+        from sympy.physics.quantum.dagger import Dagger
 
         if isinstance(other, Operator):
+            # If the operator is a Dagger operator, return the daggered operator
+            if isinstance(other, Dagger):
+                return other
             return other
 
         return Mul(self, other)
