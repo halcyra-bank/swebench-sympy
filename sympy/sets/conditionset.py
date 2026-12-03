@@ -243,7 +243,10 @@ class ConditionSet(Set):
         cond = self.condition.subs(old, new)
         base = self.base_set.subs(old, new)
         if cond is S.true:
-            return ConditionSet(new, Contains(new, base), base)
+            if isinstance(new, Symbol):
+                return ConditionSet(new, Contains(new, base), base)
+            else:
+                return base
         return self.func(self.sym, cond, base)
 
     def dummy_eq(self, other, symbol=None):
