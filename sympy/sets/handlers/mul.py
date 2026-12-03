@@ -1,34 +1,27 @@
-from __future__ import annotations
 from sympy.core import Basic, Expr
-from sympy.core.numbers import oo, Infinity, NegativeInfinity
-from sympy.core.singleton import S
+from sympy.core.numbers import oo
 from sympy.core.symbol import symbols
-from sympy.multipledispatch import Dispatcher
+from sympy.multipledispatch import dispatch
 from sympy.sets.setexpr import set_mul
-from sympy.sets.sets import Interval, Set, FiniteSet
-
+from sympy.sets.sets import Interval, Set
 
 _x, _y = symbols("x y")
 
 
-_set_mul = Dispatcher('_set_mul')
-_set_div = Dispatcher('_set_div')
-
-
-@_set_mul.register(Basic, Basic)
-def _(x, y):
+@dispatch(Basic, Basic)  # type: ignore # noqa:F811
+def _set_mul(x, y): # noqa:F811
     return None
 
-@_set_mul.register(Set, Set)
-def _(x, y):
+@dispatch(Set, Set)  # type: ignore # noqa:F811
+def _set_mul(x, y): # noqa:F811
     return None
 
-@_set_mul.register(Expr, Expr)
-def _(x, y):
+@dispatch(Expr, Expr)  # type: ignore # noqa:F811
+def _set_mul(x, y): # noqa:F811
     return x*y
 
-@_set_mul.register(Interval, Interval)
-def _(x, y):
+@dispatch(Interval, Interval)  # type: ignore # noqa:F811
+def _set_mul(x, y): # noqa:F811
     """
     Multiplications in interval arithmetic
     https://en.wikipedia.org/wiki/Interval_arithmetic
@@ -50,20 +43,20 @@ def _(x, y):
         maxopen
     )
 
-@_set_div.register(Basic, Basic)
-def _(x, y):
+@dispatch(Basic, Basic)  # type: ignore # noqa:F811
+def _set_div(x, y): # noqa:F811
     return None
 
-@_set_div.register(Expr, Expr)
-def _(x, y):
+@dispatch(Expr, Expr)  # type: ignore # noqa:F811
+def _set_div(x, y): # noqa:F811
     return x/y
 
-@_set_div.register(Set, Set)
-def _(x, y):
+@dispatch(Set, Set)  # type: ignore # noqa:F811 # noqa:F811
+def _set_div(x, y): # noqa:F811
     return None
 
-@_set_div.register(Interval, Interval)
-def _(x, y):
+@dispatch(Interval, Interval)  # type: ignore # noqa:F811
+def _set_div(x, y): # noqa:F811
     """
     Divisions in interval arithmetic
     https://en.wikipedia.org/wiki/Interval_arithmetic
@@ -79,23 +72,3 @@ def _(x, y):
     else:
         s1 = 1/y.end
     return set_mul(x, Interval(s1, s2, y.right_open, y.left_open))
-
-
-@_set_mul.register(Interval, Infinity)
-@_set_mul.register(Interval, NegativeInfinity)
-def _(x, y):
-    negative = x.start.is_extended_negative
-    positive = x.end.is_extended_positive
-    zero = x.contains(0)
-    if (negative is None or positive is None or
-            zero not in (S.true, S.false)):
-        return None
-
-    values = []
-    if negative:
-        values.append(-y)
-    if zero is S.true:
-        values.append(S.NaN)
-    if positive:
-        values.append(y)
-    return FiniteSet(*values)

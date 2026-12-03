@@ -24,7 +24,7 @@ Examples
 ========
 
 >>> from sympy.stats import P, E, variance, Die, Normal
->>> from sympy import simplify
+>>> from sympy import Eq, simplify
 >>> X, Y = Die('X', 6), Die('Y', 6) # Define two six sided dice
 >>> Z = Normal('Z', 0, 1) # Declare a Normal random variable with mean 0, std 1
 >>> P(X>3) # Probability X is greater than 3
@@ -79,12 +79,12 @@ exp(-x)
 >>> from sympy import Lambda
 >>> dist = DiscreteDistributionHandmade(Lambda(x, pdf), set=S.Naturals)
 >>> dist.pdf(x)
-(1/2)**(x - 1)/2
+2**(1 - x)/2
 
 3. If you want to create a Finite Random Variable:
 
 >>> from sympy.stats import FiniteRV, P, E
->>> from sympy import Rational, Eq
+>>> from sympy import Rational
 >>> pmf = {1: Rational(1, 3), 2: Rational(1, 6), 3: Rational(1, 4), 4: Rational(1, 4)}
 >>> X = FiniteRV('X', pmf)
 >>> E(X)
@@ -99,7 +99,6 @@ exp(-x)
 >>> dist.pmf(x)
 Lambda(x, Piecewise((1/3, Eq(x, 1)), (1/6, Eq(x, 2)), (1/4, Eq(x, 3) | Eq(x, 4)), (0, True)))
 """
-from __future__ import annotations
 
 __all__ = [
     'P', 'E', 'H', 'density', 'where', 'given', 'sample', 'cdf','median',
@@ -114,12 +113,12 @@ __all__ = [
     'FiniteDistributionHandmade',
 
     'ContinuousRV', 'Arcsin', 'Benini', 'Beta', 'BetaNoncentral', 'BetaPrime',
-    'BoundedPareto', 'Cauchy', 'Chi', 'ChiNoncentral', 'ChiSquared', 'Dagum', 'Davis', 'Erlang',
+    'BoundedPareto', 'Cauchy', 'Chi', 'ChiNoncentral', 'ChiSquared', 'Dagum', 'Erlang',
     'ExGaussian', 'Exponential', 'ExponentialPower', 'FDistribution',
     'FisherZ', 'Frechet', 'Gamma', 'GammaInverse', 'Gompertz', 'Gumbel',
     'Kumaraswamy', 'Laplace', 'Levy', 'Logistic','LogCauchy', 'LogLogistic', 'LogitNormal', 'LogNormal', 'Lomax',
     'Moyal', 'Maxwell', 'Nakagami', 'Normal', 'GaussianInverse', 'Pareto', 'PowerFunction',
-    'QuadraticU', 'RaisedCosine', 'Rayleigh','Reciprocal', 'SkewNormal', 'StudentT', 'ShiftedGompertz',
+    'QuadraticU', 'RaisedCosine', 'Rayleigh','Reciprocal', 'StudentT', 'ShiftedGompertz',
     'Trapezoidal', 'Triangular', 'Uniform', 'UniformSum', 'VonMises', 'Wald',
     'Weibull', 'WignerSemicircle', 'ContinuousDistributionHandmade',
 
@@ -164,12 +163,12 @@ from .frv_types import (FiniteRV, DiscreteUniform, Die, Bernoulli, Coin,
 
 from .crv_types import (ContinuousRV, Arcsin, Benini, Beta, BetaNoncentral,
         BetaPrime, BoundedPareto, Cauchy, Chi, ChiNoncentral, ChiSquared,
-        Dagum, Davis, Erlang, ExGaussian, Exponential, ExponentialPower,
+        Dagum, Erlang, ExGaussian, Exponential, ExponentialPower,
         FDistribution, FisherZ, Frechet, Gamma, GammaInverse, GaussianInverse,
         Gompertz, Gumbel, Kumaraswamy, Laplace, Levy, Logistic, LogCauchy,
         LogLogistic, LogitNormal, LogNormal, Lomax, Maxwell, Moyal, Nakagami,
         Normal, Pareto, QuadraticU, RaisedCosine, Rayleigh, Reciprocal,
-        SkewNormal, StudentT, PowerFunction, ShiftedGompertz, Trapezoidal, Triangular,
+        StudentT, PowerFunction, ShiftedGompertz, Trapezoidal, Triangular,
         Uniform, UniformSum, VonMises, Wald, Weibull, WignerSemicircle,
         ContinuousDistributionHandmade)
 

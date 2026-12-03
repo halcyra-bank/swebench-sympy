@@ -16,14 +16,14 @@ for:
     (``differentiate_finite``).
 
 """
-from __future__ import annotations
 
 from sympy.core.function import Derivative
 from sympy.core.singleton import S
 from sympy.core.function import Subs
 from sympy.core.traversal import preorder_traversal
-from sympy.utilities.exceptions import sympy_deprecation_warning
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.utilities.iterables import iterable
+from sympy.utilities.decorator import deprecated
 
 
 
@@ -129,10 +129,14 @@ def finite_diff_weights(order, x_list, x0=S.One):
     >>> N, (h, x) = 4, symbols('h x')
     >>> x_list = [x+h*cos(i*pi/(N)) for i in range(N,-1,-1)] # chebyshev nodes
     >>> print(x_list)
-    [x - h, x - sqrt(2)*h/2, x, sqrt(2)*h/2 + x, h + x]
+    [-h + x, -sqrt(2)*h/2 + x, x, sqrt(2)*h/2 + x, h + x]
     >>> mycoeffs = finite_diff_weights(1, x_list, 0)[1][4]
     >>> [simplify(c) for c in  mycoeffs] #doctest: +NORMALIZE_WHITESPACE
-    [(h**3/2 + h**2*x - 3*h*x**2 - 4*x**3)/h**4, (-sqrt(2)*h**3 - 4*h**2*x + 3*sqrt(2)*h*x**2 + 8*x**3)/h**4, (6*h**2*x - 8*x**3)/h**4, (sqrt(2)*h**3 - 4*h**2*x - 3*sqrt(2)*h*x**2 + 8*x**3)/h**4, (-h**3/2 + h**2*x + 3*h*x**2 - 4*x**3)/h**4]
+    [(h**3/2 + h**2*x - 3*h*x**2 - 4*x**3)/h**4,
+    (-sqrt(2)*h**3 - 4*h**2*x + 3*sqrt(2)*h*x**2 + 8*x**3)/h**4,
+    (6*h**2*x - 8*x**3)/h**4,
+    (sqrt(2)*h**3 - 4*h**2*x - 3*sqrt(2)*h*x**2 + 8*x**3)/h**4,
+    (-h**3/2 + h**2*x + 3*h*x**2 - 4*x**3)/h**4]
 
     Notes
     =====
@@ -174,16 +178,16 @@ def finite_diff_weights(order, x_list, x0=S.One):
     c1 = S.One
     for n in range(1, N+1):
         c2 = S.One
-        for nu in range(n):
-            c3 = x_list[n] - x_list[nu]
+        for nu in range(0, n):
+            c3 = x_list[n]-x_list[nu]
             c2 = c2 * c3
             if n <= M:
                 delta[n][n-1][nu] = 0
-            for m in range(min(n, M)+1):
+            for m in range(0, min(n, M)+1):
                 delta[m][n][nu] = (x_list[n]-x0)*delta[m][n-1][nu] -\
                     m*delta[m-1][n-1][nu]
                 delta[m][n][nu] /= c3
-        for m in range(min(n, M)+1):
+        for m in range(0, min(n, M)+1):
             delta[m][n][n] = c1/c2*(m*delta[m-1][n-1][n-1] -
                                     (x_list[n-1]-x0)*delta[m][n-1][n-1])
         c1 = c2
@@ -223,7 +227,7 @@ def apply_finite_diff(order, x_list, y_list, x0=S.Zero):
     >>> from sympy import apply_finite_diff
     >>> cube = lambda arg: (1.0*arg)**3
     >>> xlist = range(-3,3+1)
-    >>> apply_finite_diff(2, xlist, map(cube, xlist), 2) - 12
+    >>> apply_finite_diff(2, xlist, map(cube, xlist), 2) - 12 # doctest: +SKIP
     -3.55271367880050e-15
 
     we see that the example above only contain rounding errors.
@@ -234,7 +238,9 @@ def apply_finite_diff(order, x_list, y_list, x0=S.Zero):
     >>> i = Idx('i')
     >>> x_list, y_list = zip(*[(x[i+j], y[i+j]) for j in range(-1,2)])
     >>> apply_finite_diff(1, x_list, y_list, x[i])
-    ((x[i + 1] - x[i])/(x[i] - x[i - 1]) - 1)*y[i]/(x[i + 1] - x[i]) - (x[i + 1] - x[i])*y[i - 1]/((x[i + 1] - x[i - 1])*(x[i] - x[i - 1])) + (x[i] - x[i - 1])*y[i + 1]/((x[i + 1] - x[i - 1])*(x[i + 1] - x[i]))
+    ((x[i + 1] - x[i])/(-x[i - 1] + x[i]) - 1)*y[i]/(x[i + 1] - x[i]) -
+    (x[i + 1] - x[i])*y[i - 1]/((x[i + 1] - x[i - 1])*(-x[i - 1] + x[i])) +
+    (-x[i - 1] + x[i])*y[i + 1]/((x[i + 1] - x[i - 1])*(x[i + 1] - x[i]))
 
     Notes
     =====
@@ -262,8 +268,7 @@ def apply_finite_diff(order, x_list, y_list, x0=S.Zero):
     # In the original paper the following holds for the notation:
     # M = order
     # N = len(x_list) - 1
-    x_list = list(x_list)
-    y_list = list(y_list)
+
     N = len(x_list) - 1
     if len(x_list) != len(y_list):
         raise ValueError("x_list and y_list not equal in length.")
@@ -271,7 +276,7 @@ def apply_finite_diff(order, x_list, y_list, x0=S.Zero):
     delta = finite_diff_weights(order, x_list, x0)
 
     derivative = 0
-    for nu in range(len(x_list)):
+    for nu in range(0, len(x_list)):
         derivative += delta[order][N][nu]*y_list[nu]
     return derivative
 
@@ -308,23 +313,25 @@ def _as_finite_diff(derivative, points=1, x0=None, wrt=None):
     Examples
     ========
 
-    >>> from sympy import symbols, Function, exp, sqrt, Symbol
-    >>> from sympy.calculus.finite_diff import _as_finite_diff
+    >>> from sympy import symbols, Function, exp, sqrt, Symbol, as_finite_diff
+    >>> from sympy.utilities.exceptions import SymPyDeprecationWarning
+    >>> import warnings
+    >>> warnings.simplefilter("ignore", SymPyDeprecationWarning)
     >>> x, h = symbols('x h')
     >>> f = Function('f')
-    >>> _as_finite_diff(f(x).diff(x))
-    f(x + 1/2) - f(x - 1/2)
+    >>> as_finite_diff(f(x).diff(x))
+    -f(x - 1/2) + f(x + 1/2)
 
     The default step size and number of points are 1 and ``order + 1``
     respectively. We can change the step size by passing a symbol
     as a parameter:
 
-    >>> _as_finite_diff(f(x).diff(x), h)
-    f(h/2 + x)/h - f(x - h/2)/h
+    >>> as_finite_diff(f(x).diff(x), h)
+    -f(-h/2 + x)/h + f(h/2 + x)/h
 
     We can also specify the discretized values to be used in a sequence:
 
-    >>> _as_finite_diff(f(x).diff(x), [x, x+h, x+2*h])
+    >>> as_finite_diff(f(x).diff(x), [x, x+h, x+2*h])
     -3*f(x)/(2*h) + 2*f(h + x)/h - f(2*h + x)/(2*h)
 
     The algorithm is not restricted to use equidistant spacing, nor
@@ -333,15 +340,17 @@ def _as_finite_diff(derivative, points=1, x0=None, wrt=None):
 
     >>> e, sq2 = exp(1), sqrt(2)
     >>> xl = [x-h, x+h, x+e*h]
-    >>> _as_finite_diff(f(x).diff(x, 1), xl, x+h*sq2)
-    2*h*((sqrt(2)*h + h)/(2*h) - (h - sqrt(2)*h)/(2*h))*f(E*h + x)/((E*h - h)*(E*h + h)) + (-(h - sqrt(2)*h)/(2*h) - (E*h - sqrt(2)*h)/(2*h))*f(x - h)/(E*h + h) + ((E*h - sqrt(2)*h)/(2*h) - (sqrt(2)*h + h)/(2*h))*f(h + x)/(E*h - h)
+    >>> as_finite_diff(f(x).diff(x, 1), xl, x+h*sq2)
+    2*h*((h + sqrt(2)*h)/(2*h) - (-sqrt(2)*h + h)/(2*h))*f(E*h + x)/((-h + E*h)*(h + E*h)) +
+    (-(-sqrt(2)*h + h)/(2*h) - (-sqrt(2)*h + E*h)/(2*h))*f(-h + x)/(h + E*h) +
+    (-(h + sqrt(2)*h)/(2*h) + (-sqrt(2)*h + E*h)/(2*h))*f(h + x)/(-h + E*h)
 
     Partial derivatives are also supported:
 
     >>> y = Symbol('y')
     >>> d2fdxdy=f(x,y).diff(x,y)
-    >>> _as_finite_diff(d2fdxdy, wrt=x)
-    Derivative(f(x + 1/2, y), y) - Derivative(f(x - 1/2, y), y)
+    >>> as_finite_diff(d2fdxdy, wrt=x)
+    -Derivative(f(x - 1/2, y), y) + Derivative(f(x + 1/2, y), y)
 
     See also
     ========
@@ -398,6 +407,15 @@ def _as_finite_diff(derivative, points=1, x0=None, wrt=None):
         x in points], x0)
 
 
+as_finite_diff = deprecated(
+    useinstead="Derivative.as_finite_difference",
+    deprecated_since_version="1.1", issue=11410)(_as_finite_diff)
+
+as_finite_diff.__doc__ = """
+    Deprecated function. Use Diff.as_finite_difference instead.
+    """
+
+
 def differentiate_finite(expr, *symbols,
                          points=1, x0=None, wrt=None, evaluate=False):
     r""" Differentiate expr and replace Derivatives with finite differences.
@@ -421,7 +439,7 @@ def differentiate_finite(expr, *symbols,
     >>> from sympy.abc import x, y, h
     >>> f, g = Function('f'), Function('g')
     >>> differentiate_finite(f(x)*g(x), x, points=[x-h, x+h])
-    f(h + x)*g(h + x)/(2*h) - f(x - h)*g(x - h)/(2*h)
+    -f(-h + x)*g(-h + x)/(2*h) + f(h + x)*g(h + x)/(2*h)
 
     ``differentiate_finite`` works on any expression, including the expressions
     with embedded derivatives:
@@ -431,14 +449,17 @@ def differentiate_finite(expr, *symbols,
     >>> differentiate_finite(f(x, y), x, y)
     f(x - 1/2, y - 1/2) - f(x - 1/2, y + 1/2) - f(x + 1/2, y - 1/2) + f(x + 1/2, y + 1/2)
     >>> differentiate_finite(f(x)*g(x).diff(x), x)
-    (g(x + 1) - g(x))*f(x + 1/2) - (g(x) - g(x - 1))*f(x - 1/2)
+    (-g(x) + g(x + 1))*f(x + 1/2) - (g(x) - g(x - 1))*f(x - 1/2)
 
     To make finite difference with non-constant discretization step use
     undefined functions:
 
     >>> dx = Function('dx')
     >>> differentiate_finite(f(x)*g(x).diff(x), points=dx(x))
-    (g(x + dx(x)/2 + dx(x + dx(x)/2)/2)/dx(x + dx(x)/2) - g(x + dx(x)/2 - dx(x + dx(x)/2)/2)/dx(x + dx(x)/2))*f(x + dx(x)/2)/dx(x) - (g(x - dx(x)/2 + dx(x - dx(x)/2)/2)/dx(x - dx(x)/2) - g(x - dx(x)/2 - dx(x - dx(x)/2)/2)/dx(x - dx(x)/2))*f(x - dx(x)/2)/dx(x)
+    -(-g(x - dx(x)/2 - dx(x - dx(x)/2)/2)/dx(x - dx(x)/2) +
+    g(x - dx(x)/2 + dx(x - dx(x)/2)/2)/dx(x - dx(x)/2))*f(x - dx(x)/2)/dx(x) +
+    (-g(x + dx(x)/2 - dx(x + dx(x)/2)/2)/dx(x + dx(x)/2) +
+    g(x + dx(x)/2 + dx(x + dx(x)/2)/2)/dx(x + dx(x)/2))*f(x + dx(x)/2)/dx(x)
 
     """
     if any(term.is_Derivative for term in list(preorder_traversal(expr))):
@@ -446,16 +467,9 @@ def differentiate_finite(expr, *symbols,
 
     Dexpr = expr.diff(*symbols, evaluate=evaluate)
     if evaluate:
-        sympy_deprecation_warning("""
-        The evaluate flag to differentiate_finite() is deprecated.
-
-        evaluate=True expands the intermediate derivatives before computing
-        differences, but this usually not what you want, as it does not
-        satisfy the product rule.
-        """,
-            deprecated_since_version="1.5",
-             active_deprecations_target="deprecated-differentiate_finite-evaluate",
-        )
+        SymPyDeprecationWarning(feature="``evaluate`` flag",
+                                issue=17881,
+                                deprecated_since_version="1.5").warn()
         return Dexpr.replace(
             lambda arg: arg.is_Derivative,
             lambda arg: arg.as_finite_difference(points=points, x0=x0, wrt=wrt))

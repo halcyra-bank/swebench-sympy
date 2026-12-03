@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.assumptions.cnf import EncodedCNF
 
 
@@ -9,8 +8,8 @@ def pycosat_satisfiable(expr, all_models=False):
         exprs.add_prop(expr)
         expr = exprs
 
-    # Return UNSAT when False (encoded as 0) or empty clause is present in the CNF
-    if {0} in expr.data or set() in expr.data:
+    # Return UNSAT when False (encoded as 0) is present in the CNF
+    if {0} in expr.data:
         if all_models:
             return (f for f in [False])
         return False
@@ -20,8 +19,7 @@ def pycosat_satisfiable(expr, all_models=False):
         result = (r != "UNSAT")
         if not result:
             return result
-        res = {expr.symbols[abs(lit) - 1]: lit > 0 for lit in r}
-        return {True: True} if res == {} else res
+        return {expr.symbols[abs(lit) - 1]: lit > 0 for lit in r}
     else:
         r = pycosat.itersolve(expr.data)
         result = (r != "UNSAT")
@@ -34,8 +32,7 @@ def pycosat_satisfiable(expr, all_models=False):
             try:
                 while True:
                     sol = next(results)
-                    res = {expr.symbols[abs(lit) - 1]: lit > 0 for lit in sol}
-                    yield {True: True} if res == {} else res
+                    yield {expr.symbols[abs(lit) - 1]: lit > 0 for lit in sol}
                     satisfiable = True
             except StopIteration:
                 if not satisfiable:

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.basic import Basic
 from sympy.core.containers import (Dict, Tuple)
 from sympy.core.expr import Expr
@@ -11,8 +10,6 @@ from sympy.printing.defaults import Printable
 
 import itertools
 from collections.abc import Iterable
-
-from sympy.utilities.decorator import deprecated
 
 
 class ArrayKind(Kind):
@@ -74,11 +71,11 @@ class ArrayKind(Kind):
         return obj
 
     def __repr__(self):
-        return f"ArrayKind({self.element_kind})"
+        return "ArrayKind(%s)" % self.element_kind
 
     @classmethod
     def _union(cls, kinds) -> 'ArrayKind':
-        elem_kinds = {e.kind for e in kinds}
+        elem_kinds = set(e.kind for e in kinds)
         if len(elem_kinds) == 1:
             elemkind, = elem_kinds
         else:
@@ -87,7 +84,7 @@ class ArrayKind(Kind):
 
 
 class NDimArray(Printable):
-    """N-dimensional array.
+    """
 
     Examples
     ========
@@ -146,24 +143,19 @@ class NDimArray(Printable):
         from sympy.tensor.array import ImmutableDenseNDimArray
         return ImmutableDenseNDimArray(iterable, shape, **kwargs)
 
-    def __getitem__(self, index):
-        raise NotImplementedError("A subclass of NDimArray should implement __getitem__")
-
     def _parse_index(self, index):
         if isinstance(index, (SYMPY_INTS, Integer)):
-            if index >= self._loop_size:
-                raise ValueError("Only a tuple index is accepted")
-            return index
+            raise ValueError("Only a tuple index is accepted")
 
         if self._loop_size == 0:
-            raise ValueError("Index not valid with an empty array")
+            raise ValueError("Index not valide with an empty array")
 
-        if len(index) != self._ndim:
+        if len(index) != self._rank:
             raise ValueError('Wrong number of array axes')
 
         real_index = 0
         # check if input index can exist in current indexing
-        for i in range(self._ndim):
+        for i in range(self._rank):
             if (index[i] >= self.shape[i]) or (index[i] < -self.shape[i]):
                 raise ValueError('Index ' + str(index) + ' out of border')
             if index[i] < 0:
@@ -174,7 +166,7 @@ class NDimArray(Printable):
 
     def _get_tuple_index(self, integer_index):
         index = []
-        for sh in reversed(self.shape):
+        for i, sh in enumerate(reversed(self.shape)):
             index.append(integer_index % sh)
             integer_index //= sh
         index.reverse()
@@ -192,7 +184,7 @@ class NDimArray(Printable):
         return None
 
     def _setter_iterable_check(self, value):
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         if isinstance(value, (Iterable, MatrixBase, NDimArray)):
             raise NotImplementedError
 
@@ -201,9 +193,6 @@ class NDimArray(Printable):
         def f(pointer):
             if not isinstance(pointer, Iterable):
                 return [pointer], ()
-
-            if len(pointer) == 0:
-                return [], (0,)
 
             result = []
             elems, shapes = zip(*[f(i) for i in pointer])
@@ -217,7 +206,7 @@ class NDimArray(Printable):
 
     @classmethod
     def _handle_ndarray_creation_inputs(cls, iterable=None, shape=None, **kwargs):
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         from sympy.tensor.array import SparseNDimArray
 
         if shape is None:
@@ -246,7 +235,7 @@ class NDimArray(Printable):
 
         if isinstance(iterable, (Dict, dict)) and shape is not None:
             new_dict = iterable.copy()
-            for k in new_dict:
+            for k, v in new_dict.items():
                 if isinstance(k, (tuple, Tuple)):
                     new_key = 0
                     for i, idx in enumerate(k):
@@ -294,25 +283,20 @@ class NDimArray(Printable):
         """
         return self._shape
 
-    @deprecated("Use .ndim instead", deprecated_since_version="1.15", active_deprecations_target="ndim-array-rank")
     def rank(self):
-        return self.ndim
-
-    @property
-    def ndim(self):
         """
-        Returns number of dimensions of array.
+        Returns rank of array.
 
         Examples
         ========
 
         >>> from sympy import MutableDenseNDimArray
         >>> a = MutableDenseNDimArray.zeros(3,4,5,6,3)
-        >>> a.ndim
+        >>> a.rank()
         5
 
         """
-        return self._ndim
+        return self._rank
 
     def diff(self, *args, **kwargs):
         """
@@ -332,11 +316,9 @@ class NDimArray(Printable):
         kwargs.setdefault('evaluate', True)
         return ArrayDerivative(self.as_immutable(), *args, **kwargs)
 
-    def _eval_derivative(self, arg):
-        # Types are (arg: scalar, self: array); differentiate each
-        # element of the array with respect to arg (compare
-        # MatrixBase._eval_derivative).
-        return self.applyfunc(lambda x: x.diff(arg))
+    def _eval_derivative(self, base):
+        # Types are (base: scalar, self: array)
+        return self.applyfunc(lambda x: base.diff(x))
 
     def _eval_derivative_n_times(self, s, n):
         return Basic._eval_derivative_n_times(self, s, n)
@@ -370,10 +352,9 @@ class NDimArray(Printable):
             sh //= shape_left[0]
             return "[" + ", ".join([f(sh, shape_left[1:], i+e*sh, i+(e+1)*sh) for e in range(shape_left[0])]) + "]" # + "\n"*len(shape_left)
 
-        if self.ndim == 0:
+        if self.rank() == 0:
             return printer._print(self[()])
-        if 0 in self.shape:
-            return f"{self.__class__.__name__}([], {self.shape})"
+
         return f(self._loop_size, self.shape, 0, self._loop_size)
 
     def tolist(self):
@@ -428,7 +409,7 @@ class NDimArray(Printable):
         return type(self)(result_list, self.shape)
 
     def __mul__(self, other):
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         from sympy.tensor.array import SparseNDimArray
         from sympy.tensor.array.arrayop import Flatten
 
@@ -445,7 +426,7 @@ class NDimArray(Printable):
         return type(self)(result_list, self.shape)
 
     def __rmul__(self, other):
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         from sympy.tensor.array import SparseNDimArray
         from sympy.tensor.array.arrayop import Flatten
 
@@ -462,7 +443,7 @@ class NDimArray(Printable):
         return type(self)(result_list, self.shape)
 
     def __truediv__(self, other):
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         from sympy.tensor.array import SparseNDimArray
         from sympy.tensor.array.arrayop import Flatten
 
@@ -536,7 +517,7 @@ class NDimArray(Printable):
         return not self == other
 
     def _eval_transpose(self):
-        if self.ndim != 2:
+        if self.rank() != 2:
             raise ValueError("array rank not 2")
         from .arrayop import permutedims
         return permutedims(self, (1, 0))
@@ -586,13 +567,13 @@ class NDimArray(Printable):
 
     def _check_index_for_getitem(self, index):
         if isinstance(index, (SYMPY_INTS, Integer, slice)):
-            index = (index,)
+            index = (index, )
 
-        if len(index) < self.ndim:
-            index = tuple(index) + \
-                          tuple(slice(None) for i in range(len(index), self.ndim))
+        if len(index) < self.rank():
+            index = tuple([i for i in index] + \
+                          [slice(None) for i in range(len(index), self.rank())])
 
-        if len(index) > self.ndim:
+        if len(index) > self.rank():
             raise ValueError('Dimension of index greater than rank of array')
 
         return index

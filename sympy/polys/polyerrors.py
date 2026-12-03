@@ -1,5 +1,4 @@
 """Definitions of common exceptions for `polys` module. """
-from __future__ import annotations
 
 
 from sympy.utilities import public
@@ -10,14 +9,6 @@ class BasePolynomialError(Exception):
 
     def new(self, *args):
         raise NotImplementedError("abstract base class")
-
-    def __eq__(self, other):
-        if type(self) is not type(other):
-            return NotImplemented
-        return self.args == other.args
-
-    def __hash__(self):
-        return hash((type(self), self.args))
 
 @public
 class ExactQuotientFailed(BasePolynomialError):
@@ -127,12 +118,6 @@ class PolynomialError(BasePolynomialError):
 @public
 class UnificationFailed(BasePolynomialError):
     pass
-
-@public
-class UnsolvableFactorError(BasePolynomialError):
-    """Raised if ``roots`` is called with strict=True and a polynomial
-     having a factor whose solutions are not expressible in radicals
-     is encountered."""
 
 @public
 class GeneratorsError(BasePolynomialError):

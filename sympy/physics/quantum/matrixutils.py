@@ -1,12 +1,9 @@
 """Utilities to deal with sympy.Matrix, numpy and scipy.sparse."""
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
 
 from sympy.core.expr import Expr
 from sympy.core.numbers import I
 from sympy.core.singleton import S
-from sympy.matrices.matrixbase import MatrixBase
+from sympy.matrices.matrices import MatrixBase
 from sympy.matrices import eye, zeros
 from sympy.external import import_module
 
@@ -26,36 +23,30 @@ __all__ = [
     'matrix_zeros'
 ]
 
-# Conditionally define the base classes for NumPy and SciPy sparse arrays and
-# matrices for use in isinstance tests.  Sparse matrices are included here so
-# that they continue to be accepted as inputs even though the functions in
-# this module create sparse arrays.
+# Conditionally define the base classes for numpy and scipy.sparse arrays
+# for use in isinstance tests.
 
 np = import_module('numpy')
-if TYPE_CHECKING:
-    from numpy import ndarray as numpy_ndarray
-elif not np:
+if not np:
     class numpy_ndarray:
         pass
 else:
-    numpy_ndarray = np.ndarray
+    numpy_ndarray = np.ndarray  # type: ignore
 
 scipy = import_module('scipy', import_kwargs={'fromlist': ['sparse']})
-if TYPE_CHECKING:
-    from scipy import sparse
-    from scipy.sparse import sparray as scipy_sparse_matrix
-elif not scipy:
+if not scipy:
     class scipy_sparse_matrix:
         pass
     sparse = None
 else:
     sparse = scipy.sparse
-    if hasattr(sparse, 'sparray'):
-        # Since SciPy 1.11 sparse arrays and matrices have separate bases.
-        scipy_sparse_matrix = (sparse.sparray, sparse.spmatrix)
-    else:
-        # In SciPy 1.8-1.10 sparse arrays inherit from spmatrix.
-        scipy_sparse_matrix = sparse.spmatrix
+    # Try to find spmatrix.
+    if hasattr(sparse, 'base'):
+        # Newer versions have it under scipy.sparse.base.
+        scipy_sparse_matrix = sparse.base.spmatrix  # type: ignore
+    elif hasattr(sparse, 'sparse'):
+        # Older versions have it under scipy.sparse.sparse.
+        scipy_sparse_matrix = sparse.sparse.spmatrix  # type: ignore
 
 
 def sympy_to_numpy(m, **options):
@@ -64,7 +55,7 @@ def sympy_to_numpy(m, **options):
         raise ImportError
     dtype = options.get('dtype', 'complex')
     if isinstance(m, MatrixBase):
-        return np.array(m.tolist(), dtype=dtype)
+        return np.matrix(m.tolist(), dtype=dtype)
     elif isinstance(m, Expr):
         if m.is_Number or m.is_NumberSymbol or m == I:
             return complex(m)
@@ -72,13 +63,12 @@ def sympy_to_numpy(m, **options):
 
 
 def sympy_to_scipy_sparse(m, **options):
-    """Convert a SymPy Matrix/complex number to a SciPy sparse array or
-    scalar."""
+    """Convert a SymPy Matrix/complex number to a numpy matrix or scalar."""
     if not np or not sparse:
         raise ImportError
     dtype = options.get('dtype', 'complex')
     if isinstance(m, MatrixBase):
-        return sparse.csr_array(np.array(m.tolist(), dtype=dtype))
+        return sparse.csr_matrix(np.matrix(m.tolist(), dtype=dtype))
     elif isinstance(m, Expr):
         if m.is_Number or m.is_NumberSymbol or m == I:
             return complex(m)
@@ -86,7 +76,7 @@ def sympy_to_scipy_sparse(m, **options):
 
 
 def scipy_sparse_to_sympy(m, **options):
-    """Convert a SciPy sparse array or matrix to a SymPy matrix."""
+    """Convert a scipy.sparse matrix to a SymPy matrix."""
     return MatrixBase(m.todense())
 
 
@@ -121,14 +111,14 @@ def to_numpy(m, **options):
 
 
 def to_scipy_sparse(m, **options):
-    """Convert a SymPy/NumPy matrix to a SciPy sparse array."""
+    """Convert a sympy/numpy matrix to a scipy.sparse matrix."""
     dtype = options.get('dtype', 'complex')
     if isinstance(m, (MatrixBase, Expr)):
         return sympy_to_scipy_sparse(m, dtype=dtype)
     elif isinstance(m, numpy_ndarray):
         if not sparse:
             raise ImportError
-        return sparse.csr_array(m)
+        return sparse.csr_matrix(m)
     elif isinstance(m, scipy_sparse_matrix):
         return m
     raise TypeError('Expected sympy/numpy/scipy.sparse matrix, got: %r' % m)
@@ -154,7 +144,7 @@ def matrix_dagger(e):
     raise TypeError('Expected sympy/numpy/scipy.sparse matrix, got: %r' % e)
 
 
-# TODO: Move this into sympy.matrices.
+# TODO: Move this into sympy.matricies.
 def _sympy_tensor_product(*matrices):
     """Compute the kronecker product of a sequence of SymPy Matrices.
     """
@@ -182,7 +172,7 @@ def _scipy_sparse_tensor_product(*product):
         answer = sparse.kron(answer, item)
     # The final matrices will just be multiplied, so csr is a good final
     # sparse format.
-    return sparse.csr_array(answer)
+    return sparse.csr_matrix(answer)
 
 
 def matrix_tensor_product(*product):
@@ -199,16 +189,14 @@ def _numpy_eye(n):
     """numpy version of complex eye."""
     if not np:
         raise ImportError
-    return np.array(np.eye(n, dtype='complex'))
+    return np.matrix(np.eye(n, dtype='complex'))
 
 
 def _scipy_sparse_eye(n):
     """scipy.sparse version of complex eye."""
     if not sparse:
         raise ImportError
-    indices = np.arange(n)
-    return sparse.csr_array(
-        (np.ones(n, dtype='complex'), (indices, indices)), shape=(n, n))
+    return sparse.eye(n, n, dtype='complex')
 
 
 def matrix_eye(n, **options):
@@ -238,9 +226,9 @@ def _scipy_sparse_zeros(m, n, **options):
     if not sparse:
         raise ImportError
     if spmatrix == 'lil':
-        return sparse.lil_array((m, n), dtype=dtype)
+        return sparse.lil_matrix((m, n), dtype=dtype)
     elif spmatrix == 'csr':
-        return sparse.csr_array((m, n), dtype=dtype)
+        return sparse.csr_matrix((m, n), dtype=dtype)
 
 
 def matrix_zeros(m, n, **options):

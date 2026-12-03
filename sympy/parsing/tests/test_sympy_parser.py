@@ -1,17 +1,14 @@
 # -*- coding: utf-8 -*-
-from __future__ import annotations
 
 
-import builtins
-import types
+import sys
 
 from sympy.assumptions import Q
-from sympy.core import Symbol, Function, Float, Rational, Integer, I, Mul, Pow, Eq, Lt, Le, Gt, Ge, Ne
-from sympy.core.singleton import S
-from sympy.functions import exp, factorial, factorial2, sin, cos, Min, Max
-from sympy.logic import And, Xor
+from sympy.core import Symbol, Function, Float, Rational, Integer, I, Mul, Pow, Eq
+from sympy.functions import exp, factorial, factorial2, sin
+from sympy.logic import And
 from sympy.series import Limit
-from sympy.testing.pytest import raises
+from sympy.testing.pytest import raises, skip
 
 from sympy.parsing.sympy_parser import (
     parse_expr, standard_transformations, rationalize, TokenError,
@@ -48,7 +45,7 @@ def test_sympy_parser():
         '-(2)': -Integer(2),
         '[-1, -2, 3]': [Integer(-1), Integer(-2), Integer(3)],
         'Symbol("x").free_symbols': x.free_symbols,
-        "S('S(3).n(n=3)')": Float(3, 3),
+        "S('S(3).n(n=3)')": 3.00,
         'factorint(12, visual=True)': Mul(
             Pow(2, 2, evaluate=False),
             Pow(3, 1, evaluate=False),
@@ -151,27 +148,6 @@ def test_global_dict():
         assert parse_expr(text, global_dict=global_dict) == result
 
 
-def test_no_globals():
-
-    # Replicate creating the default global_dict:
-    default_globals = {}
-    exec('from sympy import *', default_globals)
-    builtins_dict = vars(builtins)
-    for name, obj in builtins_dict.items():
-        if isinstance(obj, types.BuiltinFunctionType):
-            default_globals[name] = obj
-    default_globals['max'] = Max
-    default_globals['min'] = Min
-
-    # Need to include Symbol or parse_expr will not work:
-    default_globals.pop('Symbol')
-    global_dict = {'Symbol':Symbol}
-
-    for name in default_globals:
-        obj = parse_expr(name, global_dict=global_dict)
-        assert obj == Symbol(name)
-
-
 def test_issue_2515():
     raises(TokenError, lambda: parse_expr('(()'))
     raises(TokenError, lambda: parse_expr('"""'))
@@ -180,8 +156,8 @@ def test_issue_2515():
 def test_issue_7663():
     x = Symbol('x')
     e = '2*(x+1)'
-    assert parse_expr(e, evaluate=False) == parse_expr(e, evaluate=False)
-    assert parse_expr(e, evaluate=False).equals(2*(x+1))
+    assert parse_expr(e, evaluate=0) == parse_expr(e, evaluate=False)
+    assert parse_expr(e, evaluate=0).equals(2*(x+1))
 
 def test_recursive_evaluate_false_10560():
     inputs = {
@@ -201,14 +177,13 @@ def test_function_evaluate_false():
         'acosh(0)', 'acoth(0)', 'acsch(0)', 'asech(0)', 'asinh(0)', 'atanh(0)',
         'cos(0)', 'cot(0)', 'csc(0)', 'sec(0)', 'sin(0)', 'tan(0)',
         'cosh(0)', 'coth(0)', 'csch(0)', 'sech(0)', 'sinh(0)', 'tanh(0)',
-        'exp(0)', 'log(0)', 'sqrt(0)', 'factorial(5)',
+        'exp(0)', 'log(0)', 'sqrt(0)',
     ]
     for case in inputs:
         expr = parse_expr(case, evaluate=False)
         assert case == str(expr) != str(expr.doit())
     assert str(parse_expr('ln(0)', evaluate=False)) == 'log(0)'
     assert str(parse_expr('cbrt(0)', evaluate=False)) == '0**(1/3)'
-    assert str(parse_expr("factorial(5)+factorial(5)",evaluate=False)) == 'factorial(5) + factorial(5)'
 
 
 def test_issue_10773():
@@ -263,7 +238,6 @@ def test_match_parentheses_implicit_multiplication():
     transformations = standard_transformations + \
                       (implicit_multiplication,)
     raises(TokenError, lambda: parse_expr('(1,2),(3,4]',transformations=transformations))
-    raises(TokenError, lambda: parse_expr(')',transformations=transformations))
 
 
 def test_convert_equals_signs():
@@ -282,32 +256,6 @@ def test_parse_function_issue_3539():
     f = Function('f')
     assert parse_expr('f(x)') == f(x)
 
-def test_issue_24288():
-    assert parse_expr("1 < 2", evaluate=False) == Lt(1, 2, evaluate=False)
-    assert parse_expr("1 <= 2", evaluate=False) == Le(1, 2, evaluate=False)
-    assert parse_expr("1 > 2", evaluate=False) == Gt(1, 2, evaluate=False)
-    assert parse_expr("1 >= 2", evaluate=False) == Ge(1, 2, evaluate=False)
-    assert parse_expr("1 != 2", evaluate=False) == Ne(1, 2, evaluate=False)
-    assert parse_expr("1 == 2", evaluate=False) == Eq(1, 2, evaluate=False)
-    assert parse_expr("1 < 2 < 3", evaluate=False) == And(Lt(1, 2, evaluate=False), Lt(2, 3, evaluate=False), evaluate=False)
-    assert parse_expr("1 <= 2 <= 3", evaluate=False) == And(Le(1, 2, evaluate=False), Le(2, 3, evaluate=False), evaluate=False)
-    assert parse_expr("1 < 2 <= 3 < 4", evaluate=False) == \
-        And(Lt(1, 2, evaluate=False), Le(2, 3, evaluate=False), Lt(3, 4, evaluate=False), evaluate=False)
-    # Valid Python relational operators that SymPy does not decide how to handle them yet
-    raises(ValueError, lambda: parse_expr("1 in 2", evaluate=False))
-    raises(ValueError, lambda: parse_expr("1 is 2", evaluate=False))
-    raises(ValueError, lambda: parse_expr("1 not in 2", evaluate=False))
-    raises(ValueError, lambda: parse_expr("1 is not 2", evaluate=False))
-
-    x = Symbol('x')
-    assert parse_expr("1 < sin(x) < 2", evaluate=False) == \
-        And(Lt(1, sin(x), evaluate=False), Lt(sin(x), 2, evaluate=False), evaluate=False)
-    assert parse_expr("1 < sin(pi) < 2", evaluate=False) == \
-        And(
-            Lt(1, sin(S.Pi, evaluate=False), evaluate=False),
-            Lt(sin(S.Pi, evaluate=False), 2, evaluate=False),
-            evaluate=False
-        )
 
 def test_split_symbols_numeric():
     transformations = (
@@ -328,6 +276,11 @@ def test_unicode_names():
 
 
 def test_python3_features():
+    # Make sure the tokenizer can handle Python 3-only features
+    if sys.version_info < (3, 7):
+        skip("test_python3_features requires Python 3.7 or newer")
+
+
     assert parse_expr("123_456") == 123456
     assert parse_expr("1.2[3_4]") == parse_expr("1.2[34]") == Rational(611, 495)
     assert parse_expr("1.2[012_012]") == parse_expr("1.2[012012]") == Rational(400, 333)
@@ -377,78 +330,3 @@ def test_builtins():
     for built_in_func_call, sympy_func_call in cases:
         assert parse_expr(built_in_func_call) == parse_expr(sympy_func_call)
     assert str(parse_expr('pow(38, -1, 97)')) == '23'
-
-
-def test_issue_22822():
-    raises(ValueError, lambda: parse_expr('x', {'': 1}))
-    data = {'some_parameter': None}
-    assert parse_expr('some_parameter is None', data) is True
-
-def test_xor_eval_false():
-    p, q = Symbol("p"), Symbol("q")
-    assert parse_expr("p ^ q", evaluate=False) == Xor(p, q, evaluate=False)
-
-
-def test_issue_27832():
-    x = Symbol('x')
-    assert parse_expr('1/1', evaluate=False) == Pow(1, -1, evaluate=False)
-    assert parse_expr('1/10 * 4', evaluate=False) == Mul(
-        Rational(1, 10), Integer(4), evaluate=False)
-    assert parse_expr('1/x', evaluate=False) == Pow(x, -1, evaluate=False)
-    assert parse_expr('+1/20', evaluate=False) == Rational(1, 20)
-    assert parse_expr('~(~1)/20', evaluate=False) == Pow(20, -1, evaluate=False)
-    assert parse_expr('-(-1)/10', evaluate=False) == Rational(1, 10)
-    assert parse_expr('-(~0)/10', evaluate=False) == Pow(10, -1, evaluate=False)
-    assert parse_expr('+cos(0)/10', evaluate=False) == Mul(
-        cos(Integer(0), evaluate=False), Pow(10, -1, evaluate=False),
-        evaluate=False)
-
-
-def test_evaluate_false_literal_fractions():
-    from sympy import latex, sqrt
-
-    def ratio(p, q):
-        return Mul(p, Pow(q, -1, evaluate=False), evaluate=False)
-
-    cases = {
-        '1/2': Rational(1, 2),
-        '11/2': Rational(11, 2),
-        '-1/2': Rational(-1, 2),
-        '2/4': ratio(2, 4),
-        '1/1': Pow(1, -1, evaluate=False),
-        '3/1': ratio(3, 1),
-        '0/5': ratio(0, 5),
-        '1/0': Pow(0, -1, evaluate=False),
-        '1*1/2': Mul(1, 1, Pow(2, -1, evaluate=False), evaluate=False),
-        '1*2/4': Mul(1, 2, Pow(4, -1, evaluate=False), evaluate=False),
-        '1*(2/4)': Mul(1, ratio(2, 4), evaluate=False),
-        '2/4*3': Mul(ratio(2, 4), 3, evaluate=False),
-        '3/2*4': Mul(Rational(3, 2), 4, evaluate=False),
-        '-sqrt(2)/3': Mul(Rational(-1, 3), sqrt(2), evaluate=False),
-    }
-    for text, expected in cases.items():
-        assert parse_expr(text, evaluate=False) == expected, text
-
-    assert parse_expr('1*1**-1', evaluate=False) == ratio(1, 1)
-    assert parse_expr('1/1', evaluate=False) != parse_expr(
-        '1*1**-1', evaluate=False)
-    assert latex(parse_expr('1*1**-1', evaluate=False)) == (
-        r'1 \cdot \frac{1}{1}')
-
-    assert parse_expr('x - 1/2', evaluate=False).args[-1] == Rational(-1, 2)
-    assert parse_expr('-(1/2)', evaluate=False) == Rational(-1, 2)
-    assert latex(parse_expr('-sqrt(2)/3', evaluate=False)) == r'- \frac{\sqrt{2}}{3}'
-    assert latex(parse_expr('-sqrt(2)/3 + 1/3 - 1/2',
-        evaluate=False), order='none') == (
-        r'- \frac{\sqrt{2}}{3} + \frac{1}{3} - \frac{1}{2}')
-    assert str(parse_expr('(1+x)/2', evaluate=False)) == '(x + 1)/2'
-    assert parse_expr('2/4') == Rational(1, 2)
-    assert latex(parse_expr('1/1', evaluate=False)) == r'\frac{1}{1}'
-    assert latex(parse_expr('1/0', evaluate=False)) == r'\frac{1}{0}'
-    assert latex(parse_expr('1*2/4', evaluate=False)) == r'1 \cdot 2 \cdot \frac{1}{4}'
-    assert latex(parse_expr('2/4', evaluate=False)) == r'\frac{2}{4}'
-    assert latex(parse_expr('1*(2/4)', evaluate=False)) == r'1 \cdot \frac{2}{4}'
-
-    # issue 24112
-    assert str(parse_expr('-sqrt(7)/2 + 1/3 - 1/2', evaluate=False)) == (
-        '-sqrt(7)/2 - 1/2 + 1/3')

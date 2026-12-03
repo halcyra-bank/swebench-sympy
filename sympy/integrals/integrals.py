@@ -1,10 +1,9 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
+from typing import Tuple as tTuple
 
 from sympy.concrete.expr_with_limits import AddWithLimits
 from sympy.core.add import Add
 from sympy.core.basic import Basic
+from sympy.core.containers import Tuple
 from sympy.core.expr import Expr
 from sympy.core.exprtools import factor_terms
 from sympy.core.function import diff
@@ -13,7 +12,6 @@ from sympy.core.mul import Mul
 from sympy.core.numbers import oo, pi
 from sympy.core.relational import Ne
 from sympy.core.singleton import S
-from sympy.core.sorting import ordered
 from sympy.core.symbol import (Dummy, Symbol, Wild)
 from sympy.core.sympify import sympify
 from sympy.functions import Piecewise, sqrt, piecewise_fold, tan, cot, atan
@@ -21,205 +19,29 @@ from sympy.functions.elementary.exponential import log
 from sympy.functions.elementary.integers import floor
 from sympy.functions.elementary.complexes import Abs, sign
 from sympy.functions.elementary.miscellaneous import Min, Max
-from sympy.functions.special.singularity_functions import Heaviside
 from .rationaltools import ratint
 from sympy.matrices import MatrixBase
-from sympy.polys import Poly, PolynomialError, cancel
+from sympy.polys import Poly, PolynomialError
 from sympy.series.formal import FormalPowerSeries
 from sympy.series.limits import limit
 from sympy.series.order import Order
+from sympy.simplify.fu import sincos_to_sum
+from sympy.simplify.simplify import simplify
+from sympy.solvers.solvers import solve, posify
 from sympy.tensor.functions import shape
-from sympy.utilities.exceptions import sympy_deprecation_warning
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.utilities.iterables import is_sequence
 from sympy.utilities.misc import filldedent
-
-
-if TYPE_CHECKING:
-    from sympy.core.containers import Tuple
-    SymbolLimits = Expr | tuple[Expr, Expr] | tuple[Expr, Expr, Expr]
-
-
-def _add_atan_floor_terms(antideriv, x):
-    """
-    Make an antiderivative with respect to the real variable ``x`` continuous
-    at the poles of the ``tan`` and ``cot`` in its ``atan`` terms by adding
-    multiples of ``pi*floor(...)``.
-
-    Explanation
-    ===========
-
-    When ``a`` increases through a pole of ``tan(a)``, ``atan(c*tan(a) + d)``
-    jumps by ``-sign(c)*pi``, and at a pole of ``cot(a)``,
-    ``atan(c*cot(a) + d)`` jumps by ``sign(c)*pi``. These jumps are
-    canceled by ``sign(c)*pi*floor((a + pi/2)/pi)`` and
-    ``-sign(c)*pi*floor(a/pi)``, respectively, which vanish on the principal
-    branch of the tangent (see [1]_, eq. (3)). The argument of the ``atan``
-    may also be a linear combination of several ``tan`` and ``cot`` of linear
-    functions of ``x``, whose poles in common are corrected by a single term.
-
-    An ``atan`` is only corrected if ``antideriv`` is a polynomial in it
-    with coefficients not depending on ``x``, so that its jumps are constant
-    multiples of those of the ``atan``, and if the floor terms can be
-    determined: ``c`` must be real, with a sign that does not change with
-    ``x``, the rest of the argument must be finite at the poles, and if
-    several ``tan`` and ``cot`` are present, it must be possible to tell
-    which poles they have in common. Otherwise the ``atan``
-    remains discontinuous at its poles, and a definite integral computed
-    from the antiderivative is wrong if there is a pole between the limits:
-    Integral.doit() does not check for discontinuities of the
-    antiderivative between the limits in general. See [2]_.
-
-    Examples
-    ========
-
-    >>> from sympy import atan, tan, cot, Symbol
-    >>> from sympy.integrals.integrals import _add_atan_floor_terms
-    >>> x = Symbol('x', real=True)
-    >>> _add_atan_floor_terms(2*atan(3*tan(x/2)), x)
-    2*pi*floor((x/2 + pi/2)/pi) + 2*atan(3*tan(x/2))
-    >>> _add_atan_floor_terms(atan(cot(x) + x), x)
-    atan(x + cot(x)) - pi*floor(x/pi)
-    >>> _add_atan_floor_terms(atan(tan(x) + tan(3*x)), x)
-    pi*floor((3*x + pi/2)/pi) + atan(tan(x) + tan(3*x))
-    >>> _add_atan_floor_terms(atan(x*tan(x)), x)
-    atan(x*tan(x))
-
-    References
-    ==========
-
-    .. [1] D. J. Jeffrey and A. D. Rich, The evaluation of trigonometric
-           integrals avoiding spurious discontinuities, ACM Trans. Math.
-           Software 20 (1994), 124-135.
-    .. [2] https://github.com/sympy/sympy/pull/30558
-    """
-    if isinstance(antideriv, Piecewise):
-        return antideriv.func(*[(_add_atan_floor_terms(e, x), c)
-            for e, c in antideriv.args])
-    if not isinstance(antideriv, Expr) or not x.is_extended_real:
-        return antideriv
-    A = Dummy('A')
-    for atan_term in antideriv.atoms(atan):
-        correction = _atan_floor_correction(atan_term.args[0], x)
-        if correction is None:
-            continue
-        # The antiderivative must be a polynomial in the atan with constant
-        # coefficients, so that its jump at each pole, where the atan goes
-        # from pi/2 to -pi/2 or back, is a constant multiple of that of the
-        # atan
-        poly = antideriv.xreplace({atan_term: A}).as_poly(A)
-        if poly is None:
-            continue
-        coeffs = [cancel(c) for c in poly.all_coeffs()[:-1]]
-        if any(c.has(x) for c in coeffs):
-            continue
-        jump = Add(*[c*((pi/2)**k - (-pi/2)**k)
-            for k, c in enumerate(reversed(coeffs), 1)])/pi
-        if jump:
-            antideriv += jump*correction
-    return antideriv
-
-
-def _atan_floor_correction(atan_arg, x):
-    # The floor terms for atan(atan_arg) (see _add_atan_floor_terms()), or
-    # None if they cannot be determined.
-    parts = [i for i in ordered(atan_arg.atoms(tan, cot)) if i.has(x)]
-    if not parts:
-        return None
-    poly = atan_arg.as_poly(*parts)
-    if poly is None or poly.total_degree() > 1:
-        return None
-    # Each part has its poles where phi is an integer. As phi increases
-    # through a pole, coeff*part goes from sign(coeff)*oo to -sign(coeff)*oo.
-    d = poly.coeff_monomial(1)
-    n = Dummy('n', integer=True)
-    terms = []
-    for part in parts:
-        coeff = poly.coeff_monomial(part)
-        a = part.args[0]
-        if coeff.is_extended_real is not True or a.is_extended_real is not True:
-            return None
-        if d.has(x) and d.is_finite is not True:
-            # The rest of the argument must be finite at the poles of part
-            m = a.diff(x)
-            if m.has(x) or m.is_zero is not False:
-                return None
-            poles = (n*pi - a.subs(x, 0))/m
-            if isinstance(part, tan):
-                poles += pi/(2*m)
-            if d.subs(x, poles).is_finite is not True:
-                return None
-        if isinstance(part, tan):
-            terms.append((coeff, (a + pi/2)/pi))
-        else:
-            terms.append((-coeff, a/pi))
-    if len(terms) == 1:
-        coeff, phi = terms[0]
-        # The sign of the coefficient must not change
-        if sign(coeff).has(x):
-            return None
-        return sign(coeff)*pi*floor(phi)
-
-    # With phi = m*x + b, the poles are the lattice -b/m + Z/m. Parts with
-    # the same lattice are grouped. Two groups may have poles in common if
-    # neither of them has poles in common with a third.
-    groups = []
-    overlaps = []
-    for coeff, phi in terms:
-        m = phi.diff(x)
-        if coeff.has(x) or m.has(x) or m.is_zero is not False:
-            return None
-        x0, period = -phi.subs(x, 0)/m, 1/m
-        new = {'coeff': coeff, 'phi': phi, 'x0': x0, 'period': period}
-        new_overlaps = []
-        for group in groups:
-            ratio = group['period']/period
-            if not ratio.is_Rational:
-                return None
-            # The two lattices have a point in common iff the x0 differ by
-            # an integer multiple of common
-            common = period/ratio.q
-            shift = ((x0 - group['x0'])/common).expand()
-            if shift.is_integer is None:
-                return None
-            if not shift.is_integer:
-                continue
-            if abs(ratio) == 1:
-                group['coeff'] += ratio*coeff
-                break
-            # The common poles are where group['phi'] is k mod ratio.q
-            if ratio.q == 1:
-                k = 0
-            elif shift.is_Integer:
-                k = int(shift)*pow(ratio.p, -1, ratio.q) % ratio.q
-            else:
-                return None
-            new_overlaps.append((group, new, ratio, k))
-        else:
-            groups.append(new)
-            overlaps.extend(new_overlaps)
-    result = [sign(group['coeff'])*pi*floor(group['phi'])
-        for group in groups if group['coeff'].is_zero is not True]
-    seen = []
-    for g, h, ratio, k in overlaps:
-        if any(i is g or i is h for i in seen):
-            return None
-        seen.extend([g, h])
-        # At a common pole, the poles of the two groups add up to a pole
-        # with coefficient g['coeff'] + h['coeff']/ratio in terms of g['phi']
-        cg, ch = g['coeff'], h['coeff']/ratio
-        result.append((sign(cg + ch) - sign(cg) - sign(ch))*pi*floor(
-            (g['phi'] - k)/ratio.q))
-    return Add(*result)
 
 
 class Integral(AddWithLimits):
     """Represents unevaluated integral."""
 
-    __slots__ = ()
+    __slots__ = ('is_commutative',)
 
-    args: tuple[Expr, Tuple] # type: ignore
+    args: tTuple[Expr, Tuple]
 
-    def __new__(cls, function, *symbols, **assumptions) -> Integral:
+    def __new__(cls, function, *symbols, **assumptions):
         """Create an unevaluated integral.
 
         Explanation
@@ -265,14 +87,11 @@ class Integral(AddWithLimits):
             return function._eval_Integral(*symbols, **assumptions)
 
         if isinstance(function, Poly):
-            sympy_deprecation_warning(
-                """
-                integrate(Poly) and Integral(Poly) are deprecated. Instead,
-                use the Poly.integrate() method, or convert the Poly to an
-                Expr first with the Poly.as_expr() method.
-                """,
+            SymPyDeprecationWarning(
+                feature="Using integrate/Integral with Poly",
+                issue=18613,
                 deprecated_since_version="1.6",
-                active_deprecations_target="deprecated-integrate-poly")
+                useinstead="the as_expr or integrate methods of Poly").warn()
 
         obj = AddWithLimits.__new__(cls, function, *symbols, **assumptions)
         return obj
@@ -303,7 +122,7 @@ class Integral(AddWithLimits):
         sympy.concrete.expr_with_limits.ExprWithLimits.limits
         sympy.concrete.expr_with_limits.ExprWithLimits.variables
         """
-        return super().free_symbols
+        return AddWithLimits.free_symbols.fget(self)
 
     def _eval_is_zero(self):
         # This is a very naive and quick test, not intended to do the integral to
@@ -397,8 +216,7 @@ class Integral(AddWithLimits):
         transform can perform u-substitution as long as a unique
         integrand is obtained:
 
-        >>> ui = i.transform(x**2 - 1, u)
-        >>> ui
+        >>> i.transform(x**2 - 1, u)
         Integral(cos(u)/2, (u, -1, 0))
 
         This attempt fails because x = +/-sqrt(u + 1) and the
@@ -414,7 +232,8 @@ class Integral(AddWithLimits):
         result is transformed back into the original expression
         using "u-substitution":
 
-        >>> ui.transform(sqrt(u + 1), x) == i
+        >>> ui = _
+        >>> _.transform(sqrt(u + 1), x) == i
         True
 
         We can accomplish the same with a regular substitution:
@@ -492,7 +311,6 @@ class Integral(AddWithLimits):
             u must contain the same variable as in x
             or a variable that is not already an integration variable'''))
 
-        from sympy.solvers.solvers import solve
         if not x.is_Symbol:
             F = [x.subs(xvar, d)]
             soln = solve(u - x, xvar, check=False)
@@ -501,7 +319,6 @@ class Integral(AddWithLimits):
             f = [fi.subs(uvar, d) for fi in soln]
         else:
             f = [u.subs(uvar, d)]
-            from sympy.simplify.simplify import posify
             pdiff, reps = posify(u - x)
             puvar = uvar.subs([(v, k) for k, v in reps.items()])
             soln = [s.subs(reps) for s in solve(pdiff, puvar)]
@@ -560,81 +377,6 @@ class Integral(AddWithLimits):
 
         return self.func(newfunc, *newlimits)
 
-    def reverse_limits(self, *indices):
-        r"""
-        Reverse the limits of integration, compensating with a sign change.
-
-        Explanation
-        ===========
-
-        Uses `\int_a^b f\,dx = -\int_b^a f\,dx`. The selectors in ``indices``
-        are either integration variables or numerical positions in
-        ``self.limits``. A variable selects every limit that integrates over
-        it. With no arguments, all definite limits are reversed. A
-        ``ValueError`` is raised if a selected limit does not have both a
-        lower and upper bound. An ``IndexError`` is raised if an integer
-        index is out of range.
-
-        Examples
-        ========
-
-        >>> from sympy import Integral
-        >>> from sympy.abc import x, y, a, b, c, d
-        >>> Integral(x**2, (x, a, b)).reverse_limits()
-        Integral(-x**2, (x, b, a))
-        >>> Integral(x*y, (x, a, b), (y, c, d)).reverse_limits(y)
-        Integral(-x*y, (x, a, b), (y, d, c))
-        >>> Integral(x*y, (x, a, b), (y, c, d)).reverse_limits(x, y)
-        Integral(x*y, (x, b, a), (y, d, c))
-
-        Index 0 selects the innermost limit and -1 the outermost:
-
-        >>> Integral(x*y, (x, a, b), (y, c, d)).reverse_limits(0)
-        Integral(-x*y, (x, b, a), (y, c, d))
-        >>> Integral(x*y, (x, a, b), (y, c, d)).reverse_limits(-1)
-        Integral(-x*y, (x, a, b), (y, d, c))
-
-        See Also
-        ========
-
-        sympy.concrete.summations.Sum.reverse_order, transform
-        """
-        n = len(self.limits)
-        if not indices:
-            positions = {
-                i for i, lim in enumerate(self.limits) if len(lim) == 3
-            }
-        else:
-            positions = set()
-            for i in set(indices):
-                if type(i) is int:
-                    if not -n <= i < n:
-                        raise IndexError(
-                            f"expecting int in [-{n}, {n}); got {i}")
-                    positions.add(i % n)  # normalize negative indices
-                else:
-                    matches = [j for j, v in enumerate(self.variables) if v == i]
-                    if not matches:
-                        raise ValueError(
-                            "%s is neither an integration variable nor int" % i)
-                    positions.update(matches)
-
-        if not positions:
-            return self
-
-        sign = 1
-        limits = []
-        for i, lim in enumerate(self.limits):
-            if i in positions:
-                if len(lim) != 3:
-                    raise ValueError(
-                        "cannot reverse the limits of an indefinite integral over %s" %lim[0]
-                    )
-                sign = -sign
-                lim = (lim[0], lim[2], lim[1])
-            limits.append(lim)
-        return self.func(sign*self.function, *limits)
-
     def doit(self, **hints):
         """
         Perform the integration using any hints given.
@@ -675,8 +417,8 @@ class Integral(AddWithLimits):
             manual = meijerg = heurisch = False
         elif heurisch:
             manual = meijerg = risch = False
-        eval_kwargs = {"meijerg": meijerg, "risch": risch, "manual": manual, "heurisch": heurisch,
-            "conds": conds}
+        eval_kwargs = dict(meijerg=meijerg, risch=risch, manual=manual, heurisch=heurisch,
+            conds=conds)
 
         if conds not in ('separate', 'piecewise', 'none'):
             raise ValueError('conds must be one of "separate", "piecewise", '
@@ -703,12 +445,6 @@ class Integral(AddWithLimits):
 
         # now compute and check the function
         function = self.function
-
-        # hack to use a consistent Heaviside(x, 1/2)
-        function = function.replace(
-            lambda x: isinstance(x, Heaviside) and x.args[1]*2 != 1,
-            lambda x: Heaviside(x.args[0]))
-
         if deep:
             function = function.doit(**hints)
         if function.is_zero:
@@ -717,7 +453,7 @@ class Integral(AddWithLimits):
         # hacks to handle special cases
         if isinstance(function, MatrixBase):
             return function.applyfunc(
-                lambda f: self.func(f, *self.limits).doit(**hints))
+                lambda f: self.func(f, self.limits).doit(**hints))
 
         if isinstance(function, FormalPowerSeries):
             if len(self.limits) > 1:
@@ -879,14 +615,32 @@ class Integral(AddWithLimits):
                             function = ret
                             continue
 
-            # The floor terms making atan and acot continuous are only
-            # needed to evaluate the antiderivative between limits, and
-            # doit may be iterated but they should only be added in the
-            # final round
-            if (len(xab) == 3 and hints.get('final', True) and
-                    not isinstance(antideriv, Integral) and
-                    antideriv is not None):
-                antideriv = _add_atan_floor_terms(antideriv, xab[0])
+            final = hints.get('final', True)
+            # dotit may be iterated but floor terms making atan and acot
+            # continous should only be added in the final round
+            if (final and not isinstance(antideriv, Integral) and
+                antideriv is not None):
+                for atan_term in antideriv.atoms(atan):
+                    atan_arg = atan_term.args[0]
+                    # Checking `atan_arg` to be linear combination of `tan` or `cot`
+                    for tan_part in atan_arg.atoms(tan):
+                        x1 = Dummy('x1')
+                        tan_exp1 = atan_arg.subs(tan_part, x1)
+                        # The coefficient of `tan` should be constant
+                        coeff = tan_exp1.diff(x1)
+                        if x1 not in coeff.free_symbols:
+                            a = tan_part.args[0]
+                            antideriv = antideriv.subs(atan_term, Add(atan_term,
+                                sign(coeff)*pi*floor((a-pi/2)/pi)))
+                    for cot_part in atan_arg.atoms(cot):
+                        x1 = Dummy('x1')
+                        cot_exp1 = atan_arg.subs(cot_part, x1)
+                        # The coefficient of `cot` should be constant
+                        coeff = cot_exp1.diff(x1)
+                        if x1 not in coeff.free_symbols:
+                            a = cot_part.args[0]
+                            antideriv = antideriv.subs(atan_term, Add(atan_term,
+                                sign(coeff)*pi*floor((a)/pi)))
 
             if antideriv is None:
                 undone_limits.append(xab)
@@ -1166,8 +920,8 @@ class Integral(AddWithLimits):
             except (ValueError, PolynomialError):
                 pass
 
-        eval_kwargs = {"meijerg": meijerg, "risch": risch, "manual": manual,
-            "heurisch": heurisch, "conds": conds}
+        eval_kwargs = dict(meijerg=meijerg, risch=risch, manual=manual,
+            heurisch=heurisch, conds=conds)
 
         # if it is a poly(x) then let the polynomial integrate itself (fast)
         #
@@ -1176,8 +930,11 @@ class Integral(AddWithLimits):
         #
         # see Polynomial for details.
         if isinstance(f, Poly) and not (manual or meijerg or risch):
-            # Note: this is deprecated, but the deprecation warning is already
-            # issued in the Integral constructor.
+            SymPyDeprecationWarning(
+                feature="Using integrate/Integral with Poly",
+                issue=18613,
+                deprecated_since_version="1.6",
+                useinstead="the as_expr or integrate methods of Poly").warn()
             return f.integrate(x)
 
         # Piecewise antiderivatives need to call special integrate.
@@ -1226,7 +983,6 @@ class Integral(AddWithLimits):
         # because maybe the integral is a sum of an elementary part and a
         # nonelementary part (like erf(x) + exp(x)).  risch_integrate() is
         # quite fast, so this is acceptable.
-        from sympy.simplify.fu import sincos_to_sum
         parts = []
         args = Add.make_args(f)
         for g in args:
@@ -1411,17 +1167,18 @@ class Integral(AddWithLimits):
             yield integrate(term, *expr.limits)
 
     def _eval_nseries(self, x, n, logx=None, cdir=0):
+        expr = self.as_dummy()
         symb = x
-        for l in self.limits:
+        for l in expr.limits:
             if x in l[1:]:
                 symb = l[0]
                 break
-        terms, order = self.function.nseries(
+        terms, order = expr.function.nseries(
             x=symb, n=n, logx=logx).as_coeff_add(Order)
         order = [o.subs(symb, x) for o in order]
-        return integrate(terms, *self.limits) + Add(*order)*x
+        return integrate(terms, *expr.limits) + Add(*order)*x
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         series_gen = self.args[0].lseries(x)
         for leading_term in series_gen:
             if leading_term != 0:
@@ -1431,7 +1188,6 @@ class Integral(AddWithLimits):
     def _eval_simplify(self, **kwargs):
         expr = factor_terms(self)
         if isinstance(expr, Integral):
-            from sympy.simplify.simplify import simplify
             return expr.func(*[simplify(i, **kwargs) for i in expr.args])
         return expr.simplify(**kwargs)
 
@@ -1458,8 +1214,9 @@ class Integral(AddWithLimits):
         Examples
         ========
 
-        >>> from sympy import Integral, sin, sqrt
+        >>> from sympy import sin, sqrt
         >>> from sympy.abc import x, n
+        >>> from sympy.integrals import Integral
         >>> e = Integral(sin(x), (x, 3, 7))
         >>> e
         Integral(sin(x), (x, 3, 7))
@@ -1471,7 +1228,7 @@ class Integral(AddWithLimits):
         interval:
 
         >>> e.as_sum(2, 'left')
-        2*sin(3) + 2*sin(5)
+        2*sin(5) + 2*sin(3)
 
         The midpoint rule uses evaluations at the center of each interval:
 
@@ -1488,10 +1245,9 @@ class Integral(AddWithLimits):
         intervals. This is equivalent to taking the average of the left and
         right hand rule results:
 
-        >>> s = e.as_sum(2, 'trapezoid')
-        >>> s
-        sin(3) + 2*sin(5) + sin(7)
-        >>> (e.as_sum(2, 'left') + e.as_sum(2, 'right'))/2 == s
+        >>> e.as_sum(2, 'trapezoid')
+        2*sin(5) + sin(3) + sin(7)
+        >>> (e.as_sum(2, 'left') + e.as_sum(2, 'right'))/2 == _
         True
 
         Here, the discontinuity at x = 0 can be avoided by using the
@@ -1537,7 +1293,7 @@ class Integral(AddWithLimits):
         References
         ==========
 
-        .. [1] https://en.wikipedia.org/wiki/Riemann_sum#Riemann_summation_methods
+        .. [1] https://en.wikipedia.org/wiki/Riemann_sum#Methods
         """
 
         from sympy.concrete.summations import Sum
@@ -1590,7 +1346,8 @@ class Integral(AddWithLimits):
         Examples
         ========
 
-        >>> from sympy import Integral, oo
+        >>> from sympy import oo
+        >>> from sympy.integrals.integrals import Integral
         >>> from sympy.abc import x
         >>> Integral(x+1, (x, -oo, oo)).principal_value()
         oo
@@ -1606,7 +1363,7 @@ class Integral(AddWithLimits):
         ==========
 
         .. [1] https://en.wikipedia.org/wiki/Cauchy_principal_value
-        .. [2] https://mathworld.wolfram.com/CauchyPrincipalValue.html
+        .. [2] http://mathworld.wolfram.com/CauchyPrincipalValue.html
         """
         if len(self.limits) != 1 or len(list(self.limits[0])) != 3:
             raise ValueError("You need to insert a variable, lower_limit, and upper_limit correctly to calculate "
@@ -1640,14 +1397,8 @@ class Integral(AddWithLimits):
 
 
 
-def integrate(function, *symbols: SymbolLimits, meijerg=None, conds='piecewise',
-                        risch=None, heurisch=None, manual=None, **kwargs):
+def integrate(*args, meijerg=None, conds='piecewise', risch=None, heurisch=None, manual=None, **kwargs):
     """integrate(f, var, ...)
-
-    .. deprecated:: 1.6
-
-       Using ``integrate()`` with :class:`~.Poly` is deprecated. Use
-       :meth:`.Poly.integrate` instead. See :ref:`deprecated-integrate-poly`.
 
     Explanation
     ===========
@@ -1662,7 +1413,7 @@ def integrate(function, *symbols: SymbolLimits, meijerg=None, conds='piecewise',
 
     - a symbol                   -- indefinite integration
     - a tuple (symbol, a)        -- indefinite integration with result
-                                    given with ``a`` replacing ``symbol``
+                                    given with `a` replacing `symbol`
     - a tuple (symbol, a, b)     -- definite integration
 
     Several variables can be specified, in which case the result is
@@ -1806,8 +1557,7 @@ def integrate(function, *symbols: SymbolLimits, meijerg=None, conds='piecewise',
         'heurisch': heurisch,
         'manual': manual
         }
-
-    integral = Integral(function, *symbols, **kwargs)
+    integral = Integral(*args, **kwargs)
 
     if isinstance(integral, Integral):
         return integral.doit(**doit_flags)
@@ -1815,6 +1565,7 @@ def integrate(function, *symbols: SymbolLimits, meijerg=None, conds='piecewise',
         new_args = [a.doit(**doit_flags) if isinstance(a, Integral) else a
             for a in integral.args]
         return integral.func(*new_args)
+
 
 def line_integrate(field, curve, vars):
     """line_integrate(field, Curve, variables)

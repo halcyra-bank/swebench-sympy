@@ -1,20 +1,15 @@
-from __future__ import annotations
-from math import isclose
-
-from sympy.calculus.util import stationary_points
 from sympy.core.containers import Tuple
 from sympy.core.function import (Function, Lambda, nfloat, diff)
 from sympy.core.mod import Mod
-from sympy.core.numbers import (E, I, Rational, oo, pi, Integer, all_close)
+from sympy.core.numbers import (E, I, Rational, oo, pi, Integer)
 from sympy.core.relational import (Eq, Gt, Ne, Ge)
 from sympy.core.singleton import S
 from sympy.core.sorting import ordered
 from sympy.core.symbol import (Dummy, Symbol, symbols)
-from sympy.core.sympify import sympify
 from sympy.functions.elementary.complexes import (Abs, arg, im, re, sign, conjugate)
 from sympy.functions.elementary.exponential import (LambertW, exp, log)
 from sympy.functions.elementary.hyperbolic import (HyperbolicFunction,
-    sinh, cosh, tanh, coth, sech, csch, asinh, acosh, atanh, acoth, asech, acsch)
+    sinh, tanh, cosh, sech, coth)
 from sympy.functions.elementary.miscellaneous import sqrt, Min, Max
 from sympy.functions.elementary.piecewise import Piecewise
 from sympy.functions.elementary.trigonometric import (
@@ -32,7 +27,7 @@ from sympy.sets.conditionset import ConditionSet
 from sympy.sets.fancysets import ImageSet, Range
 from sympy.sets.sets import (Complement, FiniteSet,
     Intersection, Interval, Union, imageset, ProductSet)
-from sympy.simplify import simplify, trigsimp
+from sympy.simplify import simplify
 from sympy.tensor.indexed import Indexed
 from sympy.utilities.iterables import numbered_symbols
 
@@ -44,8 +39,7 @@ from sympy.solvers import solve
 from sympy.solvers.solveset import (
     solveset_real, domain_check, solveset_complex, linear_eq_to_matrix,
     linsolve, _is_function_class_equation, invert_real, invert_complex,
-    _invert_trig_hyp_real, solveset, solve_decomposition, substitution,
-    nonlinsolve, solvify,
+    solveset, solve_decomposition, substitution, nonlinsolve, solvify,
     _is_finite_with_finite_vars, _transolve, _is_exponential,
     _solve_exponential, _is_logarithmic, _is_lambert,
     _solve_logarithm, _term_factors, _is_modular, NonlinearError)
@@ -58,28 +52,6 @@ def dumeq(i, j):
     if type(i) in (list, tuple):
         return all(dumeq(i, j) for i, j in zip(i, j))
     return i == j or i.dummy_eq(j)
-
-
-def assert_close_ss(sol1, sol2):
-    """Test solutions with floats from solveset are close"""
-    sol1 = sympify(sol1)
-    sol2 = sympify(sol2)
-    assert isinstance(sol1, FiniteSet)
-    assert isinstance(sol2, FiniteSet)
-    assert len(sol1) == len(sol2)
-    assert all(isclose(v1, v2) for v1, v2 in zip(sol1, sol2))
-
-
-def assert_close_nl(sol1, sol2):
-    """Test solutions with floats from nonlinsolve are close"""
-    sol1 = sympify(sol1)
-    sol2 = sympify(sol2)
-    assert isinstance(sol1, FiniteSet)
-    assert isinstance(sol2, FiniteSet)
-    assert len(sol1) == len(sol2)
-    for s1, s2 in zip(sol1, sol2):
-        assert len(s1) == len(s2)
-        assert all(isclose(v1, v2) for v1, v2 in zip(s1, s2))
 
 
 @_both_exp_pow
@@ -131,106 +103,51 @@ def test_invert_real():
     base_values =  FiniteSet(y - 1, -y - 1)
     assert invert_real(Abs(x**31 + x + 1), y, x) == (lhs, base_values)
 
-    assert dumeq(invert_real(sin(x), y, x), (x,
-        ConditionSet(x, (S(-1) <= y) & (y <= S(1)), Union(
-            ImageSet(Lambda(n, 2*n*pi + asin(y)), S.Integers),
-            ImageSet(Lambda(n, pi*2*n + pi - asin(y)), S.Integers)))))
+    assert dumeq(invert_real(sin(x), y, x),
+        (x, imageset(Lambda(n, n*pi + (-1)**n*asin(y)), S.Integers)))
 
-    assert dumeq(invert_real(sin(exp(x)), y, x), (x,
-        ConditionSet(x, (S(-1) <= y) & (y <= S(1)), Union(
-            ImageSet(Lambda(n, log(2*n*pi + asin(y))), S.Integers),
-            ImageSet(Lambda(n, log(pi*2*n + pi - asin(y))), S.Integers)))))
+    assert dumeq(invert_real(sin(exp(x)), y, x),
+        (x, imageset(Lambda(n, log((-1)**n*asin(y) + n*pi)), S.Integers)))
 
-    assert dumeq(invert_real(csc(x), y, x), (x,
-        ConditionSet(x, ((S(1) <= y) & (y < oo)) | ((-oo < y) & (y <= S(-1))),
-            Union(ImageSet(Lambda(n, 2*n*pi + acsc(y)), S.Integers),
-                ImageSet(Lambda(n, 2*n*pi - acsc(y) + pi), S.Integers)))))
+    assert dumeq(invert_real(csc(x), y, x),
+        (x, imageset(Lambda(n, n*pi + (-1)**n*acsc(y)), S.Integers)))
 
-    assert dumeq(invert_real(csc(exp(x)), y, x), (x,
-        ConditionSet(x, ((S(1) <= y) & (y < oo)) | ((-oo < y) & (y <= S(-1))),
-            Union(ImageSet(Lambda(n, log(2*n*pi + acsc(y))), S.Integers),
-                ImageSet(Lambda(n, log(2*n*pi - acsc(y) + pi)), S.Integers)))))
+    assert dumeq(invert_real(csc(exp(x)), y, x),
+        (x, imageset(Lambda(n, log((-1)**n*acsc(y) + n*pi)), S.Integers)))
 
-    assert dumeq(invert_real(cos(x), y, x), (x,
-        ConditionSet(x, (S(-1) <= y) & (y <= S(1)), Union(
-            ImageSet(Lambda(n, 2*n*pi + acos(y)), S.Integers),
-            ImageSet(Lambda(n, 2*n*pi - acos(y)), S.Integers)))))
+    assert dumeq(invert_real(cos(x), y, x),
+        (x, Union(imageset(Lambda(n, 2*n*pi + acos(y)), S.Integers), \
+                imageset(Lambda(n, 2*n*pi - acos(y)), S.Integers))))
 
-    assert dumeq(invert_real(cos(exp(x)), y, x), (x,
-        ConditionSet(x, (S(-1) <= y) & (y <= S(1)), Union(
-            ImageSet(Lambda(n, log(2*n*pi + acos(y))), S.Integers),
-            ImageSet(Lambda(n, log(2*n*pi - acos(y))), S.Integers)))))
+    assert dumeq(invert_real(cos(exp(x)), y, x),
+        (x, Union(imageset(Lambda(n, log(2*n*pi + acos(y))), S.Integers), \
+                imageset(Lambda(n, log(2*n*pi - acos(y))), S.Integers))))
 
-    assert dumeq(invert_real(sec(x), y, x), (x,
-        ConditionSet(x, ((S(1) <= y) & (y < oo)) | ((-oo < y) & (y <= S(-1))),
-            Union(ImageSet(Lambda(n, 2*n*pi + asec(y)), S.Integers), \
-                ImageSet(Lambda(n, 2*n*pi - asec(y)), S.Integers)))))
+    assert dumeq(invert_real(sec(x), y, x),
+        (x, Union(imageset(Lambda(n, 2*n*pi + asec(y)), S.Integers), \
+                imageset(Lambda(n, 2*n*pi - asec(y)), S.Integers))))
 
-    assert dumeq(invert_real(sec(exp(x)), y, x), (x,
-        ConditionSet(x, ((S(1) <= y) & (y < oo)) | ((-oo < y) & (y <= S(-1))),
-            Union(ImageSet(Lambda(n, log(2*n*pi - asec(y))), S.Integers),
-                ImageSet(Lambda(n, log(2*n*pi + asec(y))), S.Integers)))))
+    assert dumeq(invert_real(sec(exp(x)), y, x),
+        (x, Union(imageset(Lambda(n, log(2*n*pi + asec(y))), S.Integers), \
+                imageset(Lambda(n, log(2*n*pi - asec(y))), S.Integers))))
 
-    assert dumeq(invert_real(tan(x), y, x), (x,
-        ConditionSet(x, (-oo < y) & (y < oo),
-            ImageSet(Lambda(n, n*pi + atan(y)), S.Integers))))
+    assert dumeq(invert_real(tan(x), y, x),
+        (x, imageset(Lambda(n, n*pi + atan(y)), S.Integers)))
 
-    assert dumeq(invert_real(tan(exp(x)), y, x), (x,
-        ConditionSet(x, (-oo < y) & (y < oo),
-            ImageSet(Lambda(n, log(n*pi + atan(y))), S.Integers))))
+    assert dumeq(invert_real(tan(exp(x)), y, x),
+        (x, imageset(Lambda(n, log(n*pi + atan(y))), S.Integers)))
 
-    assert dumeq(invert_real(cot(x), y, x), (x,
-        ConditionSet(x, (-oo < y) & (y < oo),
-            ImageSet(Lambda(n, n*pi + acot(y)), S.Integers))))
+    assert dumeq(invert_real(cot(x), y, x),
+        (x, imageset(Lambda(n, n*pi + acot(y)), S.Integers)))
 
-    assert dumeq(invert_real(cot(exp(x)), y, x), (x,
-        ConditionSet(x, (-oo < y) & (y < oo),
-            ImageSet(Lambda(n, log(n*pi + acot(y))), S.Integers))))
+    assert dumeq(invert_real(cot(exp(x)), y, x),
+        (x, imageset(Lambda(n, log(n*pi + acot(y))), S.Integers)))
 
     assert dumeq(invert_real(tan(tan(x)), y, x),
-        (x, ConditionSet(x, Eq(tan(tan(x)), y), S.Reals)))
-        # slight regression compared to previous result:
-        # (tan(x), imageset(Lambda(n, n*pi + atan(y)), S.Integers)))
+        (tan(x), imageset(Lambda(n, n*pi + atan(y)), S.Integers)))
 
     x = Symbol('x', positive=True)
     assert invert_real(x**pi, y, x) == (x, FiniteSet(y**(1/pi)))
-
-    r = Symbol('r', real=True)
-    p = Symbol('p', positive=True)
-    assert invert_real(sinh(x), r, x) == (x, FiniteSet(asinh(r)))
-    assert invert_real(sinh(log(x)), p, x) == (x, FiniteSet(exp(asinh(p))))
-
-    assert invert_real(cosh(x), r, x) == (x, Intersection(
-        FiniteSet(-acosh(r), acosh(r)), S.Reals))
-    assert invert_real(cosh(x), p + 1, x) == (x,
-        FiniteSet(-acosh(p + 1), acosh(p + 1)))
-
-    assert invert_real(tanh(x), r, x) == (x, Intersection(FiniteSet(atanh(r)), S.Reals))
-    assert invert_real(coth(x), p+1, x) == (x, FiniteSet(acoth(p+1)))
-    assert invert_real(sech(x), r, x) == (x, Intersection(
-        FiniteSet(-asech(r), asech(r)), S.Reals))
-    assert invert_real(csch(x), p, x) == (x, FiniteSet(acsch(p)))
-
-    assert dumeq(invert_real(tanh(sin(x)), r, x), (x,
-        ConditionSet(x, (S(-1) <= atanh(r)) & (atanh(r) <= S(1)), Union(
-            ImageSet(Lambda(n, 2*n*pi + asin(atanh(r))), S.Integers),
-            ImageSet(Lambda(n, 2*n*pi - asin(atanh(r)) + pi), S.Integers)))))
-
-
-def test_invert_trig_hyp_real():
-    # check some codepaths that are not as easily reached otherwise
-    n = Dummy('n')
-    assert _invert_trig_hyp_real(cosh(x), Range(-5, 10, 1), x)[1].dummy_eq(Union(
-        ImageSet(Lambda(n, -acosh(n)), Range(1, 10, 1)),
-        ImageSet(Lambda(n, acosh(n)), Range(1, 10, 1))))
-    assert _invert_trig_hyp_real(coth(x), Interval(-3, 2), x) == (x, Union(
-        Interval(-oo, -acoth(3)), Interval(acoth(2), oo)))
-    assert _invert_trig_hyp_real(tanh(x), Interval(-S.Half, 1), x) == (x,
-        Interval(-atanh(S.Half), oo))
-    assert _invert_trig_hyp_real(sech(x), imageset(n, S.Half + n/3, S.Naturals0), x) == \
-        (x, FiniteSet(-asech(S(1)/2), asech(S(1)/2), -asech(S(5)/6), asech(S(5)/6)))
-    assert _invert_trig_hyp_real(csch(x), S.Reals, x) == (x,
-        Union(Interval.open(-oo, 0), Interval.open(0, oo)))
 
 
 def test_invert_complex():
@@ -247,34 +164,8 @@ def test_invert_complex():
     raises(ValueError, lambda: invert_complex(x, x, x))
     raises(ValueError, lambda: invert_complex(x, x, 1))
 
-    assert dumeq(invert_complex(sin(x), I, x), (x, Union(
-        ImageSet(Lambda(n, 2*n*pi + I*log(1 + sqrt(2))), S.Integers),
-        ImageSet(Lambda(n, 2*n*pi + pi - I*log(1 + sqrt(2))), S.Integers))))
-    assert dumeq(invert_complex(cos(x), 1+I, x), (x, Union(
-        ImageSet(Lambda(n, 2*n*pi - acos(1 + I)), S.Integers),
-        ImageSet(Lambda(n, 2*n*pi + acos(1 + I)), S.Integers))))
-    assert dumeq(invert_complex(tan(2*x), 1, x), (x,
-        ImageSet(Lambda(n, n*pi/2 + pi/8), S.Integers)))
-    assert dumeq(invert_complex(cot(x), 2*I, x), (x,
-        ImageSet(Lambda(n, n*pi - I*acoth(2)), S.Integers)))
-
-    assert dumeq(invert_complex(sinh(x), 0, x), (x, Union(
-        ImageSet(Lambda(n, 2*n*I*pi), S.Integers),
-        ImageSet(Lambda(n, 2*n*I*pi + I*pi), S.Integers))))
-    assert dumeq(invert_complex(cosh(x), 0, x), (x, Union(
-        ImageSet(Lambda(n, 2*n*I*pi + I*pi/2), S.Integers),
-        ImageSet(Lambda(n, 2*n*I*pi + 3*I*pi/2), S.Integers))))
-    assert invert_complex(tanh(x), 1, x) == (x, S.EmptySet)
-    assert dumeq(invert_complex(tanh(x), a, x), (x,
-        ConditionSet(x, Ne(a, -1) & Ne(a, 1),
-        ImageSet(Lambda(n, n*I*pi + atanh(a)), S.Integers))))
-    assert invert_complex(coth(x), 1, x) == (x, S.EmptySet)
-    assert dumeq(invert_complex(coth(x), a, x), (x,
-        ConditionSet(x, Ne(a, -1) & Ne(a, 1),
-        ImageSet(Lambda(n, n*I*pi + acoth(a)), S.Integers))))
-    assert dumeq(invert_complex(sech(x), 2, x), (x, Union(
-        ImageSet(Lambda(n, 2*n*I*pi + I*pi/3), S.Integers),
-        ImageSet(Lambda(n, 2*n*I*pi + 5*I*pi/3), S.Integers))))
+    # https://github.com/skirpichev/omg/issues/16
+    assert invert_complex(sinh(x), 0, x) != (x, FiniteSet(0))
 
 
 def test_domain_check():
@@ -433,19 +324,6 @@ def test_solve_invert():
     assert solveset_real(2**x - 10, x) == FiniteSet(1 + log(5)/log(2))
 
 
-def test_issue_25768():
-    assert dumeq(solveset_real(sin(x) - S.Half, x), Union(
-        ImageSet(Lambda(n, pi*2*n + pi/6), S.Integers),
-        ImageSet(Lambda(n, pi*2*n + pi*5/6), S.Integers)))
-    n1 = solveset_real(sin(x) - 0.5, x).n(5)
-    n2 = solveset_real(sin(x) - S.Half, x).n(5)
-    # help pass despite fp differences
-    eq = [i.replace(
-        lambda x:x.is_Float,
-        lambda x:Rational(x).limit_denominator(1000)) for i in (n1, n2)]
-    assert dumeq(*eq),(n1,n2)
-
-
 def test_errorinverses():
     assert solveset_real(erf(x) - S.Half, x) == \
         FiniteSet(erfinv(S.Half))
@@ -475,11 +353,6 @@ def test_solve_polynomial():
     assert solveset_real(x**Rational(1, 3) - 3, x) == FiniteSet(27)
     assert len(solveset_real(x**5 + x**3 + 1, x)) == 1
     assert len(solveset_real(-2*x**3 + 4*x**2 - 2*x + 6, x)) > 0
-
-
-@slow
-def test_solve_polynomial_complex_coeff():
-    x = Symbol('x', real=True)
     assert solveset_real(x**6 + x**4 + I, x) is S.EmptySet
 
 
@@ -530,9 +403,7 @@ def test_solveset_sqrt_1():
     assert solveset_real(sqrt(x) - 2 - 5, x) == FiniteSet(49)
     assert solveset_real(sqrt(x**3), x) == FiniteSet(0)
     assert solveset_real(sqrt(x - 1), x) == FiniteSet(1)
-    assert solveset_real(sqrt((x-3)/x), x) == FiniteSet(3)
-    assert solveset_real(sqrt((x-3)/x)-Rational(1, 2), x) == \
-        FiniteSet(4)
+
 
 def test_solveset_sqrt_2():
     x = Symbol('x', real=True)
@@ -585,9 +456,9 @@ def test_solveset_sqrt_2():
 
     eq = (sqrt(x) + sqrt(x + 1) + sqrt(1 - x) - 6*sqrt(5)/5)
     ans = solveset_real(eq, x)
-    ra = S('''-1484/375 - 4*(-S(1)/2 + sqrt(3)*I/2)*(-12459439/52734375 +
-    114*sqrt(12657)/78125)**(S(1)/3) - 172564/(140625*(-S(1)/2 +
-    sqrt(3)*I/2)*(-12459439/52734375 + 114*sqrt(12657)/78125)**(S(1)/3))''')
+    ra = S('''-1484/375 - 4*(-1/2 + sqrt(3)*I/2)*(-12459439/52734375 +
+    114*sqrt(12657)/78125)**(1/3) - 172564/(140625*(-1/2 +
+    sqrt(3)*I/2)*(-12459439/52734375 + 114*sqrt(12657)/78125)**(1/3))''')
     rb = Rational(4, 5)
     assert all(abs(eq.subs(x, i).n()) < 1e-10 for i in (ra, rb)) and \
         len(ans) == 2 and \
@@ -634,9 +505,11 @@ def test_solve_sqrt_3():
                sqrt(10)*sin(atan(3*sqrt(111)/251)/3)/3 +
                sqrt(30)*cos(atan(3*sqrt(111)/251)/3)/3)]
 
-    fs = FiniteSet(*fset)
-    cs = ConditionSet(R, Eq(eq, 0), FiniteSet(*cset))
-    assert sol == (fs - {-1}) | (cs - {-1})
+    assert sol._args[0] == FiniteSet(*fset)
+    assert sol._args[1] == ConditionSet(
+        R,
+        Eq(sqrt(2)*R*sqrt(1/(R + 1)) + (R + 1)*(sqrt(2)*sqrt(1/(R + 1)) - 1), 0),
+        FiniteSet(*cset))
 
     # the number of real roots will depend on the value of m: for m=1 there are 4
     # and for m=-1 there are none.
@@ -758,13 +631,11 @@ def test_solve_abs():
     eqab = eq.subs(reps)
     for si in sol.subs(reps):
         assert not eqab.subs(x, si)
-
-    eq = Eq(sin(Abs(x)), 1)
-    sol = Union(
-        ImageSet(Lambda(n, -2*n*pi - pi/2), Range(0, oo, 1)),
-        ImageSet(Lambda(n, 2*n*pi + pi/2), Range(0, oo, 1))
-    )
-    assert dumeq(solveset(eq, x, domain=S.Reals), sol)
+    assert dumeq(solveset(Eq(sin(Abs(x)), 1), x, domain=S.Reals), Union(
+        Intersection(Interval(0, oo),
+            ImageSet(Lambda(n, (-1)**n*pi/2 + n*pi), S.Integers)),
+        Intersection(Interval(-oo, 0),
+            ImageSet(Lambda(n, n*pi - (-1)**(-n)*pi/2), S.Integers))))
 
 
 def test_issue_9824():
@@ -928,7 +799,6 @@ def test_solveset_complex_tan():
         imageset(Lambda(n, pi*n + pi/2), S.Integers))
 
 
-@slow
 @_both_exp_pow
 def test_solve_trig():
     assert dumeq(solveset_real(sin(x), x),
@@ -953,9 +823,10 @@ def test_solve_trig():
               imageset(Lambda(n, 2*n*pi + pi/3), S.Integers)))
 
     assert dumeq(solveset(sin(y + a) - sin(y), a, domain=S.Reals),
-        ConditionSet(a, (S(-1) <= sin(y)) & (sin(y) <= S(1)), Union(
-            ImageSet(Lambda(n, 2*n*pi - y + asin(sin(y))), S.Integers),
-            ImageSet(Lambda(n, 2*n*pi - y - asin(sin(y)) + pi), S.Integers))))
+        Union(ImageSet(Lambda(n, 2*n*pi), S.Integers),
+        Intersection(ImageSet(Lambda(n, -I*(I*(
+        2*n*pi + arg(-exp(-2*I*y))) +
+        2*im(y))), S.Integers), S.Reals)))
 
     assert dumeq(solveset_real(sin(2*x)*cos(x) + cos(2*x)*sin(x)-1, x),
         ImageSet(Lambda(n, n*pi*Rational(2, 3) + pi/6), S.Integers))
@@ -970,8 +841,8 @@ def test_solve_trig():
                             ImageSet(Lambda(n, n*pi), S.Integers))
 
     assert dumeq(solveset(sin(x/10) + Rational(3, 4)), Union(
-        ImageSet(Lambda(n, 20*n*pi - 10*asin(S(3)/4) + 20*pi), S.Integers),
-        ImageSet(Lambda(n, 20*n*pi + 10*asin(S(3)/4) + 10*pi), S.Integers)))
+        ImageSet(Lambda(n, 20*n*pi + 10*atan(3*sqrt(7)/7) + 10*pi), S.Integers),
+        ImageSet(Lambda(n, 20*n*pi - 10*atan(3*sqrt(7)/7) + 20*pi), S.Integers)))
 
     assert dumeq(solveset(cos(x/15) + cos(x/5)), Union(
         ImageSet(Lambda(n, 30*n*pi + 15*pi/2), S.Integers),
@@ -982,8 +853,8 @@ def test_solve_trig():
         ImageSet(Lambda(n, 30*n*pi + 15*pi/4), S.Integers)))
 
     assert dumeq(solveset(sec(sqrt(2)*x/3) + 5), Union(
-        ImageSet(Lambda(n, 3*sqrt(2)*(2*n*pi - asec(-5))/2), S.Integers),
-        ImageSet(Lambda(n, 3*sqrt(2)*(2*n*pi + asec(-5))/2), S.Integers)))
+        ImageSet(Lambda(n, 3*sqrt(2)*(2*n*pi - pi + atan(2*sqrt(6)))/2), S.Integers),
+        ImageSet(Lambda(n, 3*sqrt(2)*(2*n*pi - atan(2*sqrt(6)) + pi)/2), S.Integers)))
 
     assert dumeq(simplify(solveset(tan(pi*x) - cot(pi/2*x))), Union(
         ImageSet(Lambda(n, 4*n + 1), S.Integers),
@@ -1022,180 +893,6 @@ def test_solve_trig():
         ImageSet(Lambda(n, 360*n + 30), S.Integers)))
 
 
-def test_solve_trig_hyp_by_inversion():
-    n = Dummy('n')
-    assert solveset_real(sin(2*x + 3) - S(1)/2, x).dummy_eq(Union(
-        ImageSet(Lambda(n, n*pi - S(3)/2 + 13*pi/12), S.Integers),
-        ImageSet(Lambda(n, n*pi - S(3)/2 + 17*pi/12), S.Integers)))
-    assert solveset_complex(sin(2*x + 3) - S(1)/2, x).dummy_eq(Union(
-        ImageSet(Lambda(n, n*pi - S(3)/2 + 13*pi/12), S.Integers),
-        ImageSet(Lambda(n, n*pi - S(3)/2 + 17*pi/12), S.Integers)))
-    assert solveset_real(tan(x) - tan(pi/10), x).dummy_eq(
-        ImageSet(Lambda(n, n*pi + pi/10), S.Integers))
-    assert solveset_complex(tan(x) - tan(pi/10), x).dummy_eq(
-        ImageSet(Lambda(n, n*pi + pi/10), S.Integers))
-
-    assert solveset_real(3*cosh(2*x) - 5, x) == FiniteSet(
-        -acosh(S(5)/3)/2, acosh(S(5)/3)/2)
-    assert solveset_complex(3*cosh(2*x) - 5, x).dummy_eq(Union(
-        ImageSet(Lambda(n, n*I*pi - acosh(S(5)/3)/2), S.Integers),
-        ImageSet(Lambda(n, n*I*pi + acosh(S(5)/3)/2), S.Integers)))
-    assert solveset_real(sinh(x - 3) - 2, x) == FiniteSet(
-        asinh(2) + 3)
-    assert solveset_complex(sinh(x - 3) - 2, x).dummy_eq(Union(
-        ImageSet(Lambda(n, 2*n*I*pi + asinh(2) + 3), S.Integers),
-        ImageSet(Lambda(n, 2*n*I*pi - asinh(2) + 3 + I*pi), S.Integers)))
-
-    assert solveset_real(cos(sinh(x))-cos(pi/12), x).dummy_eq(Union(
-        ImageSet(Lambda(n, asinh(2*n*pi + pi/12)), S.Integers),
-        ImageSet(Lambda(n, asinh(2*n*pi + 23*pi/12)), S.Integers)))
-    # The answer below should be:
-    #    FiniteSet(asinh(23*pi/12), asinh(25*pi/12))
-    # Previously this was computed by the intersections simplifying
-    # automatically but that simplification should handled in solveset rather
-    # than Intersection.
-    assert solveset(cos(sinh(x))-cos(pi/12), x, Interval(2,3)).dummy_eq(Union(
-        Intersection(ImageSet(Lambda(n, asinh(2*n*pi + pi/12)), S.Integers), Interval(2, 3)),
-        Intersection(ImageSet(Lambda(n, asinh(2*n*pi + 23*pi/12)), S.Integers), Interval(2, 3))
-    ))
-    assert solveset_real(cosh(x**2-1)-2, x) == FiniteSet(
-        -sqrt(1 + acosh(2)), sqrt(1 + acosh(2)))
-
-    assert solveset_real(sin(x) - 2, x) == S.EmptySet   # issue #17334
-    assert solveset_real(cos(x) + 2, x) == S.EmptySet
-    assert solveset_real(sec(x), x) == S.EmptySet
-    assert solveset_real(csc(x), x) == S.EmptySet
-    assert solveset_real(cosh(x) + 1, x) == S.EmptySet
-    assert solveset_real(coth(x), x) == S.EmptySet
-    assert solveset_real(sech(x) - 2, x) == S.EmptySet
-    assert solveset_real(sech(x), x) == S.EmptySet
-    assert solveset_real(tanh(x) + 1, x) == S.EmptySet
-    assert solveset_complex(tanh(x), 1) == S.EmptySet
-    assert solveset_complex(coth(x), -1) == S.EmptySet
-    assert solveset_complex(sech(x), 0) == S.EmptySet
-    assert solveset_complex(csch(x), 0) == S.EmptySet
-
-    assert solveset_real(abs(csch(x)) - 3, x) == FiniteSet(-acsch(3), acsch(3))
-
-    assert solveset_real(tanh(x**2 - 1) - exp(-9), x) == FiniteSet(
-        -sqrt(atanh(exp(-9)) + 1), sqrt(atanh(exp(-9)) + 1))
-
-    assert solveset_real(coth(log(x)) + 2, x) == FiniteSet(exp(-acoth(2)))
-    assert solveset_real(coth(exp(x)) + 2, x) == S.EmptySet
-
-    assert solveset_complex(sinh(x) - I/2, x).dummy_eq(Union(
-        ImageSet(Lambda(n, 2*I*pi*n + 5*I*pi/6), S.Integers),
-        ImageSet(Lambda(n, 2*I*pi*n + I*pi/6), S.Integers)))
-    assert solveset_complex(sinh(x/10) + Rational(3, 4), x).dummy_eq(Union(
-        ImageSet(Lambda(n, 20*n*I*pi - 10*asinh(S(3)/4)), S.Integers),
-        ImageSet(Lambda(n, 20*n*I*pi + 10*asinh(S(3)/4) + 10*I*pi), S.Integers)))
-    assert solveset_complex(sech(sqrt(2)*x/3) + 5, x).dummy_eq(Union(
-        ImageSet(Lambda(n, 3*sqrt(2)*(2*n*I*pi - asech(-5))/2), S.Integers),
-        ImageSet(Lambda(n, 3*sqrt(2)*(2*n*I*pi + asech(-5))/2), S.Integers)))
-    assert solveset_complex(cosh(9*x), x).dummy_eq(Union(
-        ImageSet(Lambda(n, 2*n*I*pi/9 + I*pi/18), S.Integers),
-        ImageSet(Lambda(n, 2*n*I*pi/9 + I*pi/6), S.Integers)))
-
-    eq = (x**5 -4*x + 1).subs(x, coth(z))
-    assert solveset(eq, z, S.Complexes).dummy_eq(Union(
-        ImageSet(Lambda(n, n*I*pi + acoth(CRootOf(x**5 -4*x + 1, 0))), S.Integers),
-        ImageSet(Lambda(n, n*I*pi + acoth(CRootOf(x**5 -4*x + 1, 1))), S.Integers),
-        ImageSet(Lambda(n, n*I*pi + acoth(CRootOf(x**5 -4*x + 1, 2))), S.Integers),
-        ImageSet(Lambda(n, n*I*pi + acoth(CRootOf(x**5 -4*x + 1, 3))), S.Integers),
-        ImageSet(Lambda(n, n*I*pi + acoth(CRootOf(x**5 -4*x + 1, 4))), S.Integers)))
-    assert solveset(eq, z, S.Reals) == FiniteSet(
-        acoth(CRootOf(x**5 - 4*x + 1, 0)), acoth(CRootOf(x**5 - 4*x + 1, 2)))
-
-    eq = ((x-sqrt(3)/2)*(x+2)).expand().subs(x, cos(x))
-    assert solveset(eq, x, S.Complexes).dummy_eq(Union(
-        ImageSet(Lambda(n, 2*n*pi - acos(-2)), S.Integers),
-        ImageSet(Lambda(n, 2*n*pi + acos(-2)), S.Integers),
-        ImageSet(Lambda(n, 2*n*pi + pi/6), S.Integers),
-        ImageSet(Lambda(n, 2*n*pi + 11*pi/6), S.Integers)))
-    assert solveset(eq, x, S.Reals).dummy_eq(Union(
-        ImageSet(Lambda(n, 2*n*pi + pi/6), S.Integers),
-        ImageSet(Lambda(n, 2*n*pi + 11*pi/6), S.Integers)))
-
-    assert solveset((1+sec(sqrt(3)*x+4)**2)/(1-sec(sqrt(3)*x+4))).dummy_eq(Union(
-        ImageSet(Lambda(n, sqrt(3)*(2*n*pi - 4 - asec(I))/3), S.Integers),
-        ImageSet(Lambda(n, sqrt(3)*(2*n*pi - 4 + asec(I))/3), S.Integers),
-        ImageSet(Lambda(n, sqrt(3)*(2*n*pi - 4 - asec(-I))/3), S.Integers),
-        ImageSet(Lambda(n, sqrt(3)*(2*n*pi - 4 + asec(-I))/3), S.Integers)))
-
-    assert all_close(solveset(tan(3.14*x)**(S(3)/2)-5.678, x, Interval(0, 3)),
-        FiniteSet(0.403301114561067, 0.403301114561067 + 0.318471337579618*pi,
-                0.403301114561067 + 0.636942675159236*pi))
-
-
-def test_old_trig_issues():
-    # issues #9606 / #9531:
-    assert solveset(sinh(x), x, S.Reals) == FiniteSet(0)
-    assert solveset(sinh(x), x, S.Complexes).dummy_eq(Union(
-        ImageSet(Lambda(n, 2*n*I*pi), S.Integers),
-        ImageSet(Lambda(n, 2*n*I*pi + I*pi), S.Integers)))
-
-    # issues #11218 / #18427
-    assert solveset(sin(pi*x), x, S.Reals).dummy_eq(Union(
-        ImageSet(Lambda(n, (2*n*pi + pi)/pi), S.Integers),
-        ImageSet(Lambda(n, 2*n), S.Integers)))
-    assert solveset(sin(pi*x), x).dummy_eq(Union(
-        ImageSet(Lambda(n, (2*n*pi + pi)/pi), S.Integers),
-        ImageSet(Lambda(n, 2*n), S.Integers)))
-
-    # issue #17543
-    assert solveset(I*cot(8*x - 8*E), x).dummy_eq(
-        ImageSet(Lambda(n, pi*n/8 - 13*pi/16 + E), S.Integers))
-
-    # issue #20798
-    assert all_close(solveset(cos(2*x) - 0.5, x, Interval(0, 2*pi)), FiniteSet(
-        0.523598775598299, -0.523598775598299 + 1.0*pi,
-        -0.523598775598299 + 2.0*pi, 0.523598775598299 + 1.0*pi))
-    sol = Union(ImageSet(Lambda(n, n*pi - 0.523598775598299), S.Integers),
-                ImageSet(Lambda(n, n*pi + 0.523598775598299), S.Integers))
-    ret = solveset(cos(2*x) - 0.5, x, S.Reals)
-    # replace Dummy n by the regular Symbol n to allow all_close comparison.
-    ret = ret.xreplace({ret.atoms(Dummy).pop(): n})  # bypass protected bound symbol
-    assert all_close(ret, sol)
-    ret = solveset(cos(2*x) - 0.5, x, S.Complexes)
-    ret = ret.xreplace({ret.atoms(Dummy).pop(): n})  # bypass protected bound symbol
-    assert all_close(ret, sol)
-
-    # issue #21296 / #17667
-    assert solveset(tan(x)-sqrt(2), x, Interval(0, pi/2)) == FiniteSet(atan(sqrt(2)))
-    assert solveset(tan(x)-pi, x, Interval(0, pi/2)) == FiniteSet(atan(pi))
-
-    # issue #17667
-    # not yet working properly:
-    # solveset(cos(x)-y, x, Interval(0, pi))
-    assert solveset(cos(x)-y, x, S.Reals).dummy_eq(
-        ConditionSet(x,(S(-1) <= y) & (y <= S(1)), Union(
-            ImageSet(Lambda(n, 2*n*pi - acos(y)), S.Integers),
-            ImageSet(Lambda(n, 2*n*pi + acos(y)), S.Integers))))
-
-    # issue #17579
-    # Valid result, but the intersection could potentially be simplified.
-    assert solveset(sin(log(x)), x, Interval(0, 1, True, False)).dummy_eq(
-        Union(Intersection(ImageSet(Lambda(n, exp(2*n*pi)), S.Integers), Interval.Lopen(0, 1)),
-              Intersection(ImageSet(Lambda(n, exp(2*n*pi + pi)), S.Integers), Interval.Lopen(0, 1))))
-
-    # issue #17334
-    assert solveset(sin(x) - sin(1), x, S.Reals).dummy_eq(Union(
-        ImageSet(Lambda(n, 2*n*pi + 1), S.Integers),
-        ImageSet(Lambda(n, 2*n*pi - 1 + pi), S.Integers)))
-    assert solveset(sin(x) - sqrt(5)/3, x, S.Reals).dummy_eq(Union(
-        ImageSet(Lambda(n, 2*n*pi + asin(sqrt(5)/3)), S.Integers),
-        ImageSet(Lambda(n, 2*n*pi - asin(sqrt(5)/3) + pi), S.Integers)))
-    assert solveset(sinh(x)-cosh(2), x, S.Reals) == FiniteSet(asinh(cosh(2)))
-
-    # issue 9825
-    assert solveset(Eq(tan(x), y), x, domain=S.Reals).dummy_eq(
-        ConditionSet(x, (-oo < y) & (y < oo),
-                     ImageSet(Lambda(n, n*pi + atan(y)), S.Integers)))
-    r = Symbol('r', real=True)
-    assert solveset(Eq(tan(x), r), x, domain=S.Reals).dummy_eq(
-        ImageSet(Lambda(n, n*pi + atan(r)), S.Integers))
-
-
 def test_solve_hyperbolic():
     # actual solver: _solve_trig1
     n = Dummy('n')
@@ -1204,6 +901,10 @@ def test_solve_hyperbolic():
         Eq(cos(x) + sinh(x), 0), S.Complexes)
     assert solveset_real(sinh(x) + sech(x), x) == FiniteSet(
         log(sqrt(sqrt(5) - 2)))
+    assert solveset_real(3*cosh(2*x) - 5, x) == FiniteSet(
+        -log(3)/2, log(3)/2)
+    assert solveset_real(sinh(x - 3) - 2, x) == FiniteSet(
+        log((2 + sqrt(5))*exp(3)))
     assert solveset_real(cosh(2*x) + 2*sinh(x) - 5, x) == FiniteSet(
         log(-2 + sqrt(5)), log(1 + sqrt(2)))
     assert solveset_real((coth(x) + sinh(2*x))/cosh(x) - 3, x) == FiniteSet(
@@ -1213,11 +914,19 @@ def test_solve_hyperbolic():
     assert solveset_real(sinh(x) + tanh(x) - 1, x) == FiniteSet(
         log(sqrt(2)/2 + sqrt(-S(1)/2 + sqrt(2))))
 
+    assert dumeq(solveset_complex(sinh(x) - I/2, x), Union(
+        ImageSet(Lambda(n, I*(2*n*pi + 5*pi/6)), S.Integers),
+        ImageSet(Lambda(n, I*(2*n*pi + pi/6)), S.Integers)))
+
     assert dumeq(solveset_complex(sinh(x) + sech(x), x), Union(
         ImageSet(Lambda(n, 2*n*I*pi + log(sqrt(-2 + sqrt(5)))), S.Integers),
         ImageSet(Lambda(n, I*(2*n*pi + pi/2) + log(sqrt(2 + sqrt(5)))), S.Integers),
         ImageSet(Lambda(n, I*(2*n*pi + pi) + log(sqrt(-2 + sqrt(5)))), S.Integers),
         ImageSet(Lambda(n, I*(2*n*pi - pi/2) + log(sqrt(2 + sqrt(5)))), S.Integers)))
+
+    assert dumeq(solveset(sinh(x/10) + Rational(3, 4)), Union(
+        ImageSet(Lambda(n, 10*I*(2*n*pi + pi) + 10*log(2)), S.Integers),
+        ImageSet(Lambda(n, 20*n*I*pi - 10*log(2)), S.Integers)))
 
     assert dumeq(solveset(cosh(x/15) + cosh(x/5)), Union(
         ImageSet(Lambda(n, 15*I*(2*n*pi + pi/2)), S.Integers),
@@ -1227,9 +936,36 @@ def test_solve_hyperbolic():
         ImageSet(Lambda(n, 15*I*(2*n*pi - pi/4)), S.Integers),
         ImageSet(Lambda(n, 15*I*(2*n*pi + pi/4)), S.Integers)))
 
+    assert dumeq(solveset(sech(sqrt(2)*x/3) + 5), Union(
+        ImageSet(Lambda(n, 3*sqrt(2)*I*(2*n*pi - pi + atan(2*sqrt(6)))/2), S.Integers),
+        ImageSet(Lambda(n, 3*sqrt(2)*I*(2*n*pi - atan(2*sqrt(6)) + pi)/2), S.Integers)))
+
     assert dumeq(solveset(tanh(pi*x) - coth(pi/2*x)), Union(
         ImageSet(Lambda(n, 2*I*(2*n*pi + pi/2)/pi), S.Integers),
         ImageSet(Lambda(n, 2*I*(2*n*pi - pi/2)/pi), S.Integers)))
+
+    assert dumeq(solveset(cosh(9*x)), Union(
+        ImageSet(Lambda(n, I*(2*n*pi + pi/2)/9), S.Integers),
+        ImageSet(Lambda(n, I*(2*n*pi - pi/2)/9), S.Integers)))
+
+    # issues #9606 / #9531:
+    assert solveset(sinh(x), x, S.Reals) == FiniteSet(0)
+    assert dumeq(solveset(sinh(x), x, S.Complexes), Union(
+        ImageSet(Lambda(n, I*(2*n*pi + pi)), S.Integers),
+        ImageSet(Lambda(n, 2*n*I*pi), S.Integers)))
+
+    # issues #11218 / #18427
+    assert dumeq(solveset(sin(pi*x), x, S.Reals), Union(
+        ImageSet(Lambda(n, (2*n*pi + pi)/pi), S.Integers),
+        ImageSet(Lambda(n, 2*n), S.Integers)))
+    assert dumeq(solveset(sin(pi*x), x), Union(
+        ImageSet(Lambda(n, (2*n*pi + pi)/pi), S.Integers),
+        ImageSet(Lambda(n, 2*n), S.Integers)))
+
+    # issue #17543
+    assert dumeq(simplify(solveset(I*cot(8*x - 8*E), x)), Union(
+        ImageSet(Lambda(n, n*pi/4 - 13*pi/16 + E), S.Integers),
+        ImageSet(Lambda(n, n*pi/4 - 11*pi/16 + E), S.Integers)))
 
     # issues #18490 / #19489
     assert solveset(cosh(x) + cosh(3*x) - cosh(5*x), x, S.Reals
@@ -1240,14 +976,14 @@ def test_solve_hyperbolic():
 
 
 def test_solve_trig_hyp_symbolic():
-    # actual solver: invert_trig_hyp
+    # actual solver: _solve_trig1
     assert dumeq(solveset(sin(a*x), x), ConditionSet(x, Ne(a, 0), Union(
         ImageSet(Lambda(n, (2*n*pi + pi)/a), S.Integers),
         ImageSet(Lambda(n, 2*n*pi/a), S.Integers))))
 
     assert dumeq(solveset(cosh(x/a), x), ConditionSet(x, Ne(a, 0), Union(
-        ImageSet(Lambda(n, a*(2*n*I*pi + I*pi/2)), S.Integers),
-        ImageSet(Lambda(n, a*(2*n*I*pi + 3*I*pi/2)), S.Integers))))
+        ImageSet(Lambda(n, I*a*(2*n*pi + pi/2)), S.Integers),
+        ImageSet(Lambda(n, I*a*(2*n*pi - pi/2)), S.Integers))))
 
     assert dumeq(solveset(sin(2*sqrt(3)/3*a**2/(b*pi)*x)
         + cos(4*sqrt(3)/3*a**2/(b*pi)*x), x),
@@ -1256,19 +992,18 @@ def test_solve_trig_hyp_symbolic():
            ImageSet(Lambda(n, sqrt(3)*pi*b*(2*n*pi - 5*pi/6)/(2*a**2)), S.Integers),
            ImageSet(Lambda(n, sqrt(3)*pi*b*(2*n*pi - pi/6)/(2*a**2)), S.Integers))))
 
-    assert dumeq(solveset(cosh((a**2 + 1)*x) - 3, x), ConditionSet(
-        x, Ne(a**2 + 1, 0), Union(
-            ImageSet(Lambda(n, (2*n*I*pi - acosh(3))/(a**2 + 1)), S.Integers),
-            ImageSet(Lambda(n, (2*n*I*pi + acosh(3))/(a**2 + 1)), S.Integers))))
-
-    ar = Symbol('ar', real=True)
-    assert solveset(cosh((ar**2 + 1)*x) - 2, x, S.Reals) == FiniteSet(
-        -acosh(2)/(ar**2 + 1), acosh(2)/(ar**2 + 1))
-
-    # actual solver: _solve_trig1
     assert dumeq(simplify(solveset(cot((1 + I)*x) - cot((3 + 3*I)*x), x)), Union(
         ImageSet(Lambda(n, pi*(1 - I)*(4*n + 1)/4), S.Integers),
         ImageSet(Lambda(n, pi*(1 - I)*(4*n - 1)/4), S.Integers)))
+
+    assert dumeq(solveset(cosh((a**2 + 1)*x) - 3, x),
+        ConditionSet(x, Ne(a**2 + 1, 0), Union(
+            ImageSet(Lambda(n, (2*n*I*pi + log(3 - 2*sqrt(2)))/(a**2 + 1)), S.Integers),
+            ImageSet(Lambda(n, (2*n*I*pi + log(2*sqrt(2) + 3))/(a**2 + 1)), S.Integers))))
+
+    ar = Symbol('ar', real=True)
+    assert solveset(cosh((ar**2 + 1)*x) - 2, x, S.Reals) == FiniteSet(
+        log(sqrt(3) + 2)/(ar**2 + 1), log(2 - sqrt(3))/(ar**2 + 1))
 
 
 def test_issue_9616():
@@ -1473,6 +1208,7 @@ def test_multi_exp():
              ProductSet(S.Integers, S.Integers, S.Integers, S.Integers))))
 
 
+
 def test__solveset_multi():
     from sympy.solvers.solveset import _solveset_multi
     from sympy.sets import Reals
@@ -1512,12 +1248,12 @@ def test__solveset_multi():
             [Interval(0, pi), Interval(-1, 1)]) == FiniteSet((0, 1), (pi, -1))
     assert _solveset_multi([r*cos(theta)-1, r*sin(theta)], [r, theta],
             [Interval(0, 1), Interval(0, pi)]) == FiniteSet((1, 0))
-    assert _solveset_multi([r*cos(theta)-r, r*sin(theta)], [r, theta],
-           [Interval(0, 1), Interval(0, pi)]) == Union(
-           ImageSet(Lambda(((r,),), (r, 0)),
-           ImageSet(Lambda(r, (r,)), Interval(0, 1))),
-           ImageSet(Lambda(((theta,),), (0, theta)),
-           ImageSet(Lambda(theta, (theta,)), Interval(0, pi))))
+    #assert _solveset_multi([r*cos(theta)-r, r*sin(theta)], [r, theta],
+    #        [Interval(0, 1), Interval(0, pi)]) == ?
+    assert dumeq(_solveset_multi([r*cos(theta)-r, r*sin(theta)], [r, theta],
+            [Interval(0, 1), Interval(0, pi)]), Union(
+            ImageSet(Lambda(((r,),), (r, 0)), ImageSet(Lambda(r, (r,)), Interval(0, 1))),
+            ImageSet(Lambda(((theta,),), (0, theta)), ImageSet(Lambda(theta, (theta,)), Interval(0, pi)))))
 
 
 def test_conditionset():
@@ -1547,11 +1283,6 @@ def test_conditionset_equality():
 
 
 def test_solveset_domain():
-    # For equations, a real domain constrains the solved symbol only;
-    # otherwise generic parameters remain generic.
-    assert solveset(Eq(x + y, I + 2*y), x, S.Reals) == \
-        Intersection(S.Reals, FiniteSet(y + I))
-
     assert solveset(x**2 - x - 6, x, Interval(0, oo)) == FiniteSet(3)
     assert solveset(x**2 - 1, x, Interval(0, oo)) == FiniteSet(1)
     assert solveset(x**4 - 16, x, Interval(0, 10)) == FiniteSet(2)
@@ -1603,10 +1334,6 @@ def test_abs_invert_solvify():
 
 
 def test_linear_eq_to_matrix():
-    assert linear_eq_to_matrix(0, x) == (Matrix([[0]]), Matrix([[0]]))
-    assert linear_eq_to_matrix(1, x) == (Matrix([[0]]), Matrix([[-1]]))
-
-    # integer coefficients
     eqns1 = [2*x + y - 2*z - 3, x - y - z, x + y + 3*z - 12]
     eqns2 = [Eq(3*x + 2*y - z, 1), Eq(2*x - 2*y + 4*z, -2), -2*x + y - 2*z]
 
@@ -1624,26 +1351,17 @@ def test_linear_eq_to_matrix():
     assert A == Matrix([[a*b, b, c], [d + e, f, g], [i, j, k]])
     assert B == Matrix([[d], [h], [l]])
 
-    # raise Errors if
+    # raise ValueError if
     # 1) no symbols are given
     raises(ValueError, lambda: linear_eq_to_matrix(eqns3))
     # 2) there are duplicates
     raises(ValueError, lambda: linear_eq_to_matrix(eqns3, [x, x, y]))
-    # 3) a nonlinear term is detected in the original expression
+    # 3) there are non-symbols
+    raises(ValueError, lambda: linear_eq_to_matrix(eqns3, [x, 1/a, y]))
+    # 4) a nonlinear term is detected in the original expression
     raises(NonlinearError, lambda: linear_eq_to_matrix(Eq(1/x + x, 1/x), [x]))
-    raises(NonlinearError, lambda: linear_eq_to_matrix([x**2], [x]))
-    raises(NonlinearError, lambda: linear_eq_to_matrix([x*y], [x, y]))
-    # 4) Eq being used to represent equations autoevaluates
-    # (use unevaluated Eq instead)
-    raises(ValueError, lambda: linear_eq_to_matrix(Eq(x, x), x))
-    raises(ValueError, lambda: linear_eq_to_matrix(Eq(1, 2), x))
-    assert linear_eq_to_matrix(Eq(1, 2, evaluate=False), x) == (
-        Matrix([[0]]), Matrix([[1]]))
 
-
-    # if non-symbols are passed, the user is responsible for interpreting
-    assert linear_eq_to_matrix([x], [1/x]) == (Matrix([[0]]), Matrix([[-x]]))
-
+    assert linear_eq_to_matrix(1, x) == (Matrix([[0]]), Matrix([[-1]]))
     # issue 15195
     assert linear_eq_to_matrix(x + y*(z*(3*x + 2) + 3), x) == (
         Matrix([[3*y*z + 1]]), Matrix([[-y*(2*z + 3)]]))
@@ -1654,11 +1372,6 @@ def test_linear_eq_to_matrix():
     # issue 15312
     assert linear_eq_to_matrix(Eq(x + 2, 1), x) == (
         Matrix([[1]]), Matrix([[-1]]))
-
-    # issue 25423
-    raises(TypeError, lambda: linear_eq_to_matrix([], {x, y}))
-    raises(TypeError, lambda: linear_eq_to_matrix([x + y], {x, y}))
-    raises(ValueError, lambda: linear_eq_to_matrix({x + y}, (x, y)))
 
 
 def test_issue_16577():
@@ -1696,8 +1409,6 @@ def test_linsolve():
     raises(ValueError, lambda: linsolve(x1, x2))
     raises(ValueError, lambda: linsolve((A,), x1, x2))
     raises(ValueError, lambda: linsolve(A, B, x1, x2))
-    raises(ValueError, lambda: linsolve([x1], x1, x1))
-    raises(ValueError, lambda: linsolve([x1], (i for i in (x1, x1))))
 
     #raise ValueError if equations are non-linear in given variables
     raises(NonlinearError, lambda: linsolve([x + y - 1, x ** 2 + y - 3], [x, y]))
@@ -1763,13 +1474,12 @@ def test_linsolve():
     assert linsolve(Eqns, x, y) == {
             (kilo*newton*Rational(-28, 3), kN*Rational(4, 3))}
 
-    # linsolve does not allow expansion (real or implemented)
-    # to remove singularities, but it will cancel linear terms
+    # linsolve fully expands expressions, so removable singularities
+    # and other nonlinearity does not raise an error
     assert linsolve([Eq(x, x + y)], [x, y]) == {(x, 0)}
-    assert linsolve([Eq(x + x*y, 1 + y)], [x]) == {(1,)}
-    assert linsolve([Eq(1 + y, x + x*y)], [x]) == {(1,)}
-    raises(NonlinearError, lambda:
-        linsolve([Eq(x**2, x**2 + y)], [x, y]))
+    assert linsolve([Eq(1/x, 1/x + y)], [x, y]) == {(x, 0)}
+    assert linsolve([Eq(y/x, y/x + y)], [x, y]) == {(x, 0)}
+    assert linsolve([Eq(x*(x + 1), x**2 + y)], [x, y]) == {(y, y)}
 
     # corner cases
     #
@@ -1836,7 +1546,6 @@ def test_solve_decomposition():
     assert solve_decomposition(f7, x, S.Reals) == S.EmptySet
     assert solve_decomposition(x, x, Interval(1, 2)) == S.EmptySet
 
-
 # nonlinsolve testcases
 def test_nonlinsolve_basic():
     assert nonlinsolve([],[]) == S.EmptySet
@@ -1844,12 +1553,9 @@ def test_nonlinsolve_basic():
 
     system = [x, y - x - 5]
     assert nonlinsolve([x],[x, y]) == FiniteSet((0, y))
-    assert nonlinsolve(system, [y]) == S.EmptySet
+    assert nonlinsolve(system, [y]) == FiniteSet((x + 5,))
     soln = (ImageSet(Lambda(n, 2*n*pi + pi/2), S.Integers),)
     assert dumeq(nonlinsolve([sin(x) - 1], [x]), FiniteSet(tuple(soln)))
-    soln = ((ImageSet(Lambda(n, 2*n*pi + pi), S.Integers), 1),
-            (ImageSet(Lambda(n, 2*n*pi), S.Integers), 1))
-    assert dumeq(nonlinsolve([sin(x), y - 1], [x, y]), FiniteSet(*soln))
     assert nonlinsolve([x**2 - 1], [x]) == FiniteSet((-1,), (1,))
 
     soln = FiniteSet((y, y))
@@ -1862,40 +1568,23 @@ def test_nonlinsolve_basic():
     assert nonlinsolve([f(x), 0], f(x), f(y)) == FiniteSet((0, f(y)))
     A = Indexed('A', x)
     assert nonlinsolve([A, 0], A, y) == FiniteSet((0, y))
-    assert nonlinsolve([x**2 -1], [sin(x)]) == S.EmptySet
-    assert nonlinsolve([x**2 -1], sin(x)) == S.EmptySet
+    assert nonlinsolve([x**2 -1], [sin(x)]) == FiniteSet((S.EmptySet,))
+    assert nonlinsolve([x**2 -1], sin(x)) == FiniteSet((S.EmptySet,))
     assert nonlinsolve([x**2 -1], 1) == FiniteSet((x**2,))
-    assert nonlinsolve([x**2 -1], x + y) == S.EmptySet
-    assert nonlinsolve([1], [x]) == S.EmptySet
-    assert nonlinsolve([5], [x, y]) == S.EmptySet
-    assert nonlinsolve([-1], [x, y]) == S.EmptySet
-    assert nonlinsolve([Rational(1, 2)], [x]) == S.EmptySet
-    assert nonlinsolve([sqrt(2)], [x]) == S.EmptySet
-    assert nonlinsolve([0], [x, y]) == FiniteSet((x, y))
-    assert nonlinsolve([0, 0], [x, y]) == FiniteSet((x, y))
-    assert nonlinsolve([S.Zero], [x, y]) == FiniteSet((x, y))
-    assert nonlinsolve([0], [x, y, z]) == FiniteSet((x, y, z))
+    assert nonlinsolve([x**2 -1], x + y) == FiniteSet((S.EmptySet,))
     assert nonlinsolve([Eq(1, x + y), Eq(1, -x + y - 1), Eq(1, -x + y - 1)], x, y) == FiniteSet(
         (-S.Half, 3*S.Half))
 
 
 def test_nonlinsolve_abs():
-    raises(NotImplementedError, lambda: nonlinsolve([Abs(x) - y], x, y))
-    raises(NotImplementedError, lambda: nonlinsolve([Abs(x) - 1, x - y], x, y))
-    raises(NotImplementedError, lambda: nonlinsolve([Abs(x) - 1, y - 2], x, y))
-    raises(NotImplementedError, lambda: nonlinsolve([Abs(x) - 2, x + y], x, y))
-
-
-def test_nonlinsolve_sign():
-    raises(NotImplementedError, lambda: nonlinsolve([sign(x) - 1, x*y - 4], [x, y]))
-    raises(NotImplementedError, lambda: nonlinsolve([sign(x) - 1, x - y], [x, y]))
-    result = nonlinsolve([sign(x) - 1], [x])
-    assert isinstance(result, FiniteSet)
+    soln = FiniteSet((y, y), (-y, y))
+    assert nonlinsolve([Abs(x) - y], x, y) == soln
 
 
 def test_raise_exception_nonlinsolve():
     raises(IndexError, lambda: nonlinsolve([x**2 -1], []))
     raises(ValueError, lambda: nonlinsolve([x**2 -1]))
+    raises(NotImplementedError, lambda: nonlinsolve([(x+y)**2 - 9, x**2 - y**2 - 0.75], (x, y)))
 
 
 def test_trig_system():
@@ -1950,150 +1639,9 @@ def test_nonlinsolve_positive_dimensional():
     soln = FiniteSet(sol1, sol2)
     assert nonlinsolve(system, [a, b, c, d]) == soln
 
-    assert nonlinsolve([x**4 - 3*x**2 + y*x, x*z**2, y*z - 1], [x, y, z]) == \
-           {(0, 1/z, z)}
-
-
-def test_nonlinsolve_issue_30522():
-    x, y = symbols('x y', real=True)
-    assert nonlinsolve([(x**2 - 1)/(x - 1) - x - 1, y - 1], [x, y]) == \
-        FiniteSet((Complement(FiniteSet(x), FiniteSet(1)), 1))
-    assert nonlinsolve([(x**2 - 4)/(x - 2) - x - 2, y - 3], [x, y]) == \
-        FiniteSet((Complement(FiniteSet(x), FiniteSet(2)), 3))
-
-
-def test_nonlinsolve_issue_30521():
-    x, y = symbols('x y', real=True)
-    assert nonlinsolve([(x*y - x)/(x - 1) - y], [x, y]) == \
-        FiniteSet((y, Complement(FiniteSet(y), FiniteSet(1))))
-
-
-def test_nonlinsolve_denominator_restrictions():
-    assert nonlinsolve([(x - y)/(x**2 + 1)], [x, y]) == \
-        FiniteSet((y, Complement(FiniteSet(y), FiniteSet(-I, I))))
-    assert nonlinsolve([(x - y)/((x - 2)*(y - 3))], [x, y]) == \
-        FiniteSet((y, Complement(FiniteSet(y), FiniteSet(2, 3))))
-    assert nonlinsolve([(x - y)*(x - 2*y)/(x - 1)], [x, y]) == \
-        FiniteSet((y, Complement(FiniteSet(y), FiniteSet(1))),
-                  (2*y, Complement(FiniteSet(y), FiniteSet(S.Half))))
-
-
-def test_nonlinsolve_denominator_restrictions_near_zero():
-    a = Rational(999999999999, 10**12)
-    assert_close_nl(nonlinsolve([
-        (x - a)*(y - 1)/(x - 1), x - a, y - 1.0,
-    ], [x, y]), FiniteSet((a, 1)))
-
-
-def test_nonlinsolve_denominator_restrictions_periodic():
-    solution = nonlinsolve([(exp(x) - 1)/x, y], [x, y])
-    assert solution.contains((2*I*pi, 0)) is S.true
-    assert solution.contains((-2*I*pi, 0)) is S.true
-    assert solution.contains((0, 0)) is S.false
-    assert solution.contains((1, 0)) is S.false
-    assert solution.contains((2*I*pi, 1)) is S.false
-
-
-def test_nonlinsolve_coupled_denominator_restrictions():
-    for denominator in (x + y, x*y - 1):
-        expected = ConditionSet(
-            Tuple(x, y, z), Eq(z, 0) & Ne(denominator, 0), S.Complexes**3)
-        assert nonlinsolve([z/denominator], [x, y, z]) == expected
-    solution = nonlinsolve([z/(x + y)], [x, y, z])
-    assert solution.contains((1, -1, 0)) is S.false
-    assert solution.contains((1, 1, 0)) is S.true
-    assert solution.contains((1, 1, 1)) is S.false
-
-    solution = nonlinsolve([z/(x*y - 1)], [x, y, z])
-    assert solution.contains((1, 2, 0)) is S.true
-    assert solution.contains((1, 1, 0)) is S.false
-    assert solution.contains((1, 2, 1)) is S.false
-
-    solution = nonlinsolve([z/(sin(x) + y)], [sin(x), y, z])
-    assert solution.contains((1, -1, 0)) is S.false
-    assert solution.contains((1, 1, 0)) is S.true
-
-    xr, yr, zr = symbols('xr yr zr', real=True)
-    assert nonlinsolve([zr/(xr + yr)], [xr, yr, zr]) == ConditionSet(
-        Tuple(xr, yr, zr), Eq(zr, 0) & Ne(xr + yr, 0), S.Reals**3)
-
-    solution = nonlinsolve([(x - y)*(x - z)/(x + y)], [x, y, z])
-    assert solution == Union(
-        ConditionSet(Tuple(x, y, z), Eq(x, y) & Ne(0, y), S.Complexes**3),
-        ConditionSet(Tuple(x, y, z), Eq(x, z) & Ne(y + z, 0), S.Complexes**3))
-    assert solution.contains((1, 1, 2)) is S.true
-    assert solution.contains((1, 2, 1)) is S.true
-    assert solution.contains((0, 0, 2)) is S.false
-    assert solution.contains((1, 2, 3)) is S.false
-
-    solution = nonlinsolve([z/(x*(x + y))], [x, y, z])
-    assert solution.contains((0, 1, 0)) is S.false
-    assert solution.contains((1, -1, 0)) is S.false
-    assert solution.contains((1, 1, 0)) is S.true
-
-
-def test_nonlinsolve_denominator_restrictions_recast():
-    f = Function('f')
-    assert nonlinsolve([(f(x) - y)/(f(x) - 1)], [f(x), y]) == \
-        FiniteSet((y, Complement(FiniteSet(y), FiniteSet(1))))
-
-    solution = nonlinsolve([z/(f(x) + y)], [f(x), y, z])
-    assert isinstance(solution, ConditionSet)
-    assert solution.free_symbols == set()
-    assert solution.contains((1, 1, 0)) is S.true
-    assert solution.contains((1, -1, 0)) is S.false
-    assert solution.contains((1, 1, 1)) is S.false
-
-    n = Dummy('n')
-    periodic = ImageSet(Lambda(n, 2*n*I*pi), S.Integers)
-    solution = nonlinsolve([exp(f(x)) - 1, y - 1], [f(x), y])
-    assert dumeq(solution, FiniteSet((periodic, 1)))
-
-    solution = nonlinsolve([z/(f(x) + y), exp(f(x)) - 1], [f(x), y, z])
-    assert isinstance(solution, ConditionSet)
-    assert solution.free_symbols == set()
-    assert solution.contains((0, 1, 0)) is S.true
-    assert solution.contains((2*I*pi, 1, 0)) is S.true
-    assert solution.contains((0, 0, 0)) is S.false
-    assert solution.contains((1, 1, 0)) is S.false
-    assert solution.contains((0, 1, 1)) is S.false
-
-
-def test_substitution_denominator_restrictions_normalization():
-    solution = substitution([S.Zero], [x, y, z],
-        result=[{x: S.One, y: S.One, z: S.One}, {x: x, y: S.Zero, z: z}],
-        exclude=[x + z])
-    assert solution == Union(FiniteSet((1, 1, 1)), ConditionSet(
-        Tuple(x, y, z), Eq(y, 0) & Ne(x + z, 0), S.Complexes**3))
-    assert solution.contains((1, 1, 1)) is S.true
-    assert solution.contains((1, 0, 2)) is S.true
-    assert solution.contains((1, 0, -1)) is S.false
-    assert solution.contains((1, 2, 3)) is S.false
-
-
-def test_nonlinsolve_denominator_restrictions_fallback():
-    f = Function('f')
-    assert nonlinsolve([(x - y)/f(x)], [x, y]) == ConditionSet(
-        Tuple(x, y), Eq(x, y) & Ne(f(y), 0), S.Complexes**2)
-    assert nonlinsolve([f(x)/(x + y)], [x, y]) == ConditionSet(
-        Tuple(x, y), Eq(f(x), 0) & Ne(x + y, 0), S.Complexes**2)
-
-    solution = nonlinsolve([z/(x + y), exp(x) - 1], [x, y, z])
-    assert isinstance(solution, ConditionSet)
-    assert solution.contains((0, 0, 0)) is S.false
-    assert solution.contains((0, 1, 0)) is S.true
-    assert solution.contains((1, 1, 0)) is S.false
-
-
-def test_nonlinsolve_denominator_restrictions_polynomial():
-    assert nonlinsolve([(x*y - x)/(x - 1) - y, y - 1], [x, y]) is S.EmptySet
-    assert nonlinsolve([(x - y)/(x - 1), y - 2], [x, y]) == FiniteSet((2, 2))
-    assert nonlinsolve([(x**2 - 1)/(x - 1) - x - 1], [x, y]) == \
-        FiniteSet((Complement(FiniteSet(x), FiniteSet(1)), y))
-
 
 def test_nonlinsolve_polysys():
-    x, y, z = symbols('x, y, z', real=True)
+    x, y = symbols('x, y', real=True)
     assert nonlinsolve([x**2 + y - 2, x**2 + y], [x, y]) == S.EmptySet
 
     s = (-y + 2, y)
@@ -2113,12 +1661,6 @@ def test_nonlinsolve_polysys():
 
     system = [x**2 + y - 3, x - y - 4]
     assert nonlinsolve(system, (x, y)) != nonlinsolve(system, (y, x))
-
-    assert nonlinsolve([-x**2 - y**2 + z, -2*x, -2*y, S.One], [x, y, z]) == S.EmptySet
-    assert nonlinsolve([x + y + z, S.One, S.One, S.One], [x, y, z]) == S.EmptySet
-
-    system = [-x**2*z**2 + x*y*z + y**4, -2*x*z**2 + y*z, x*z + 4*y**3, -2*x**2*z + x*y]
-    assert nonlinsolve(system, [x, y, z]) == FiniteSet((0, 0, z), (x, 0, 0))
 
 
 def test_nonlinsolve_using_substitution():
@@ -2158,69 +1700,6 @@ def test_nonlinsolve_complex():
         (ImageSet(Lambda(n, I*(2*n*pi + pi) + log(sin(2))), S.Integers), -2),
         (ImageSet(Lambda(n, 2*n*I*pi + log(sin(2))), S.Integers), 2)})
 
-    system = [exp(x) - 2, y ** 2 - 2]
-    assert dumeq(nonlinsolve(system, [x, y]), {
-        (log(2), -sqrt(2)), (log(2), sqrt(2)),
-        (ImageSet(Lambda(n, 2*n*I*pi + log(2)), S.Integers), -sqrt(2)),
-        (ImageSet(Lambda(n, 2 * n * I * pi + log(2)), S.Integers), sqrt(2))})
-
-
-def test_nonlinsolve_radical():
-    assert nonlinsolve([sqrt(y) - x - z, y - 1], [x, y, z]) == {(1 - z, 1, z)}
-
-
-def test_nonlinsolve_inexact():
-    sol = [(-1.625, -1.375), (1.625, 1.375)]
-    res = nonlinsolve([(x + y)**2 - 9, x**2 - y**2 - 0.75], [x, y])
-    assert all(abs(res.args[i][j]-sol[i][j]) < 1e-9
-               for i in range(2) for j in range(2))
-
-    assert nonlinsolve([(x + y)**2 - 9, (x + y)**2 - 0.75], [x, y]) == S.EmptySet
-
-    assert nonlinsolve([y**2 + (x - 0.5)**2 - 0.0625, 2*x - 1.0, 2*y], [x, y]) == \
-           S.EmptySet
-
-    res = nonlinsolve([x**2 + y - 0.5, (x + y)**2, log(z)], [x, y, z])
-    sol = [(-0.366025403784439, 0.366025403784439, 1),
-           (-0.366025403784439, 0.366025403784439, 1),
-           (1.36602540378444, -1.36602540378444, 1)]
-    assert all(abs(res.args[i][j]-sol[i][j]) < 1e-9
-               for i in range(3) for j in range(3))
-
-    res = nonlinsolve([y - x**2, x**5 - x + 1.0], [x, y])
-    sol = [(-1.16730397826142, 1.36259857766493),
-           (-0.181232444469876 - 1.08395410131771*I,
-            -1.14211129483496 + 0.392895302949911*I),
-           (-0.181232444469876 + 1.08395410131771*I,
-            -1.14211129483496 - 0.392895302949911*I),
-           (0.764884433600585 - 0.352471546031726*I,
-            0.460812006002492 - 0.539199997693599*I),
-           (0.764884433600585 + 0.352471546031726*I,
-            0.460812006002492 + 0.539199997693599*I)]
-    assert all(abs(res.args[i][j] - sol[i][j]) < 1e-9
-               for i in range(5) for j in range(2))
-
-def test_nonlinsolve_issue_28646():
-    # Issue #28646
-    x, y = symbols('x, y')
-    lst = [
-        x**2*(y - 0.508793242825092)**2 - sin(pi/8)*sqrt(0.508793242825092**2),
-        (x - 1)**2*y**2 - 0.508793242825092**2
-    ]
-    sol = [
-        (-1.46090514484456, 0.206750448667629),
-        (-0.523599958428888, -0.333941491669343),
-        (0.343659735308009, -0.775197363617209),
-        (0.593645451108387, 1.25209190893042),
-        (1.65634026469208, 0.77519736361721),
-        (2.52359995842889, 0.333941491669342),
-        (0.433629846868413 - 0.82415098716298*I, 0.28816530685116 - 0.419322453336153*I),
-        (0.433629846868413 + 0.82415098716298*I, 0.28816530685116 + 0.419322453336153*I),
-    ]
-    res = nonlinsolve(lst, x, y)
-    assert len(res) == 8
-    assert all(abs(res.args[i][j] - sol[i][j]) < 1e-9
-               for i in range(8) for j in range(2))
 
 @XFAIL
 def test_solve_nonlinear_trans():
@@ -2234,32 +1713,6 @@ def test_solve_nonlinear_trans():
     assert nonlinsolve([x**2 - y**2/exp(x)], [y, x]) == soln2
     assert nonlinsolve([x**2 - y**2/exp(x)], [y, x]) == soln3
     assert nonlinsolve([x**2 - y**2/exp(x)], [x, y]) == soln4
-
-
-def test_nonlinsolve_issue_25182():
-    a1, b1, c1, ca, cb, cg = symbols('a1, b1, c1, ca, cb, cg')
-    eq1 = a1*a1 + b1*b1 - 2.*a1*b1*cg - c1*c1
-    eq2 = a1*a1 + c1*c1 - 2.*a1*c1*cb - b1*b1
-    eq3 = b1*b1 + c1*c1 - 2.*b1*c1*ca - a1*a1
-    assert nonlinsolve([eq1, eq2, eq3], [c1, cb, cg]) == FiniteSet(
-        (1.0*b1*ca - 1.0*sqrt(a1**2 + b1**2*ca**2 - b1**2),
-        -1.0*sqrt(a1**2 + b1**2*ca**2 - b1**2)/a1,
-        -1.0*b1*(ca - 1)*(ca + 1)/a1 + 1.0*ca*sqrt(a1**2 + b1**2*ca**2 - b1**2)/a1),
-        (1.0*b1*ca + 1.0*sqrt(a1**2 + b1**2*ca**2 - b1**2),
-        1.0*sqrt(a1**2 + b1**2*ca**2 - b1**2)/a1,
-        -1.0*b1*(ca - 1)*(ca + 1)/a1 - 1.0*ca*sqrt(a1**2 + b1**2*ca**2 - b1**2)/a1))
-
-
-def test_nonlinsolve_issue_29750():
-    s, c = symbols('s c')
-    eq1 = 2*s*c - 2*sqrt(3)*c**2 + sqrt(3)*s - 3*c
-    eq2 = s**2 + c**2 - 1
-    sol = nonlinsolve([eq1, eq2], [s, c])
-    expected = FiniteSet(
-        (-sqrt(3)/2, -S.Half), (sqrt(3)/2, S.Half),
-        (-S.Half, -sqrt(3)/2), (S.Half, -sqrt(3)/2),
-    )
-    assert sol == expected
 
 
 def test_issue_14642():
@@ -2337,8 +1790,8 @@ def test_issue_13961():
     V = (ax, bx, cx, gx, jx, lx, mx, nx, q) = symbols('ax bx cx gx jx lx mx nx q')
     S = (ax*q - lx*q - mx, ax - gx*q - lx, bx*q**2 + cx*q - jx*q - nx, q*(-ax*q + lx*q + mx), q*(-ax + gx*q + lx))
 
-    sol = FiniteSet((lx + mx/q, (-cx*q + jx*q + nx)/q**2, cx, mx/q**2, jx, lx, mx, nx, Complement({q}, {0})),
-                    (lx + mx/q, (cx*q - jx*q - nx)/q**2*-1, cx, mx/q**2, jx, lx, mx, nx, Complement({q}, {0})))
+    sol = FiniteSet((lx + mx/q, (-cx*q + jx*q + nx)/q**2, cx, mx/q**2, jx, lx, mx, nx, q),
+                    (lx + mx/q, (cx*q - jx*q - nx)/q**2*-1, cx, mx/q**2, jx, lx, mx, nx, q))
     assert nonlinsolve(S, *V) == sol
     # The two solutions are in fact identical, so even better if only one is returned
 
@@ -2402,11 +1855,9 @@ def test_issue_19050():
 
 
 def test_issue_16618():
+    # AttributeError is removed !
     eqn = [sin(x)*sin(y), cos(x)*cos(y) - 1]
-    # nonlinsolve's answer is still suspicious since it contains only three
-    # distinct Dummys instead of 4. (Both 'x' ImageSets share the same Dummy.)
-    ans = FiniteSet((ImageSet(Lambda(n, 2*n*pi), S.Integers), ImageSet(Lambda(n, 2*n*pi), S.Integers)),
-        (ImageSet(Lambda(n, 2*n*pi + pi), S.Integers), ImageSet(Lambda(n, 2*n*pi + pi), S.Integers)))
+    ans = FiniteSet((x, 2*n*pi), (2*n*pi, y), (x, 2*n*pi + pi), (2*n*pi + pi, y))
     sol = nonlinsolve(eqn, [x, y])
 
     for i0, j0 in zip(ordered(sol), ordered(ans)):
@@ -2416,7 +1867,7 @@ def test_issue_16618():
 
 
 def test_issue_17566():
-    assert nonlinsolve([32*(2**x)/2**(-y) - 4**y, 27*(3**x) - S(1)/3**y], x, y) ==\
+    assert nonlinsolve([32*(2**x)/2**(-y) - 4**y, 27*(3**x) - 1/3**y], x, y) ==\
         FiniteSet((-log(81)/log(3), 1))
 
 
@@ -2457,7 +1908,7 @@ def test_issue_5132_1():
 
 def test_issue_5132_2():
     x, y = symbols('x, y', real=True)
-    eqs = [exp(x)**2 - sin(y) + z**2]
+    eqs = [exp(x)**2 - sin(y) + z**2, 1/exp(y) - 3]
     n = Dummy('n')
     soln_real = (log(-z**2 + sin(y))/2, z)
     lam = Lambda( n, I*(2*n*pi + arg(-z**2 + sin(y)))/2 + log(Abs(z**2 - sin(y)))/2)
@@ -2468,17 +1919,10 @@ def test_issue_5132_2():
     assert dumeq(nonlinsolve(eqs, [x, z]), soln)
 
     system = [r - x**2 - y**2, tan(t) - y/x]
-    s_x = sqrt(r*cos(t)**2)
-    s_y = s_x*tan(t)
-    soln = Union(*(ConditionSet(
-        Tuple(x, y), Eq(x, sign*s_x) & Eq(y, sign*s_y) & Ne(sign*s_x, 0),
-        S.Reals**2) for sign in (-1, 1)))
-    result = nonlinsolve(system, [x, y])
-    assert trigsimp(result) == soln
-    assert result.xreplace({r: S.Zero, t: S.Zero}) is S.EmptySet
-    valid = result.xreplace({r: S.One, t: S.Zero})
-    assert valid.contains((1, 0)) is S.true
-    assert valid.contains((-1, 0)) is S.true
+    s_x = sqrt(r/(tan(t)**2 + 1))
+    s_y = sqrt(r/(tan(t)**2 + 1))*tan(t)
+    soln = FiniteSet((s_x, s_y), (-s_x, -s_y))
+    assert nonlinsolve(system, [x, y]) == soln
 
 
 def test_issue_6752():
@@ -2591,43 +2035,6 @@ def test_substitution_basic():
         {x + 1}, [y, x]) == S.EmptySet
 
 
-@slow
-def test_substitution_incorrect():
-    # the solutions in the following two tests are incorrect. The
-    # correct result is EmptySet in both cases.
-    assert substitution([h - 1, k - 1, f - 2, f - 4, -2 * k],
-                        [h, k, f]) == {(1, 1, f)}
-    assert substitution([x + y + z, S.One, S.One, S.One], [x, y, z]) == \
-                        {(-y - z, y, z)}
-
-    # the correct result in the test below is {(-I, I, I, -I),
-    # (I, -I, -I, I)}
-    assert substitution([a - d, b + d, c + d, d**2 + 1], [a, b, c, d]) == \
-                        {(d, -d, -d, d)}
-
-    # the result in the test below is incomplete. The complete result
-    # is {(0, b), (log(2), 2)}
-    assert substitution([a*(a - log(b)), a*(b - 2)], [a, b]) == \
-           {(0, b)}
-
-    # The system in the test below is zero-dimensional, so the result
-    # should have no free symbols
-    assert substitution([-k*y + 6*x - 4*y, -81*k + 49*y**2 - 270,
-                         -3*k*z + k + z**3, k**2 - 2*k + 4],
-                        [x, y, z, k]).free_symbols == {z}
-
-
-def test_substitution_redundant():
-    # the third and fourth solutions are redundant in the test below
-    assert substitution([x**2 - y**2, z - 1], [x, z]) == \
-           {(-y, 1), (y, 1), (-sqrt(y**2), 1), (sqrt(y**2), 1)}
-
-    # the system below has three solutions. Two of the solutions
-    # returned by substitution are redundant.
-    res = substitution([x - y, y**3 - 3*y**2 + 1], [x, y])
-    assert len(res) == 5
-
-
 def test_issue_5132_substitution():
     x, y, z, r, t = symbols('x, y, z, r, t', real=True)
     system = [r - x**2 - y**2, tan(t) - y/x]
@@ -2682,11 +2089,20 @@ def test_issue_21022():
     res = nonlinsolve(eqs, syb)
 
     ans = FiniteSet(
-    (efg, 32, efg, 16, 8, 40, -16*sqrt(5), -8*sqrt(5)),
-    (efg, 32, efg, 16, 8, 40, -16*sqrt(5), 8*sqrt(5)),
-    (efg, 32, efg, 16, 8, 40, 16*sqrt(5), -8*sqrt(5)),
-    (efg, 32, efg, 16, 8, 40, 16*sqrt(5), 8*sqrt(5)),
+    (efg, sqrt(-16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16)*sqrt(16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16),
+    efg, 16, 8, 8 + sqrt(-16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16)*sqrt(16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16),
+    sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16, -8*sqrt(5)),
+    (efg, sqrt(-16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16)*sqrt(16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16),
+    efg, 16, 8, 8 + sqrt(-16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16)*sqrt(16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16),
+    sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16, 8*sqrt(5)),
+    (efg, -sqrt(-16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16)*sqrt(16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16),
+    efg, 16, 8, -sqrt(-16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16)*sqrt(16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16) + 8,
+    sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16, -8*sqrt(5)),
+    (efg, -sqrt(-16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16)*sqrt(16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16),
+    efg, 16, 8, -sqrt(-16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16)*sqrt(16 + sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16) + 8,
+    sqrt(640 - 128*sqrt(5))*sqrt(128*sqrt(5) + 640)/16, 8*sqrt(5))
     )
+
     assert len(res) == len(ans) == 4
     assert res == ans
     for result in res.args:
@@ -2706,25 +2122,14 @@ def test_issue_17906():
     assert solveset(7**(x**2 - 80) - 49**x, x) == FiniteSet(-8, 10)
 
 
-@XFAIL
 def test_issue_17933():
     eq1 = x*sin(45) - y*cos(q)
     eq2 = x*cos(45) - y*sin(q)
     eq3 = 9*x*sin(45)/10 + y*cos(q)
     eq4 = 9*x*cos(45)/10 + y*sin(z) - z
+
     assert nonlinsolve([eq1, eq2, eq3, eq4], x, y, z, q) ==\
         FiniteSet((0, 0, 0, q))
-
-def test_issue_17933_bis():
-    # nonlinsolve's result depends on the 'default_sort_key' ordering of
-    # the unknowns.
-    eq1 = x*sin(45) - y*cos(q)
-    eq2 = x*cos(45) - y*sin(q)
-    eq3 = 9*x*sin(45)/10 + y*cos(q)
-    eq4 = 9*x*cos(45)/10 + y*sin(z) - z
-    zz = Symbol('zz')
-    eqs = [e.subs(q, zz) for e in (eq1, eq2, eq3, eq4)]
-    assert nonlinsolve(eqs, x, y, z, zz) == FiniteSet((0, 0, 0, zz))
 
 
 def test_issue_14565():
@@ -2879,30 +2284,14 @@ def test_issue_11174():
 
 
 def test_issue_11534():
-    # eq1 and eq2 should not have the same solutions because squaring both
-    # sides of the radical equation introduces a spurious solution branch.
-    # The equations have a symbolic parameter y and it is easy to see that for
-    # y != 0 the solution s1 will not be valid for eq1.
+    # eq and eq2 should give the same solution as a Complement
     x = Symbol('x', real=True)
     y = Symbol('y', real=True)
-    eq1 = -y + x/sqrt(-x**2 + 1)
+    eq = -y + x/sqrt(-x**2 + 1)
     eq2 = -y**2 + x**2/(-x**2 + 1)
-
-    # We get a ConditionSet here because s1 works in eq1 if y is equal to zero
-    # although not for any other value of y. That case is redundant though
-    # because if y=0 then s1=s2 so the solution for eq1 could just be returned
-    # as s2 - {-1, 1}. In fact we have
-    #   |y/sqrt(y**2 + 1)| < 1
-    # So the complements are not needed either. The ideal output here would be
-    #   sol1 = s2
-    #   sol2 = s1 | s2.
-    s1, s2 = FiniteSet(-y/sqrt(y**2 + 1)), FiniteSet(y/sqrt(y**2 + 1))
-    cset = ConditionSet(x, Eq(eq1, 0), s1)
-    sol1 = (s2 - {-1, 1}) | (cset - {-1, 1})
-    sol2 = (s1 | s2) - {-1, 1}
-
-    assert solveset(eq1, x, S.Reals) == sol1
-    assert solveset(eq2, x, S.Reals) == sol2
+    soln = Complement(FiniteSet(-y/sqrt(y**2 + 1), y/sqrt(y**2 + 1)), FiniteSet(-1, 1))
+    assert solveset(eq, x, S.Reals) == soln
+    assert solveset(eq2, x, S.Reals) == soln
 
 
 def test_issue_10477():
@@ -2924,20 +2313,6 @@ def test_issue_11064():
         Interval(-oo, -sqrt(5))
     assert solveset(eq > sqrt(5), x, S.Reals) == \
         Interval.Lopen(sqrt(5), oo)
-
-
-def test_sqrt_inequality():
-    u = symbols('u')
-    epsilon_1 = (u + 1) / (2 * (2 * u + 1)) * (5 * u + 2 - sqrt(u * (17 * u + 8)))
-    epsilon_2 = (u + 1) / (2 * (2 * u + 1)) * (5 * u + 2 + sqrt(u * (17 * u + 8)))
-
-    assert solveset(epsilon_1 > 0, u, S.Reals) == \
-        Union(Interval.open(-1, -S.Half), Interval(0, oo))
-    assert solveset(epsilon_1 > 1, u, S.Reals) == \
-        Union(Interval.open(1 - sqrt(3), -S.Half),
-              Interval.open(1 + sqrt(3), oo))
-    assert solveset(epsilon_2 > 1, u, S.Reals) == \
-        Interval.open(0, oo)
 
 
 def test_issue_12478():
@@ -3047,7 +2422,6 @@ def test_issue_21276():
     eq = (2*x*(y - z) - y*erf(y - z) - y + z*erf(y - z) + z)**2
     assert solveset(eq.expand(), y) == FiniteSet(z, z + erfinv(2*x - 1))
 
-
 # exponential tests
 def test_exponential_real():
     from sympy.abc import y
@@ -3093,8 +2467,6 @@ def test_exponential_real():
     p = Symbol('p', positive=True)
     assert solveset_real((1/p + 1)**(p + 1), p).dummy_eq(
         ConditionSet(x, Eq((1 + 1/x)**(x + 1), 0), S.Reals))
-    assert solveset(2**x - 4**x + 12, x, S.Reals) == {2}
-    assert solveset(2**x - 2**(2*x) + 12, x, S.Reals) == {2}
 
 
 @XFAIL
@@ -3291,6 +2663,23 @@ def test_is_lambert():
 # end of lambert tests
 
 
+def test_linear_coeffs():
+    from sympy.solvers.solveset import linear_coeffs
+    assert linear_coeffs(0, x) == [0, 0]
+    assert all(i is S.Zero for i in linear_coeffs(0, x))
+    assert linear_coeffs(x + 2*y + 3, x, y) == [1, 2, 3]
+    assert linear_coeffs(x + 2*y + 3, y, x) == [2, 1, 3]
+    assert linear_coeffs(x + 2*x**2 + 3, x, x**2) == [1, 2, 3]
+    raises(ValueError, lambda:
+        linear_coeffs(x + 2*x**2 + x**3, x, x**2))
+    raises(ValueError, lambda:
+        linear_coeffs(1/x*(x - 1) + 1/x, x))
+    raises(ValueError, lambda:
+        linear_coeffs(x, x, x))
+    assert linear_coeffs(a*(x + y), x, y) == [a, a, 0]
+    assert linear_coeffs(1.0, x, y) == [0, 0, 1.0]
+
+# modular tests
 def test_is_modular():
     assert _is_modular(y, x) is False
     assert _is_modular(Mod(x, 3) - 1, x) is True
@@ -3308,8 +2697,6 @@ def test_invert_modular():
     n = Dummy('n', integer=True)
     from sympy.solvers.solveset import _invert_modular as invert_modular
 
-    # no solutions
-    assert invert_modular(Mod(x, 12), S(1)/2, n, x) == (x, S.EmptySet)
     # non invertible cases
     assert invert_modular(Mod(sin(x), 7), S(5), n, x) == (Mod(sin(x), 7), 5)
     assert invert_modular(Mod(exp(x), 7), S(5), n, x) == (Mod(exp(x), 7), 5)
@@ -3328,13 +2715,6 @@ def test_invert_modular():
     assert invert_modular(Mod((x + 1)*(x + 2), 7), S(5), n, x) == \
             (Mod((x + 1)*(x + 2), 7), 5)
     # a.is_Pow
-    assert invert_modular(Mod(6**(x + 1)/6, 30), S(10), n, x) == \
-            (x, S.EmptySet)
-    sol = solveset(Mod(6**(x + 1)/6, 30) - 6,
-                   x, S.Integers)
-    assert 1 in sol
-    assert 2 in sol
-    assert 0 not in sol
     assert invert_modular(Mod(x**4, 7), S(5), n, x) == \
             (x, S.EmptySet)
     assert dumeq(invert_modular(Mod(3**x, 4), S(3), n, x),
@@ -3396,41 +2776,13 @@ def test_solve_modular():
             ImageSet(Lambda(n, 40*n + 3), S.Naturals0))
     assert dumeq(solveset(Mod(12**x, 21) - 18, x, S.Integers),
             ImageSet(Lambda(n, 6*n + 2), S.Naturals0))
-    sol = solveset(Mod(12**(x + 1)/3, 7) - 6, x, S.Integers)
-    assert 1 in sol
-    assert dumeq(solveset(Mod(12**(x + 1), 21) - 18, x, S.Integers),
-            ImageSet(Lambda(n, 6*n + 1), S.Naturals0))
     assert dumeq(solveset(Mod(3**x, 4) - 3, x, S.Integers),
             ImageSet(Lambda(n, 2*n + 1), S.Naturals0))
     assert dumeq(solveset(Mod(2**x, 7) - 2 , x, S.Integers),
             ImageSet(Lambda(n, 3*n + 1), S.Naturals0))
-    # Small concrete modular powers can be solved by detecting the
-    # preperiod and the cycle of their residues.
-    assert solveset(Mod(2**x, 42), x, S.Integers) is S.EmptySet
-    assert solveset(Mod(2**x - 1, 42), x, S.Integers) == FiniteSet(0)
-    assert dumeq(solveset(Mod(2**x - 22, 42), x, S.Integers),
-            ImageSet(Lambda(n, 6*n + 6), S.Naturals0))
-    assert dumeq(solveset(Mod(2**x, 12) - 8, x, S.Integers),
-            ImageSet(Lambda(n, 2*n + 3), S.Naturals0))
-    assert dumeq(solveset(Mod(6**x, 12), x, S.Integers),
-            ImageSet(Lambda(n, n + 2), S.Naturals0))
-    assert solveset(Mod(6**x, 12) - 6, x, S.Integers) == FiniteSet(1)
-    assert solveset(Mod(2**x, 15) - 3, x, S.Integers) is S.EmptySet
-    # The residual non-Pow case still falls back safely.
-    expr = Mod(2*2**x - 1, 42)
-    assert solveset(expr, x, S.Integers).dummy_eq(
-        ConditionSet(x, Eq(expr, 0), S.Integers))
-    assert dumeq(solveset(Mod(2*2**x - 2, 42), x, S.Integers),
-            ImageSet(Lambda(n, 6*n), S.Naturals0))
-    # Do not use discrete logarithms for fractional exponents or unit bases.
-    for expr in (Mod(4**(x/2), 7) - 2, Mod((S.Half)**x, 4) - 2,
-                 Mod((-1)**x, 5) - 4):
-        assert solveset(expr, x, S.Integers).dummy_eq(
-            ConditionSet(x, Eq(expr, 0), S.Integers))
-    # The exponent is not known to be integer-valued over all Integers.
-    expr = Mod(3**(3**x), 4) - 3
-    assert solveset(expr, x, S.Integers).dummy_eq(
-        ConditionSet(x, Eq(expr, 0), S.Integers))
+    assert dumeq(solveset(Mod(3**(3**x), 4) - 3, x, S.Integers),
+            Intersection(ImageSet(Lambda(n, Intersection({log(2*n + 1)/log(3)},
+            S.Integers)), S.Naturals0), S.Integers))
     # Implemented for m without primitive root
     assert solveset(Mod(x**3, 7) - 2, x, S.Integers) is S.EmptySet
     assert dumeq(solveset(Mod(x**3, 8) - 1, x, S.Integers),
@@ -3479,7 +2831,6 @@ def test_solve_modular():
 
 # end of modular tests
 
-@slow
 def test_issue_17276():
     assert nonlinsolve([Eq(x, 5**(S(1)/5)), Eq(x*y, 25*sqrt(5))], x, y) == \
      FiniteSet((5**(S(1)/5), 25*5**(S(3)/10)))
@@ -3494,11 +2845,9 @@ def test_issue_10426():
         Intersection(S.Complexes, ImageSet(Lambda(n, -I*(I*(2*n*pi + arg(-exp(-2*I*x))) + 2*im(x))),
         S.Integers)))).dummy_eq(Dummy('x,n'))
 
-
 def test_solveset_conjugate():
     """Test solveset for simple conjugate functions"""
     assert solveset(conjugate(x) -3 + I) == FiniteSet(3 + I)
-
 
 def test_issue_18208():
     variables = symbols('x0:16') + symbols('y0:12')
@@ -3561,7 +2910,7 @@ def test_issue_18208():
 
     # gauss_jordan_solve
     gj_solve, new_vars = A.gauss_jordan_solve(b)
-    gj_solve = list(gj_solve)
+    gj_solve = [i for i in gj_solve]
 
     gj_expected = linsolve_expected.subs(zip([x3, x7, y7, y9, y11], new_vars))
 
@@ -3581,7 +2930,7 @@ def test_issue_18208():
 
     assert nonlinsolve(eqs, variables) == nonlinsolve_expected
 
-
+@XFAIL
 def test_substitution_with_infeasible_solution():
     a00, a01, a10, a11, l0, l1, l2, l3, m0, m1, m2, m3, m4, m5, m6, m7, c00, c01, c10, c11, p00, p01, p10, p11 = symbols(
         'a00, a01, a10, a11, l0, l1, l2, l3, m0, m1, m2, m3, m4, m5, m6, m7, c00, c01, c10, c11, p00, p01, p10, p11'
@@ -3670,9 +3019,9 @@ def test_issue_15024():
 
 def test_issue_16877():
     assert dumeq(nonlinsolve([x - 1, sin(y)], x, y),
-                 FiniteSet((1, ImageSet(Lambda(n, 2*n*pi), S.Integers)),
-                           (1, ImageSet(Lambda(n, 2*n*pi + pi), S.Integers))))
-    # Even better if (1, ImageSet(Lambda(n, n*pi), S.Integers)) is obtained
+                 FiniteSet((FiniteSet(1), ImageSet(Lambda(n, 2*n*pi), S.Integers)),
+                           (FiniteSet(1), ImageSet(Lambda(n, 2*n*pi + pi), S.Integers))))
+    # Even better if (FiniteSet(1), ImageSet(Lambda(n, n*pi), S.Integers)) is obtained
 
 
 def test_issue_16876():
@@ -3714,7 +3063,7 @@ def test_issue_19144():
     soln_eq2 = nonlinsolve(eq2, [x, y])
     assert soln_eq2 == soln_expr2 == soln2
     # denominators that cancel in expression
-    assert nonlinsolve([Eq(x + 1/x, 1/x)], [x]) == S.EmptySet
+    assert nonlinsolve([Eq(x + 1/x, 1/x)], [x]) == FiniteSet((S.EmptySet,))
 
 
 def test_issue_22413():
@@ -3725,23 +3074,6 @@ def test_issue_22413():
     sols = FiniteSet((x, S.Zero), (-exp(y) - S.Half, y))
     assert res == sols
 
-
-def test_issue_23318():
-    eqs_eq = [
-        Eq(53.5780461486929, x * log(y / (5.0 - y) + 1) / y),
-        Eq(x, 0.0015 * z),
-        Eq(0.0015, 7845.32 * y / z),
-    ]
-    eqs_expr = [eq.lhs - eq.rhs for eq in eqs_eq]
-
-    sol = {(266.97755814852, 0.0340301680681629, 177985.03876568)}
-
-    assert_close_nl(nonlinsolve(eqs_eq, [x, y, z]), sol)
-    assert_close_nl(nonlinsolve(eqs_expr, [x, y, z]), sol)
-
-    logterm = log(1.91196789933362e-7*z/(5.0 - 1.91196789933362e-7*z) + 1)
-    eq = -0.0015*z*logterm + 1.02439504345316e-5*z
-    assert_close_ss(solveset(eq, z), {0, 177985.038765679})
 
 
 def test_issue_19814():
@@ -3772,66 +3104,3 @@ def test_issue_21890():
         ((-2**(S(2)/3)/4 - 2**(S(2)/3)*sqrt(3)*I/4)/ry, ry),
         ((-2**(S(2)/3)/4 + 2**(S(2)/3)*sqrt(3)*I/4)/ry, ry)}
     assert sol == ans
-
-
-def test_issue_22628():
-    assert nonlinsolve([h - 1, k - 1, f - 2, f - 4, -2*k], h, k, f) == S.EmptySet
-    assert nonlinsolve([x**3 - 1, x + y, x**2 - 4], [x, y]) == S.EmptySet
-
-
-def test_issue_25781():
-    assert solve(sqrt(x/2) - x) == [0, S.Half]
-
-
-def test_issue_30584():
-    x, y = symbols('x y')
-    relation = (y + 1)**2 - y*(y + 2)
-
-    assert solveset(relation > 0, x, S.Reals) == S.Reals
-    assert solveset(relation < 0, x, S.Reals) is S.EmptySet
-
-
-def test_solveset_symbol_independent_relational():
-    x, y = symbols('x y')
-
-    assert solveset(y > 0, x, S.Reals) == \
-        ConditionSet(x, y > 0, S.Reals)
-    assert solveset(Eq(y, 0), x, S.Reals) == \
-        ConditionSet(x, Eq(y, 0), S.Reals)
-    assert solveset(y, x, S.Reals) is S.EmptySet
-
-
-def test_solveset_symbol_independent_relational_after_expansion():
-    x, y = symbols('x y')
-    relation = (x + y)**2 - x**2 - 2*x*y
-
-    assert solveset(relation, x, S.Reals) is S.EmptySet
-    assert solveset(Eq(relation, 0), x, S.Reals) == \
-        ConditionSet(x, Eq(y**2, 0), S.Reals)
-    assert solveset(relation > 0, x, S.Reals) == \
-        ConditionSet(x, y**2 > 0, S.Reals)
-    # The real domain constrains x, not the otherwise generic parameter y,
-    # so these comparisons remain conditional unless y**2 is known real.
-    assert solveset(relation >= y**2, x, S.Reals) == \
-        ConditionSet(x, y**2 >= y**2, S.Reals)
-    assert solveset(relation > y**2, x, S.Reals) == \
-        ConditionSet(x, y**2 > y**2, S.Reals)
-
-    relation = (x + 1)**2 - x*(x + 2)
-    assert solveset(relation > 0, x, S.Reals) == S.Reals
-    assert solveset(relation < 0, x, S.Reals) is S.EmptySet
-
-
-def test_issue_26077():
-    _n = Symbol('_n')
-    function = x*cot(5*x)
-    critical_points = stationary_points(function, x, S.Reals)
-    excluded_points = Union(
-        ImageSet(Lambda(_n, 2*_n*pi/5), S.Integers),
-        ImageSet(Lambda(_n, 2*_n*pi/5 + pi/5), S.Integers)
-    )
-    solution = ConditionSet(x,
-        Eq(x*(-5*cot(5*x)**2 - 5) + cot(5*x), 0),
-        Complement(S.Reals, excluded_points)
-    )
-    assert solution.as_dummy() == critical_points.as_dummy()

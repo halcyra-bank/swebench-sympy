@@ -1,5 +1,4 @@
 """Tests for algorithms for computing symbolic roots of polynomials. """
-from __future__ import annotations
 
 from sympy.core.numbers import (I, Rational, pi)
 from sympy.core.singleton import S
@@ -11,16 +10,16 @@ from sympy.functions.elementary.piecewise import Piecewise
 from sympy.functions.elementary.trigonometric import (acos, cos, sin)
 from sympy.polys.domains.integerring import ZZ
 from sympy.sets.sets import Interval
+from sympy.simplify.powsimp import powsimp
 
 from sympy.polys import Poly, cyclotomic_poly, intervals, nroots, rootof
 
 from sympy.polys.polyroots import (root_factors, roots_linear,
-    roots_quadratic, roots_cubic, roots_quartic, roots_quintic,
-    roots_cyclotomic, roots_binomial, preprocess_roots, roots)
+    roots_quadratic, roots_cubic, roots_quartic, roots_cyclotomic,
+    roots_binomial, preprocess_roots, roots)
 
 from sympy.polys.orthopolys import legendre_poly
-from sympy.polys.polyerrors import PolynomialError, \
-    UnsolvableFactorError
+from sympy.polys.polyerrors import PolynomialError
 from sympy.polys.polyutils import _nsort
 
 from sympy.testing.pytest import raises, slow
@@ -37,8 +36,8 @@ def _check(roots):
     # this is the desired invariant for roots returned
     # by all_roots. It is trivially true for linear
     # polynomials.
-    nreal = sum(1 if i.is_real else 0 for i in roots)
-    assert sorted(roots[:nreal]) == list(roots[:nreal])
+    nreal = sum([1 if i.is_real else 0 for i in roots])
+    assert list(sorted(roots[:nreal])) == list(roots[:nreal])
     for ix in range(nreal, len(roots), 2):
         if not (
                 roots[ix + 1] == roots[ix] or
@@ -179,12 +178,12 @@ def test_roots_cubic():
     assert roots_cubic(Poly(2*x**3 - 3*x**2 - 3*x - 1, x))[0] == \
          S.Half + 3**Rational(1, 3)/2 + 3**Rational(2, 3)/2
     eq = -x**3 + 2*x**2 + 3*x - 2
-    assert set(roots(eq, trig=True, multiple=True)) == \
-           set(roots_cubic(Poly(eq, x), trig=True)) == {
+    assert roots(eq, trig=True, multiple=True) == \
+           roots_cubic(Poly(eq, x), trig=True) == [
         Rational(2, 3) + 2*sqrt(13)*cos(acos(8*sqrt(13)/169)/3)/3,
         -2*sqrt(13)*sin(-acos(8*sqrt(13)/169)/3 + pi/6)/3 + Rational(2, 3),
         -2*sqrt(13)*cos(-acos(8*sqrt(13)/169)/3 + pi/3)/3 + Rational(2, 3),
-        }
+        ]
 
 
 def test_roots_quartic():
@@ -230,34 +229,24 @@ def test_roots_quartic():
     z = symbols('z', negative=True)
     eq = x**4 + 2*x**3 + 3*x**2 + x*(z + 11) + 5
     zans = roots_quartic(Poly(eq, x))
-    assert all(verify_numerically(eq.subs(((x, i), (z, -1))), 0) for i in zans)
+    assert all([verify_numerically(eq.subs(((x, i), (z, -1))), 0) for i in zans])
     # but some are (see also issue 4989)
     # it's ok if the solution is not Piecewise, but the tests below should pass
     eq = Poly(y*x**4 + x**3 - x + z, x)
     ans = roots_quartic(eq)
     assert all(type(i) == Piecewise for i in ans)
     reps = (
-        {"y": Rational(-1, 3), "z": Rational(-1, 4)},  # 4 real
-        {"y": Rational(-1, 3), "z": Rational(-1, 2)},  # 2 real
-        {"y": Rational(-1, 3), "z": -2})  # 0 real
+        dict(y=Rational(-1, 3), z=Rational(-1, 4)),  # 4 real
+        dict(y=Rational(-1, 3), z=Rational(-1, 2)),  # 2 real
+        dict(y=Rational(-1, 3), z=-2))  # 0 real
     for rep in reps:
         sol = roots_quartic(Poly(eq.subs(rep), x))
-        assert all(verify_numerically(w.subs(rep) - s, 0) for w, s in zip(ans, sol))
+        assert all([verify_numerically(w.subs(rep) - s, 0) for w, s in zip(ans, sol)])
 
 
 def test_issue_21287():
     assert not any(isinstance(i, Piecewise) for i in roots_quartic(
         Poly(x**4 - x**2*(3 + 5*I) + 2*x*(-1 + I) - 1 + 3*I, x)))
-
-
-def test_roots_quintic():
-    eqs = (x**5 - 2,
-            (x/2 + 1)**5 - 5*(x/2 + 1) + 12,
-            x**5 - 110*x**3 - 55*x**2 + 2310*x + 979)
-    for eq in eqs:
-        roots = roots_quintic(Poly(eq))
-        assert len(roots) == 5
-        assert all(eq.subs(x, r.n(10)).n(chop = 1e-5) == 0 for r in roots)
 
 
 def test_roots_cyclotomic():
@@ -325,14 +314,8 @@ def test_roots_binomial():
     r0 = roots_quadratic(Poly(a1*x**2 + b1, x))
     r1 = roots_binomial(Poly(a1*x**2 + b1, x))
 
-    # XXX: roots_quadratic should be improved to handle signs under the radical
-    # like roots_binomial. It is much better to get the minus sign out of the
-    # radical and have an I outside:
-    assert r0 == [-sqrt(b1)*sqrt(-1/a1), sqrt(b1)*sqrt(-1/a1)]
-    assert r1 == [-I*sqrt(b1)/sqrt(a1), I*sqrt(b1)/sqrt(a1)]
-    # assert powsimp(r0[0]) == powsimp(r1[0])
-    # assert powsimp(r0[1]) == powsimp(r1[1])
-
+    assert powsimp(r0[0]) == powsimp(r1[0])
+    assert powsimp(r0[1]) == powsimp(r1[1])
     for a, b, s, n in product((1, 2), (1, 2), (-1, 1), (2, 3, 4, 5)):
         if a == b and a != 1:  # a == b == 1 is sufficient
             continue
@@ -649,14 +632,6 @@ def test_roots_preprocessed():
         assert match is not None and abs(match[w] - r2) < 1e-10
 
 
-def test_roots_strict():
-    assert roots(x**2 - 2*x + 1, strict=False) == {1: 2}
-    assert roots(x**2 - 2*x + 1, strict=True) == {1: 2}
-
-    assert roots(x**6 - 2*x**5 - x**2 + 3*x - 2, strict=False) == {2: 1}
-    raises(UnsolvableFactorError, lambda: roots(x**6 - 2*x**5 - x**2 + 3*x - 2, strict=True))
-
-
 def test_roots_mixed():
     f = -1936 - 5056*x - 7592*x**2 + 2704*x**3 - 49*x**4
 
@@ -753,11 +728,3 @@ def test_issue_17454():
 def test_issue_20913():
     assert Poly(x + 9671406556917067856609794, x).real_roots() == [-9671406556917067856609794]
     assert Poly(x**3 + 4, x).real_roots() == [-2**(S(2)/3)]
-
-
-def test_issue_22768():
-    assert roots(Poly(a*x**3 + (a + 1)**5, x)) == {
-        -(a + 1)**(S(5)/3)/a**(S(1)/3): 1,
-        (1 - sqrt(3)*I)*(a + 1)**(S(5)/3)/(2*a**(S(1)/3)): 1,
-        (1 + sqrt(3)*I)*(a + 1)**(S(5)/3)/(2*a**(S(1)/3)): 1,
-    }

@@ -1,19 +1,22 @@
 """Minimal polynomials for algebraic numbers."""
-from __future__ import annotations
 
 from functools import reduce
 
 from sympy.core.add import Add
-from sympy.core.exprtools import Factors
-from sympy.core.function import expand_mul, expand_multinomial, _mexpand
+from sympy.core.function import expand_mul, expand_multinomial
 from sympy.core.mul import Mul
-from sympy.core.numbers import (I, Rational, pi, _illegal)
+from sympy.core import (GoldenRatio, TribonacciConstant)
+from sympy.core.numbers import (I, Rational, pi)
 from sympy.core.singleton import S
 from sympy.core.symbol import Dummy
 from sympy.core.sympify import sympify
+
+from sympy.functions import sqrt, cbrt
+
+from sympy.core.exprtools import Factors
+from sympy.core.function import _mexpand
 from sympy.core.traversal import preorder_traversal
 from sympy.functions.elementary.exponential import exp
-from sympy.functions.elementary.miscellaneous import sqrt, cbrt
 from sympy.functions.elementary.trigonometric import cos, sin, tan
 from sympy.ntheory.factor_ import divisors
 from sympy.utilities.iterables import subsets
@@ -28,11 +31,13 @@ from sympy.polys.polytools import (
     Poly, PurePoly, invert, factor_list, groebner, resultant,
     degree, poly_from_expr, parallel_poly_from_expr, lcm
 )
-from sympy.polys.polyutils import dict_from_expr, expr_from_dict
+from sympy.polys.polyutils import dict_from_expr, expr_from_dict, illegal
 from sympy.polys.ring_series import rs_compose_add
 from sympy.polys.rings import ring
 from sympy.polys.rootoftools import CRootOf
 from sympy.polys.specialpolys import cyclotomic_poly
+from sympy.simplify.radsimp import _split_gcd
+from sympy.simplify.simplify import _is_sum_surds
 from sympy.utilities import (
     numbered_symbols, public, sift
 )
@@ -55,9 +60,8 @@ def _choose_factor(factors, x, v, dom=QQ, prec=200, bound=5):
     while prec1 <= prec:
         # when dealing with non-Rational numbers we usually evaluate
         # with `subs` argument but we only need a ballpark evaluation
-        fe = [f.as_expr().xreplace({x:v}) for f in factors]
-        if v.is_number:
-            fe = [f.n(prec) for f in fe]
+        xv = {x:v if not v.is_number else v.n(prec1)}
+        fe = [f.as_expr().xreplace(xv) for f in factors]
 
         # assign integers [0, n) to symbols (if any)
         for n in subsets(range(bound), k=len(symbols), repetition=True):
@@ -70,7 +74,7 @@ def _choose_factor(factors, x, v, dom=QQ, prec=200, bound=5):
 
             # if we get invalid numbers (e.g. from division by zero)
             # we try again
-            if any(i in _illegal for i, _ in candidates):
+            if any(i in illegal for i, _ in candidates):
                 continue
 
             # find the smallest two -- if they differ significantly
@@ -85,11 +89,6 @@ def _choose_factor(factors, x, v, dom=QQ, prec=200, bound=5):
 
     raise NotImplementedError("multiple candidates for the minimal polynomial of %s" % v)
 
-
-def _is_sum_surds(p):
-    return all(f.is_Rational or f.is_Pow and
-        f.base.is_Rational and (2*f.exp).is_Integer and f.is_extended_real
-        for t in Add.make_args(p) for f in Mul.make_args(t))
 
 
 def _separate_sq(p):
@@ -143,7 +142,6 @@ def _separate_sq(p):
     for i in range(len(surds)):
         if surds[i] != 1:
             break
-    from sympy.simplify.radsimp import _split_gcd
     g, b1, b2 = _split_gcd(*surds[i:])
     a1 = []
     a2 = []
@@ -346,7 +344,7 @@ def _minpoly_pow(ex, pw, x, dom, mp=None):
     if not mp:
         mp = _minpoly_compose(ex, x, dom)
     if not pw.is_rational:
-        raise NotAlgebraic("%s does not seem to be an algebraic element" % ex)
+        raise NotAlgebraic("%s doesn't seem to be an algebraic element" % ex)
     if pw < 0:
         if mp == x:
             raise ZeroDivisionError('%s is zero' % ex)
@@ -392,7 +390,7 @@ def _minpoly_mul(x, dom, *a):
 def _minpoly_sin(ex, x):
     """
     Returns the minimal polynomial of ``sin(ex)``
-    see https://mathworld.wolfram.com/TrigonometryAngles.html
+    see http://mathworld.wolfram.com/TrigonometryAngles.html
     """
     c, a = ex.args[0].as_coeff_Mul()
     if a is pi:
@@ -424,13 +422,13 @@ def _minpoly_sin(ex, x):
             res = _minpoly_compose(expr, x, QQ)
             return res
 
-    raise NotAlgebraic("%s does not seem to be an algebraic element" % ex)
+    raise NotAlgebraic("%s doesn't seem to be an algebraic element" % ex)
 
 
 def _minpoly_cos(ex, x):
     """
     Returns the minimal polynomial of ``cos(ex)``
-    see https://mathworld.wolfram.com/TrigonometryAngles.html
+    see http://mathworld.wolfram.com/TrigonometryAngles.html
     """
     c, a = ex.args[0].as_coeff_Mul()
     if a is pi:
@@ -455,7 +453,7 @@ def _minpoly_cos(ex, x):
             res = _choose_factor(factors, x, ex)
             return res
 
-    raise NotAlgebraic("%s does not seem to be an algebraic element" % ex)
+    raise NotAlgebraic("%s doesn't seem to be an algebraic element" % ex)
 
 
 def _minpoly_tan(ex, x):
@@ -479,7 +477,7 @@ def _minpoly_tan(ex, x):
             res = _choose_factor(factors, x, ex)
             return res
 
-    raise NotAlgebraic("%s does not seem to be an algebraic element" % ex)
+    raise NotAlgebraic("%s doesn't seem to be an algebraic element" % ex)
 
 
 def _minpoly_exp(ex, x):
@@ -514,8 +512,8 @@ def _minpoly_exp(ex, x):
             mp = _choose_factor(factors, x, ex)
             return mp
         else:
-            raise NotAlgebraic("%s does not seem to be an algebraic element" % ex)
-    raise NotAlgebraic("%s does not seem to be an algebraic element" % ex)
+            raise NotAlgebraic("%s doesn't seem to be an algebraic element" % ex)
+    raise NotAlgebraic("%s doesn't seem to be an algebraic element" % ex)
 
 
 def _minpoly_rootof(ex, x):
@@ -551,14 +549,14 @@ def _minpoly_compose(ex, x, dom):
         _, factors = factor_list(x**2 + 1, x, domain=dom)
         return x**2 + 1 if len(factors) == 1 else x - I
 
-    if ex is S.GoldenRatio:
+    if ex is GoldenRatio:
         _, factors = factor_list(x**2 - x - 1, x, domain=dom)
         if len(factors) == 1:
             return x**2 - x - 1
         else:
             return _choose_factor(factors, x, (1 + sqrt(5))/2, dom=dom)
 
-    if ex is S.TribonacciConstant:
+    if ex is TribonacciConstant:
         _, factors = factor_list(x**3 - x**2 - x - 1, x, domain=dom)
         if len(factors) == 1:
             return x**3 - x**2 - x - 1
@@ -571,12 +569,11 @@ def _minpoly_compose(ex, x, dom):
 
     if dom.is_QQ and _is_sum_surds(ex):
         # eliminate the square roots
-        v = ex
         ex -= x
         while 1:
             ex1 = _separate_sq(ex)
             if ex1 is ex:
-                return _choose_factor(factor_list(ex)[1], x, v)
+                return ex
             else:
                 ex = ex1
 
@@ -593,27 +590,15 @@ def _minpoly_compose(ex, x, dom):
             neg1 = S.NegativeOne
             expn1 = r1.pop(neg1, S.Zero)
             nums = [base**(y.p*lcmdens // y.q) for base, y in r1.items()]
-            radicand = Mul(*nums)
-            radical = radicand**Rational(1, lcmdens)
-            ex2 = neg1**expn1 * radical
+            ex2 = Mul(*nums)
+            mp1 = minimal_polynomial(ex1, x)
             # use the fact that in SymPy canonicalization products of integers
             # raised to rational powers are organized in relatively prime
             # bases, and that in ``base**(n/d)`` a perfect power is
             # simplified with the root
             # Powers of -1 have to be treated separately to preserve sign.
-            if not expn1.is_Integer and radical.is_Rational:
-                # (-1)**expn1 is a primitive root of order denom(expn1/2).
-                phi = cyclotomic_poly((expn1/2).q, x, polys=True)
-                mp2 = phi.transform(Poly(radical.q*x, x), Poly(radical.p, x)).as_expr()
-            else:
-                mp2 = radicand.q*x**lcmdens - radicand.p*neg1**(expn1*lcmdens)
-                if not expn1.is_Integer:
-                    # Clearing the exponents can include roots not conjugate to ex2.
-                    _, factors = Poly(mp2, x, domain=dom).factor_list()
-                    mp2 = _choose_factor(factors, x, ex2, dom).as_expr()
-            if ex1 == 1:
-                return mp2
-            mp1 = minimal_polynomial(ex1, x)
+            mp2 = ex2.q*x**lcmdens - ex2.p*neg1**(expn1*lcmdens)
+            ex2 = neg1**expn1 * ex2**Rational(1, lcmdens)
             res = _minpoly_op_algebraic_element(Mul, ex1, ex2, x, dom, mp1=mp1, mp2=mp2)
         else:
             res = _minpoly_mul(x, dom, *ex.args)
@@ -630,7 +615,7 @@ def _minpoly_compose(ex, x, dom):
     elif ex.__class__ is CRootOf:
         res = _minpoly_rootof(ex, x)
     else:
-        raise NotAlgebraic("%s does not seem to be an algebraic element" % ex)
+        raise NotAlgebraic("%s doesn't seem to be an algebraic element" % ex)
     return res
 
 
@@ -828,7 +813,7 @@ def _minpoly_groebner(ex, x, cls):
             else:
                 return symbols[ex]
 
-        raise NotAlgebraic("%s does not seem to be an algebraic number" % ex)
+        raise NotAlgebraic("%s doesn't seem to be an algebraic number" % ex)
 
     def simpler_inverse(ex):
         """

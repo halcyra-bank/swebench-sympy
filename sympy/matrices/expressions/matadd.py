@@ -1,20 +1,18 @@
-from __future__ import annotations
 from functools import reduce
 import operator
 
 from sympy.core import Basic, sympify
 from sympy.core.add import add, Add, _could_extract_minus_sign
 from sympy.core.sorting import default_sort_key
-from sympy.functions import adjoint, conjugate
-from sympy.matrices.matrixbase import MatrixBase
+from sympy.functions import adjoint
+from sympy.matrices.common import ShapeError
+from sympy.matrices.matrices import MatrixBase
 from sympy.matrices.expressions.transpose import transpose
 from sympy.strategies import (rm_id, unpack, flatten, sort, condition,
     exhaust, do_one, glom)
 from sympy.matrices.expressions.matexpr import MatrixExpr
 from sympy.matrices.expressions.special import ZeroMatrix, GenericZeroMatrix
-from sympy.matrices.expressions._shape import validate_matadd_integer as validate
-from sympy.utilities.iterables import sift
-from sympy.utilities.exceptions import sympy_deprecation_warning
+from sympy.utilities import sift
 
 # XXX: MatAdd should perhaps not subclass directly from Add
 class MatAdd(MatrixExpr, Add):
@@ -36,7 +34,7 @@ class MatAdd(MatrixExpr, Add):
 
     identity = GenericZeroMatrix()
 
-    def __new__(cls, *args, evaluate=False, check=None, _sympify=True):
+    def __new__(cls, *args, evaluate=False, check=False, _sympify=True):
         if not args:
             return cls.identity
 
@@ -46,28 +44,19 @@ class MatAdd(MatrixExpr, Add):
         if _sympify:
             args = list(map(sympify, args))
 
-        if not all(isinstance(arg, MatrixExpr) for arg in args):
-            raise TypeError("Mix of Matrix and Scalar symbols")
-
         obj = Basic.__new__(cls, *args)
 
-        if check is not None:
-            sympy_deprecation_warning(
-                "Passing check to MatAdd is deprecated and the check argument will be removed in a future version.",
-                deprecated_since_version="1.11",
-                active_deprecations_target='remove-check-argument-from-matrix-operations')
-
-        if check is not False:
+        if check:
+            if not any(isinstance(i, MatrixExpr) for i in args):
+                return Add.fromiter(args)
             validate(*args)
 
         if evaluate:
-            obj = cls._evaluate(obj)
+            if not any(isinstance(i, MatrixExpr) for i in args):
+                return Add(*args, evaluate=True)
+            obj = canonicalize(obj)
 
         return obj
-
-    @classmethod
-    def _evaluate(cls, expr):
-        return canonicalize(expr)
 
     @property
     def shape(self):
@@ -75,10 +64,6 @@ class MatAdd(MatrixExpr, Add):
 
     def could_extract_minus_sign(self):
         return _could_extract_minus_sign(self)
-
-    def expand(self, **kwargs):
-        expanded = super(MatAdd, self).expand(**kwargs)
-        return self._evaluate(expanded)
 
     def _entry(self, i, j, **kwargs):
         return Add(*[arg._entry(i, j, **kwargs) for arg in self.args])
@@ -89,26 +74,32 @@ class MatAdd(MatrixExpr, Add):
     def _eval_adjoint(self):
         return MatAdd(*[adjoint(arg) for arg in self.args]).doit()
 
-    def _eval_conjugate(self):
-        return MatAdd(*[conjugate(arg) for arg in self.args]).doit()
-
     def _eval_trace(self):
         from .trace import trace
         return Add(*[trace(arg) for arg in self.args]).doit()
 
-    def doit(self, **hints):
-        deep = hints.get('deep', True)
+    def doit(self, **kwargs):
+        deep = kwargs.get('deep', True)
         if deep:
-            args = [arg.doit(**hints) for arg in self.args]
+            args = [arg.doit(**kwargs) for arg in self.args]
         else:
             args = self.args
         return canonicalize(MatAdd(*args))
 
-    def _eval_derivative(self, x):
-        return MatAdd(*[arg.diff(x) for arg in self.args]).doit()
+    def _eval_derivative_matrix_lines(self, x):
+        add_lines = [arg._eval_derivative_matrix_lines(x) for arg in self.args]
+        return [j for i in add_lines for j in i]
 
 add.register_handlerclass((Add, MatAdd), MatAdd)
 
+def validate(*args):
+    if not all(arg.is_Matrix for arg in args):
+        raise TypeError("Mix of Matrix and Scalar symbols")
+
+    A = args[0]
+    for B in args[1:]:
+        if A.shape != B.shape:
+            raise ShapeError("Matrices %s and %s are not aligned"%(A, B))
 
 factor_of = lambda arg: arg.as_coeff_mmul()[0]
 matrix_of = lambda arg: unpack(arg.as_coeff_mmul()[1])

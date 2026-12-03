@@ -1,134 +1,26 @@
-"""Basic tools for dense recursive polynomials in ``K[x]`` or ``K[X]``."""
+"""Basic tools for dense recursive polynomials in ``K[x]`` or ``K[X]``. """
 
-from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeVar, Callable, Any, cast
-from typing import Iterable # noqa: F401
-
+from sympy.core.numbers import oo
 from sympy.core import igcd
-from sympy.polys.monomials import monomial_min, monomial_ldiv
-from sympy.polys.orderings import monomial_key, MonomialOrder
+from sympy.polys.monomials import monomial_min, monomial_div
+from sympy.polys.orderings import monomial_key
 
 import random
 
-
-_T = TypeVar("_T")
-
-dup: TypeAlias = "list[_T]"
-dmp: TypeAlias = "list[dmp[_T]]"
-
-idup: TypeAlias = "Iterable[_T]"
-idmp: TypeAlias = "Iterable[idmp[_T]]"
-
-dup_tup: TypeAlias = "tuple[_T, ...]"
-dmp_tup: TypeAlias = "tuple[dmp_tup[_T], ...]"
-
-monom: TypeAlias = "tuple[int, ...]"
-
-
-# The _dup and _dmp functions do not do anything but are needed so that a type
-# checker can understand the conversion between the two types.
-#
-# A dup is a list of domain elements. A dmp is a list of lists of domain
-# elements of arbitrary depth.
-
-
-if TYPE_CHECKING:
-    from sympy.external.gmpy import MPZ
-    from sympy.polys.domains.domain import Domain, Er, Es, Eg
-    from sympy.core.expr import Expr
-    from typing import TypeAlias
-    from sympy.polys.rings import PolyElement
-    from sympy.polys.domains.polynomialring import PolynomialRing
-    from sympy.polys.domains.ringextension import (
-        RingExtension,
-    )
-
-    def _dup(p: dmp[_T], /) -> dup[_T]:
-        """Convert level 0 dmp to dup."""
-        ...
-
-    def _dmp(p: dup[_T], /) -> dmp[_T]:
-        """Convert dup to level 0 dmp."""
-        ...
-
-    def _dmp1(p: list[dup[_T]], /) -> dmp[_T]:
-        """Convert dup to level 0 dmp."""
-        ...
-
-    def _dmp2(p: list[list[dup[_T]]], /) -> dmp[_T]:
-        """Convert dup to level 0 dmp."""
-        ...
-
-    def _dmp_tup(p: tuple[_T, ...], /) -> dmp_tup[_T]:
-        """Convert tuple to dmp_tup."""
-        ...
-
-    def _idup(ps: tuple[dmp[_T], ...], /) -> tuple[dup[_T], ...]:
-        """Convert tuple of level 0 dmp to tuple of dup."""
-        ...
-
-    def _idmp(ps: tuple[dup[_T], ...], /) -> tuple[dmp[_T], ...]:
-        """Convert tuple of dup to tuple of level 0 dmp."""
-        ...
-
-    def _2idup(p: idmp[_T], /) -> idup[_T]:
-        """Iterable dmp to iterable dup."""
-        ...
-
-    # XXX: mypy does not understand this for some reason (likely a bug)
-    def _dmp_ground(p: dmp[_T], /) -> _T: # type: ignore
-        """Convert level -1 dmp to ground type."""
-        ...
-
-    def _ground_dmp(p: _T, /) -> dmp[_T]:
-        """Convert ground type to level -1 dmp."""
-        ...
-
-else:
-
-    def _dup(p, /):
-        return p
-
-    def _dmp(p, /):
-        return p
-
-    def _dmp1(p, /):
-        return p
-
-    def _dmp2(p, /):
-        return p
-
-    def _dmp_tup(p, /):
-        return p
-
-    def _idup(ps, /):
-        return ps
-
-    def _idmp(ps, /):
-        return ps
-
-    def _2idup(p, /):
-        return p
-
-    def _dmp_ground(p, /):
-        return p
-
-    def _ground_dmp(p, /):
-        return p
-
-
-def dup_LC(f: dup[Er], K: Domain[Er]) -> Er:
+def poly_LC(f, K):
     """
-    Return the leading coefficient of ``f``.
+    Return leading coefficient of ``f``.
 
     Examples
     ========
 
     >>> from sympy.polys.domains import ZZ
-    >>> from sympy.polys.densebasic import dup_LC
+    >>> from sympy.polys.densebasic import poly_LC
 
-    >>> dup_LC([1, 2, 3], ZZ)
+    >>> poly_LC([], ZZ)
+    0
+    >>> poly_LC([ZZ(1), ZZ(2), ZZ(3)], ZZ)
     1
 
     """
@@ -138,17 +30,19 @@ def dup_LC(f: dup[Er], K: Domain[Er]) -> Er:
         return f[0]
 
 
-def dup_TC(f: dup[Er], K: Domain[Er]) -> Er:
+def poly_TC(f, K):
     """
-    Return the trailing coefficient of ``f``.
+    Return trailing coefficient of ``f``.
 
     Examples
     ========
 
     >>> from sympy.polys.domains import ZZ
-    >>> from sympy.polys.densebasic import dup_TC
+    >>> from sympy.polys.densebasic import poly_TC
 
-    >>> dup_TC([1, 2, 3], ZZ)
+    >>> poly_TC([], ZZ)
+    0
+    >>> poly_TC([ZZ(1), ZZ(2), ZZ(3)], ZZ)
     3
 
     """
@@ -157,56 +51,11 @@ def dup_TC(f: dup[Er], K: Domain[Er]) -> Er:
     else:
         return f[-1]
 
-
-def dmp_LC(f: dmp[Er], K: Domain[Er]) -> dmp[Er]:
-    """
-    Return the leading coefficient of ``f``.
-
-    Examples
-    ========
-
-    >>> from sympy.polys.domains import ZZ
-    >>> from sympy.polys.densebasic import dmp_LC
-
-    >>> f = ZZ.map([[1], [2, 3]])
-
-    >>> dmp_LC(f, ZZ)
-    [1]
-
-    """
-    if not f:
-        return _ground_dmp(K.zero)
-    else:
-        return f[0]
+dup_LC = dmp_LC = poly_LC
+dup_TC = dmp_TC = poly_TC
 
 
-def dmp_TC(f: dmp[Er], K: Domain[Er]) -> dmp[Er]:
-    """
-    Return the trailing coefficient of ``f``.
-
-    Examples
-    ========
-
-    >>> from sympy.polys.domains import ZZ
-    >>> from sympy.polys.densebasic import dmp_TC
-
-    >>> f = ZZ.map([[1], [2, 3]])
-
-    >>> dmp_TC(f, ZZ)
-    [2, 3]
-
-    """
-    if not f:
-        return _ground_dmp(K.zero)
-    else:
-        return f[-1]
-
-
-poly_LC = dup_LC
-poly_TC = dup_TC
-
-
-def dmp_ground_LC(f: dmp[Er], u: int, K: Domain[Er]) -> Er:
+def dmp_ground_LC(f, u, K):
     """
     Return the ground leading coefficient.
 
@@ -226,10 +75,10 @@ def dmp_ground_LC(f: dmp[Er], u: int, K: Domain[Er]) -> Er:
         f = dmp_LC(f, K)
         u -= 1
 
-    return dup_LC(_dup(f), K)
+    return dup_LC(f, K)
 
 
-def dmp_ground_TC(f: dmp[Er], u: int, K: Domain[Er]) -> Er:
+def dmp_ground_TC(f, u, K):
     """
     Return the ground trailing coefficient.
 
@@ -249,10 +98,10 @@ def dmp_ground_TC(f: dmp[Er], u: int, K: Domain[Er]) -> Er:
         f = dmp_TC(f, K)
         u -= 1
 
-    return dup_TC(_dup(f), K)
+    return dup_TC(f, K)
 
 
-def dmp_true_LT(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[monom, Er]:
+def dmp_true_LT(f, u, K):
     """
     Return the leading term ``c * x_1**n_1 ... x_k**n_k``.
 
@@ -268,7 +117,7 @@ def dmp_true_LT(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[monom, Er]:
     ((2, 0), 4)
 
     """
-    monom: list[int] = []
+    monom = []
 
     while u:
         monom.append(len(f) - 1)
@@ -279,14 +128,14 @@ def dmp_true_LT(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[monom, Er]:
     else:
         monom.append(len(f) - 1)
 
-    return tuple(monom), dup_LC(_dup(f), K)
+    return tuple(monom), dup_LC(f, K)
 
 
-def dup_degree(f: dup[Er]) -> int:
+def dup_degree(f):
     """
     Return the leading degree of ``f`` in ``K[x]``.
 
-    Note that the degree of 0 is ``-1``.
+    Note that the degree of 0 is negative infinity (the SymPy object -oo).
 
     Examples
     ========
@@ -299,19 +148,17 @@ def dup_degree(f: dup[Er]) -> int:
     >>> dup_degree(f)
     3
 
-    .. versionchanged:: 1.15.0
-        The degree of a zero polynomial is now ``-1`` instead of
-        ``float('-inf')``.
-
     """
+    if not f:
+        return -oo
     return len(f) - 1
 
 
-def dmp_degree(f: dmp[Er], u: int) -> int:
+def dmp_degree(f, u):
     """
     Return the leading degree of ``f`` in ``x_0`` in ``K[X]``.
 
-    Note that the degree of 0 is ``-1``.
+    Note that the degree of 0 is negative infinity (the SymPy object -oo).
 
     Examples
     ========
@@ -320,35 +167,31 @@ def dmp_degree(f: dmp[Er], u: int) -> int:
     >>> from sympy.polys.densebasic import dmp_degree
 
     >>> dmp_degree([[[]]], 2)
-    -1
+    -oo
 
     >>> f = ZZ.map([[2], [1, 2, 3]])
 
     >>> dmp_degree(f, 1)
     1
 
-    .. versionchanged:: 1.15.0
-        The degree of a zero polynomial is now ``-1`` instead of
-        ``float('-inf')``.
-
     """
     if dmp_zero_p(f, u):
-        return -1
+        return -oo
     else:
         return len(f) - 1
 
 
-def _rec_degree_in(g: dmp[Er], v: int, i: int, j: int) -> int:
+def _rec_degree_in(g, v, i, j):
     """Recursive helper function for :func:`dmp_degree_in`."""
     if i == j:
         return dmp_degree(g, v)
 
     v, i = v - 1, i + 1
 
-    return max(_rec_degree_in(c, v, i, j) for c in g)
+    return max([ _rec_degree_in(c, v, i, j) for c in g ])
 
 
-def dmp_degree_in(f: dmp[Er], j: int, u: int) -> int:
+def dmp_degree_in(f, j, u):
     """
     Return the leading degree of ``f`` in ``x_j`` in ``K[X]``.
 
@@ -374,7 +217,7 @@ def dmp_degree_in(f: dmp[Er], j: int, u: int) -> int:
     return _rec_degree_in(f, u, 0, j)
 
 
-def _rec_degree_list(g: dmp[Er], v: int, i: int, degs: list[int]) -> None:
+def _rec_degree_list(g, v, i, degs):
     """Recursive helper for :func:`dmp_degree_list`."""
     degs[i] = max(degs[i], dmp_degree(g, v))
 
@@ -385,11 +228,9 @@ def _rec_degree_list(g: dmp[Er], v: int, i: int, degs: list[int]) -> None:
             _rec_degree_list(c, v, i, degs)
 
 
-def dmp_degree_list(f: dmp[Er], u: int) -> tuple[int, ...]:
+def dmp_degree_list(f, u):
     """
     Return a list of degrees of ``f`` in ``K[X]``.
-
-    The degree of a zero polynomial is ``-1``.
 
     Examples
     ========
@@ -402,27 +243,22 @@ def dmp_degree_list(f: dmp[Er], u: int) -> tuple[int, ...]:
     >>> dmp_degree_list(f, 1)
     (1, 2)
 
-    .. versionchanged:: 1.15.0
-        The degree of a zero polynomial is now ``-1`` instead of
-        ``float('-inf')``.
-
     """
-    degs = [-1] * (u + 1)
+    degs = [-oo]*(u + 1)
     _rec_degree_list(f, u, 0, degs)
     return tuple(degs)
 
 
-def dup_strip(f: dup[Er], K: Domain[Er] | None = None) -> dup[Er]:
+def dup_strip(f):
     """
     Remove leading zeros from ``f`` in ``K[x]``.
 
     Examples
     ========
 
-    >>> from sympy import ZZ
     >>> from sympy.polys.densebasic import dup_strip
 
-    >>> dup_strip([0, 0, 1, 2, 3, 0], ZZ)
+    >>> dup_strip([0, 0, 1, 2, 3, 0])
     [1, 2, 3, 0]
 
     """
@@ -440,7 +276,7 @@ def dup_strip(f: dup[Er], K: Domain[Er] | None = None) -> dup[Er]:
     return f[i:]
 
 
-def dmp_strip(f: dmp[Er], u: int, K: Domain[Er] | None = None) -> dmp[Er]:
+def dmp_strip(f, u):
     """
     Remove leading zeros from ``f`` in ``K[X]``.
 
@@ -454,7 +290,7 @@ def dmp_strip(f: dmp[Er], u: int, K: Domain[Er] | None = None) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_strip(_dup(f), K))
+        return dup_strip(f)
 
     if dmp_zero_p(f, u):
         return f
@@ -468,78 +304,69 @@ def dmp_strip(f: dmp[Er], u: int, K: Domain[Er] | None = None) -> dmp[Er]:
             i += 1
 
     if i == len(f):
-        return dmp_zero(u, K)
+        return dmp_zero(u)
     else:
         return f[i:]
 
 
-def _rec_validate(
-    f: dmp[Er], g: dmp[Er] | Er, i: int, K: Domain[Er] | None, strict: bool
-) -> set[int]:
+def _rec_validate(f, g, i, K):
     """Recursive helper for :func:`dmp_validate`."""
     if not isinstance(g, list):
-        if strict and K is not None and not K.of_type(g):
-            raise TypeError("%s in %s is not of type %s" % (g, f, K.dtype))
+        if K is not None and not K.of_type(g):
+            raise TypeError("%s in %s in not of type %s" % (g, f, K.dtype))
 
         return {i - 1}
     elif not g:
         return {i}
     else:
-        levels: set[int] = set()
+        levels = set()
 
         for c in g:
-            levels |= _rec_validate(f, c, i + 1, K, strict)
+            levels |= _rec_validate(f, c, i + 1, K)
 
         return levels
 
 
-def _rec_strip(g: dmp[Er], v: int, K: Domain[Er] | None = None) -> dmp[Er]:
+def _rec_strip(g, v):
     """Recursive helper for :func:`_rec_strip`."""
     if not v:
-        return _dmp(dup_strip(_dup(g), K))
+        return dup_strip(g)
 
     w = v - 1
 
-    return dmp_strip([_rec_strip(c, w, K) for c in g], v, K)
+    return dmp_strip([ _rec_strip(c, w) for c in g ], v)
 
 
-def dmp_validate(
-    f: dmp[Er], K: Domain[Er] | None = None, *, strict: bool = False
-) -> tuple[dmp[Er], int]:
+def dmp_validate(f, K=None):
     """
     Return the number of levels in ``f`` and recursively strip it.
 
     Examples
     ========
 
-    >>> from sympy import ZZ
     >>> from sympy.polys.densebasic import dmp_validate
 
-    >>> dmp_validate([[], [ZZ(0), ZZ(1), ZZ(2)], [ZZ(1)]], ZZ)
+    >>> dmp_validate([[], [0, 1, 2], [1]])
     ([[1, 2], [1]], 1)
 
-    >>> dmp_validate([[ZZ(1)], ZZ(1)], ZZ)
+    >>> dmp_validate([[1], 1])
     Traceback (most recent call last):
     ...
     ValueError: invalid data structure for a multivariate polynomial
 
-    >>> dmp_validate([['invalid'], [1]], ZZ, strict=True)
-    Traceback (most recent call last):
-    ...
-    TypeError: 1 in [1] is not of type ZZ
-
     """
-    levels = _rec_validate(f, f, 0, K, strict)
+    levels = _rec_validate(f, f, 0, K)
 
     u = levels.pop()
 
     if not levels:
-        return _rec_strip(f, u, K), u
+        return _rec_strip(f, u), u
     else:
-        raise ValueError("invalid data structure for a multivariate polynomial")
+        raise ValueError(
+            "invalid data structure for a multivariate polynomial")
 
 
-def dup_reverse(f: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_reverse(f):
     """
     Compute ``x**n * f(1/x)``, i.e.: reverse ``f`` in ``K[x]``.
 
@@ -551,14 +378,14 @@ def dup_reverse(f: dup[Er], K: Domain[Er]) -> dup[Er]:
 
     >>> f = ZZ.map([1, 2, 3, 0])
 
-    >>> dup_reverse(f, ZZ)
+    >>> dup_reverse(f)
     [3, 2, 1]
 
     """
-    return dup_strip(list(reversed(f)), K)
+    return dup_strip(list(reversed(f)))
 
 
-def dup_copy(f: dup[Er]) -> dup[Er]:
+def dup_copy(f):
     """
     Create a new copy of a polynomial ``f`` in ``K[x]``.
 
@@ -577,7 +404,7 @@ def dup_copy(f: dup[Er]) -> dup[Er]:
     return list(f)
 
 
-def dmp_copy(f: dmp[Er], u: int) -> dmp[Er]:
+def dmp_copy(f, u):
     """
     Create a new copy of a polynomial ``f`` in ``K[X]``.
 
@@ -598,10 +425,10 @@ def dmp_copy(f: dmp[Er], u: int) -> dmp[Er]:
 
     v = u - 1
 
-    return [dmp_copy(c, v) for c in f]
+    return [ dmp_copy(c, v) for c in f ]
 
 
-def dup_to_tuple(f: dup[Er]) -> tuple[Er, ...]:
+def dup_to_tuple(f):
     """
     Convert `f` into a tuple.
 
@@ -622,7 +449,7 @@ def dup_to_tuple(f: dup[Er]) -> tuple[Er, ...]:
     return tuple(f)
 
 
-def dmp_to_tuple(f: dmp[Er], u: int) -> dmp_tup[Er]:
+def dmp_to_tuple(f, u):
     """
     Convert `f` into a nested tuple of tuples.
 
@@ -641,13 +468,13 @@ def dmp_to_tuple(f: dmp[Er], u: int) -> dmp_tup[Er]:
 
     """
     if not u:
-        return _dmp_tup(tuple(_dup(f)))
+        return tuple(f)
     v = u - 1
 
     return tuple(dmp_to_tuple(c, v) for c in f)
 
 
-def dup_normal(f: idup[int | MPZ], K: Domain[Er]) -> dup[Er]:
+def dup_normal(f, K):
     """
     Normalize univariate polynomial in the given domain.
 
@@ -657,14 +484,14 @@ def dup_normal(f: idup[int | MPZ], K: Domain[Er]) -> dup[Er]:
     >>> from sympy.polys.domains import ZZ
     >>> from sympy.polys.densebasic import dup_normal
 
-    >>> dup_normal([0, 1, 2, 3], ZZ)
+    >>> dup_normal([0, 1.5, 2, 3], ZZ)
     [1, 2, 3]
 
     """
-    return dup_strip([K.normal(c) for c in f], K)
+    return dup_strip([ K.normal(c) for c in f ])
 
 
-def dmp_normal(f: idmp[int | MPZ], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_normal(f, u, K):
     """
     Normalize a multivariate polynomial in the given domain.
 
@@ -674,19 +501,19 @@ def dmp_normal(f: idmp[int | MPZ], u: int, K: Domain[Er]) -> dmp[Er]:
     >>> from sympy.polys.domains import ZZ
     >>> from sympy.polys.densebasic import dmp_normal
 
-    >>> dmp_normal([[], [0, 1, 2]], 1, ZZ)
+    >>> dmp_normal([[], [0, 1.5, 2]], 1, ZZ)
     [[1, 2]]
 
     """
     if not u:
-        return _dmp(dup_normal(_2idup(f), K))
+        return dup_normal(f, K)
 
     v = u - 1
 
-    return dmp_strip([dmp_normal(c, v, K) for c in f], u, K)
+    return dmp_strip([ dmp_normal(c, v, K) for c in f ], u)
 
 
-def dup_convert(f: dup[Er], K0: Domain[Er] | None, K1: Domain[Es]) -> dup[Es]:
+def dup_convert(f, K0, K1):
     """
     Convert the ground domain of ``f`` from ``K0`` to ``K1``.
 
@@ -706,12 +533,12 @@ def dup_convert(f: dup[Er], K0: Domain[Er] | None, K1: Domain[Es]) -> dup[Es]:
 
     """
     if K0 is not None and K0 == K1:
-        return cast('dup[Es]', f)
+        return f
     else:
-        return dup_strip([K1.convert(c, K0) for c in f], K1)
+        return dup_strip([ K1.convert(c, K0) for c in f ])
 
 
-def dmp_convert(f: dmp[Er], u: int, K0: Domain[Er] | None, K1: Domain[Es]) -> dmp[Es]:
+def dmp_convert(f, u, K0, K1):
     """
     Convert the ground domain of ``f`` from ``K0`` to ``K1``.
 
@@ -731,16 +558,16 @@ def dmp_convert(f: dmp[Er], u: int, K0: Domain[Er] | None, K1: Domain[Es]) -> dm
 
     """
     if not u:
-        return _dmp(dup_convert(_dup(f), K0, K1))
+        return dup_convert(f, K0, K1)
     if K0 is not None and K0 == K1:
-        return cast('dmp[Es]', f)
+        return f
 
     v = u - 1
 
-    return dmp_strip([dmp_convert(c, v, K0, K1) for c in f], u, K1)
+    return dmp_strip([ dmp_convert(c, v, K0, K1) for c in f ], u)
 
 
-def dup_from_sympy(f: list[Expr], K: Domain[Er]) -> dup[Er]:
+def dup_from_sympy(f, K):
     """
     Convert the ground domain of ``f`` from SymPy to ``K``.
 
@@ -755,10 +582,10 @@ def dup_from_sympy(f: list[Expr], K: Domain[Er]) -> dup[Er]:
     True
 
     """
-    return dup_strip([K.from_sympy(c) for c in f], K)
+    return dup_strip([ K.from_sympy(c) for c in f ])
 
 
-def dmp_from_sympy(f: dmp[Expr], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_from_sympy(f, u, K):
     """
     Convert the ground domain of ``f`` from SymPy to ``K``.
 
@@ -774,14 +601,14 @@ def dmp_from_sympy(f: dmp[Expr], u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_from_sympy(_dup(f), K))
+        return dup_from_sympy(f, K)
 
     v = u - 1
 
-    return dmp_strip([dmp_from_sympy(c, v, K) for c in f], u, K)
+    return dmp_strip([ dmp_from_sympy(c, v, K) for c in f ], u)
 
 
-def dup_nth(f: dup[Er], n: int, K: Domain[Er]) -> Er:
+def dup_nth(f, n, K):
     """
     Return the ``n``-th coefficient of ``f`` in ``K[x]``.
 
@@ -807,7 +634,7 @@ def dup_nth(f: dup[Er], n: int, K: Domain[Er]) -> Er:
         return f[dup_degree(f) - n]
 
 
-def dmp_nth(f: dmp[Er], n: int, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_nth(f, n, u, K):
     """
     Return the ``n``-th coefficient of ``f`` in ``K[x]``.
 
@@ -828,12 +655,12 @@ def dmp_nth(f: dmp[Er], n: int, u: int, K: Domain[Er]) -> dmp[Er]:
     if n < 0:
         raise IndexError("'n' must be non-negative, got %i" % n)
     elif n >= len(f):
-        return dmp_zero(u - 1, K)
+        return dmp_zero(u - 1)
     else:
         return f[dmp_degree(f, u) - n]
 
 
-def dmp_ground_nth(f: dmp[Er], N: tuple[int, ...], u: int, K: Domain[Er]) -> Er:
+def dmp_ground_nth(f, N, u, K):
     """
     Return the ground ``n``-th coefficient of ``f`` in ``K[x]``.
 
@@ -849,24 +676,23 @@ def dmp_ground_nth(f: dmp[Er], N: tuple[int, ...], u: int, K: Domain[Er]) -> Er:
     2
 
     """
-    for n in N:
-        if n < 0:
-            raise IndexError(
-                "exponent `n` must be non-negative, got %i" % n)
-
     v = u
 
     for n in N:
-        if n < len(f):
-            d = dmp_degree(f, v)
-            f, v = f[d - n], v - 1
-        else:
+        if n < 0:
+            raise IndexError("`n` must be non-negative, got %i" % n)
+        elif n >= len(f):
             return K.zero
+        else:
+            d = dmp_degree(f, v)
+            if d == -oo:
+                d = -1
+            f, v = f[d - n], v - 1
 
-    return _dmp_ground(f)
+    return f
 
 
-def dmp_zero_p(f: dmp[Er], u: int) -> bool:
+def dmp_zero_p(f, u):
     """
     Return ``True`` if ``f`` is zero in ``K[X]``.
 
@@ -891,7 +717,7 @@ def dmp_zero_p(f: dmp[Er], u: int) -> bool:
     return not f
 
 
-def dmp_zero(u: int, K: Domain[Er] | None = None) -> dmp[Er]:
+def dmp_zero(u):
     """
     Return a multivariate zero.
 
@@ -904,7 +730,7 @@ def dmp_zero(u: int, K: Domain[Er] | None = None) -> dmp[Er]:
     [[[[[]]]]]
 
     """
-    r: dmp[Er] = []
+    r = []
 
     for i in range(u):
         r = [r]
@@ -912,7 +738,7 @@ def dmp_zero(u: int, K: Domain[Er] | None = None) -> dmp[Er]:
     return r
 
 
-def dmp_one_p(f: dmp[Er], u: int, K: Domain[Er]) -> bool:
+def dmp_one_p(f, u, K):
     """
     Return ``True`` if ``f`` is one in ``K[X]``.
 
@@ -929,7 +755,7 @@ def dmp_one_p(f: dmp[Er], u: int, K: Domain[Er]) -> bool:
     return dmp_ground_p(f, K.one, u)
 
 
-def dmp_one(u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_one(u, K):
     """
     Return a multivariate one over ``K``.
 
@@ -943,10 +769,10 @@ def dmp_one(u: int, K: Domain[Er]) -> dmp[Er]:
     [[[1]]]
 
     """
-    return dmp_ground(K.one, u, K)
+    return dmp_ground(K.one, u)
 
 
-def dmp_ground_p(f: dmp[Er], c: Er | None, u: int) -> bool:
+def dmp_ground_p(f, c, u):
     """
     Return True if ``f`` is constant in ``K[X]``.
 
@@ -976,37 +802,31 @@ def dmp_ground_p(f: dmp[Er], c: Er | None, u: int) -> bool:
         return f == [c]
 
 
-def dmp_ground(c: Er, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_ground(c, u):
     """
     Return a multivariate constant.
 
     Examples
     ========
 
-    >>> from sympy import ZZ
     >>> from sympy.polys.densebasic import dmp_ground
 
-    >>> dmp_ground(3, 5, ZZ)
+    >>> dmp_ground(3, 5)
     [[[[[[3]]]]]]
-    >>> dmp_ground(1, -1, ZZ)
+    >>> dmp_ground(1, -1)
     1
 
     """
     if not c:
-        return dmp_zero(u, K)
+        return dmp_zero(u)
 
-    if u < 0:
-        return _ground_dmp(c)
+    for i in range(u + 1):
+        c = [c]
 
-    f = _dmp([c])
-
-    for i in range(u):
-        f = [f]
-
-    return f
+    return c
 
 
-def dmp_zeros(n: int, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_zeros(n, u, K):
     """
     Return a list of multivariate zeros.
 
@@ -1026,12 +846,12 @@ def dmp_zeros(n: int, u: int, K: Domain[Er]) -> dmp[Er]:
         return []
 
     if u < 0:
-        return _dmp([K.zero] * n)
+        return [K.zero]*n
     else:
-        return [dmp_zero(u, K) for i in range(n)]
+        return [ dmp_zero(u) for i in range(n) ]
 
 
-def dmp_grounds(c: Er, n: int, u: int, K: Domain[Er]) -> list[dmp[Er]]:
+def dmp_grounds(c, n, u):
     """
     Return a list of multivariate constants.
 
@@ -1041,9 +861,9 @@ def dmp_grounds(c: Er, n: int, u: int, K: Domain[Er]) -> list[dmp[Er]]:
     >>> from sympy.polys.domains import ZZ
     >>> from sympy.polys.densebasic import dmp_grounds
 
-    >>> dmp_grounds(ZZ(4), 3, 2, ZZ)
+    >>> dmp_grounds(ZZ(4), 3, 2)
     [[[[4]]], [[[4]]], [[[4]]]]
-    >>> dmp_grounds(ZZ(4), 3, -1, ZZ)
+    >>> dmp_grounds(ZZ(4), 3, -1)
     [4, 4, 4]
 
     """
@@ -1051,12 +871,12 @@ def dmp_grounds(c: Er, n: int, u: int, K: Domain[Er]) -> list[dmp[Er]]:
         return []
 
     if u < 0:
-        return [_ground_dmp(c)] * n
+        return [c]*n
     else:
-        return [dmp_ground(c, u, K) for i in range(n)]
+        return [ dmp_ground(c, u) for i in range(n) ]
 
 
-def dmp_negative_p(f: dmp[Er], u: int, K: Domain[Er]) -> bool:
+def dmp_negative_p(f, u, K):
     """
     Return ``True`` if ``LC(f)`` is negative.
 
@@ -1075,7 +895,7 @@ def dmp_negative_p(f: dmp[Er], u: int, K: Domain[Er]) -> bool:
     return K.is_negative(dmp_ground_LC(f, u, K))
 
 
-def dmp_positive_p(f: dmp[Er], u: int, K: Domain[Er]) -> bool:
+def dmp_positive_p(f, u, K):
     """
     Return ``True`` if ``LC(f)`` is positive.
 
@@ -1094,7 +914,7 @@ def dmp_positive_p(f: dmp[Er], u: int, K: Domain[Er]) -> bool:
     return K.is_positive(dmp_ground_LC(f, u, K))
 
 
-def dup_from_dict(f: dict[tuple[int, ...], Er], K: Domain[Er]) -> dup[Er]:
+def dup_from_dict(f, K):
     """
     Create a ``K[x]`` polynomial from a ``dict``.
 
@@ -1113,16 +933,21 @@ def dup_from_dict(f: dict[tuple[int, ...], Er], K: Domain[Er]) -> dup[Er]:
     if not f:
         return []
 
-    (n,) = max(f.keys())
-    h = [K.zero] * (n + 1)
+    n, h = max(f.keys()), []
 
-    for (k,), fk in f.items():
-        h[n - k] = fk
+    if isinstance(n, int):
+        for k in range(n, -1, -1):
+            h.append(f.get(k, K.zero))
+    else:
+        (n,) = n
 
-    return dup_strip(h, K)
+        for k in range(n, -1, -1):
+            h.append(f.get((k,), K.zero))
+
+    return dup_strip(h)
 
 
-def dup_from_raw_dict(f: dict[int, Er], K: Domain[Er]) -> dup[Er]:
+def dup_from_raw_dict(f, K):
     """
     Create a ``K[x]`` polynomial from a raw ``dict``.
 
@@ -1139,16 +964,15 @@ def dup_from_raw_dict(f: dict[int, Er], K: Domain[Er]) -> dup[Er]:
     if not f:
         return []
 
-    n = max(f.keys())
-    h = [K.zero] * (n + 1)
+    n, h = max(f.keys()), []
 
-    for k, fk in f.items():
-        h[n - k] = fk
+    for k in range(n, -1, -1):
+        h.append(f.get(k, K.zero))
 
-    return dup_strip(h, K)
+    return dup_strip(h)
 
 
-def dmp_from_dict(f: dict[tuple[int, ...], Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_from_dict(f, u, K):
     """
     Create a ``K[X]`` polynomial from a ``dict``.
 
@@ -1165,11 +989,11 @@ def dmp_from_dict(f: dict[tuple[int, ...], Er], u: int, K: Domain[Er]) -> dmp[Er
 
     """
     if not u:
-        return _dmp(dup_from_dict(f, K))
+        return dup_from_dict(f, K)
     if not f:
-        return dmp_zero(u, K)
+        return dmp_zero(u)
 
-    coeffs: dict[int, dict[monom, Er]] = {}
+    coeffs = {}
 
     for monom, coeff in f.items():
         head, tail = monom[0], monom[1:]
@@ -1177,96 +1001,101 @@ def dmp_from_dict(f: dict[tuple[int, ...], Er], u: int, K: Domain[Er]) -> dmp[Er
         if head in coeffs:
             coeffs[head][tail] = coeff
         else:
-            coeffs[head] = {tail: coeff}
+            coeffs[head] = { tail: coeff }
 
-    n = max(coeffs.keys())
-    v = u - 1
-    h: dmp[Er] = []
+    n, v, h = max(coeffs.keys()), u - 1, []
 
     for k in range(n, -1, -1):
-        dcoeff = coeffs.get(k)
+        coeff = coeffs.get(k)
 
-        if dcoeff is not None:
-            h.append(dmp_from_dict(dcoeff, v, K))
+        if coeff is not None:
+            h.append(dmp_from_dict(coeff, v, K))
         else:
-            h.append(dmp_zero(v, K))
+            h.append(dmp_zero(v))
 
-    return dmp_strip(h, u, K)
+    return dmp_strip(h, u)
 
 
-def dup_to_dict(f: dup[Er], K: Domain[Er]) -> dict[tuple[int, ...], Er]:
+def dup_to_dict(f, K=None, zero=False):
     """
     Convert ``K[x]`` polynomial to a ``dict``.
 
     Examples
     ========
 
-    >>> from sympy import ZZ
     >>> from sympy.polys.densebasic import dup_to_dict
 
-    >>> dup_to_dict(ZZ.map([1, 0, 5, 0, 7]), ZZ)
+    >>> dup_to_dict([1, 0, 5, 0, 7])
     {(0,): 7, (2,): 5, (4,): 1}
-    >>> dup_to_dict([], ZZ)
+    >>> dup_to_dict([])
     {}
 
-    .. versionchanged:: 1.15.0
-        The ``zero`` parameter was removed and the ``K`` parameter is now
-        required.
-
     """
-    return {(k,): fk for k, fk in enumerate(f[::-1]) if fk}
+    if not f and zero:
+        return {(0,): K.zero}
+
+    n, result = len(f) - 1, {}
+
+    for k in range(0, n + 1):
+        if f[n - k]:
+            result[(k,)] = f[n - k]
+
+    return result
 
 
-def dup_to_raw_dict(f: dup[Er], K: Domain[Er]) -> dict[int, Er]:
+def dup_to_raw_dict(f, K=None, zero=False):
     """
     Convert a ``K[x]`` polynomial to a raw ``dict``.
 
     Examples
     ========
 
-    >>> from sympy import ZZ
     >>> from sympy.polys.densebasic import dup_to_raw_dict
 
-    >>> dup_to_raw_dict(ZZ.map([1, 0, 5, 0, 7]), ZZ)
+    >>> dup_to_raw_dict([1, 0, 5, 0, 7])
     {0: 7, 2: 5, 4: 1}
 
-    .. versionchanged:: 1.15.0
-        The ``zero`` parameter was removed and the ``K`` parameter is now
-        required.
-
     """
-    return {k: fk for k, fk in enumerate(f[::-1]) if fk}
+    if not f and zero:
+        return {0: K.zero}
+
+    n, result = len(f) - 1, {}
+
+    for k in range(0, n + 1):
+        if f[n - k]:
+            result[k] = f[n - k]
+
+    return result
 
 
-def dmp_to_dict(f: dmp[Er], u: int, K: Domain[Er]) -> dict[tuple[int, ...], Er]:
+def dmp_to_dict(f, u, K=None, zero=False):
     """
     Convert a ``K[X]`` polynomial to a ``dict````.
 
     Examples
     ========
 
-    >>> from sympy import ZZ
     >>> from sympy.polys.densebasic import dmp_to_dict
 
-    >>> dmp_to_dict([[1, 0], [], [2, 3]], 1, ZZ)
+    >>> dmp_to_dict([[1, 0], [], [2, 3]], 1)
     {(0, 0): 3, (0, 1): 2, (2, 1): 1}
-    >>> dmp_to_dict([], 0, ZZ)
+    >>> dmp_to_dict([], 0)
     {}
-
-    .. versionchanged:: 1.15.0
-        The ``zero`` parameter was removed and the ``K`` parameter is now
-        required.
 
     """
     if not u:
-        return dup_to_dict(_dup(f), K)
+        return dup_to_dict(f, K, zero=zero)
 
-    n = dmp_degree(f, u)
-    v = u - 1
-    result: dict[monom, Er] = {}
+    if dmp_zero_p(f, u) and zero:
+        return {(0,)*(u + 1): K.zero}
+
+    n, v, result = dmp_degree(f, u), u - 1, {}
+
+    if n == -oo:
+        n = -1
 
     for k in range(0, n + 1):
-        h = dmp_to_dict(f[n - k], v, K)
+        h = dmp_to_dict(f[n - k], v)
 
         for exp, coeff in h.items():
             result[(k,) + exp] = coeff
@@ -1274,25 +1103,7 @@ def dmp_to_dict(f: dmp[Er], u: int, K: Domain[Er]) -> dict[tuple[int, ...], Er]:
     return result
 
 
-def dmp_to_raw_dict(f: dmp[Er], u: int, K: Domain[Er]) -> dict[int, dmp[Er]]:
-    """
-    Convert a ``K[X]`` polynomial to a raw ``dict``.
-
-    Examples
-    ========
-
-    >>> from sympy import ZZ
-    >>> from sympy.polys.densebasic import dmp_to_raw_dict
-
-    >>> dmp_to_raw_dict([[[1]], [[1], [2]]], 1, ZZ)
-    {0: [[1], [2]], 1: [[1]]}
-
-    """
-    v = u - 1
-    return {k: fk for k, fk in enumerate(f[::-1]) if not dmp_zero_p(fk, v)}
-
-
-def dmp_swap(f: dmp[Er], i: int, j: int, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_swap(f, i, j, u, K):
     """
     Transform ``K[..x_i..x_j..]`` to ``K[..x_j..x_i..]``.
 
@@ -1317,16 +1128,17 @@ def dmp_swap(f: dmp[Er], i: int, j: int, u: int, K: Domain[Er]) -> dmp[Er]:
     elif i == j:
         return f
 
-    F: dict[monom, Er] = dmp_to_dict(f, u, K)
-    H: dict[monom, Er] = {}
+    F, H = dmp_to_dict(f, u), {}
 
     for exp, coeff in F.items():
-        H[exp[:i] + (exp[j],) + exp[i + 1 : j] + (exp[i],) + exp[j + 1 :]] = coeff
+        H[exp[:i] + (exp[j],) +
+          exp[i + 1:j] +
+          (exp[i],) + exp[j + 1:]] = coeff
 
     return dmp_from_dict(H, u, K)
 
 
-def dmp_permute(f: dmp[Er], P: list[int], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_permute(f, P, u, K):
     """
     Return a polynomial in ``K[x_{P(1)},..,x_{P(n)}]``.
 
@@ -1344,11 +1156,10 @@ def dmp_permute(f: dmp[Er], P: list[int], u: int, K: Domain[Er]) -> dmp[Er]:
     [[[1], []], [[2, 0], []]]
 
     """
-    F: dict[monom, Er] = dmp_to_dict(f, u, K)
-    H: dict[monom, Er] = {}
+    F, H = dmp_to_dict(f, u), {}
 
     for exp, coeff in F.items():
-        new_exp = [0] * len(exp)
+        new_exp = [0]*len(exp)
 
         for e, p in zip(exp, P):
             new_exp[p] = e
@@ -1358,7 +1169,7 @@ def dmp_permute(f: dmp[Er], P: list[int], u: int, K: Domain[Er]) -> dmp[Er]:
     return dmp_from_dict(H, u, K)
 
 
-def dmp_nest(f: dmp[Er], l: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_nest(f, l, K):
     """
     Return a multivariate value nested ``l``-levels.
 
@@ -1373,7 +1184,7 @@ def dmp_nest(f: dmp[Er], l: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not isinstance(f, list):
-        return dmp_ground(f, l, K)
+        return dmp_ground(f, l)
 
     for i in range(l):
         f = [f]
@@ -1381,7 +1192,7 @@ def dmp_nest(f: dmp[Er], l: int, K: Domain[Er]) -> dmp[Er]:
     return f
 
 
-def dmp_raise(f: dmp[Er], l: int, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_raise(f, l, u, K):
     """
     Return a multivariate polynomial raised ``l``-levels.
 
@@ -1402,18 +1213,18 @@ def dmp_raise(f: dmp[Er], l: int, u: int, K: Domain[Er]) -> dmp[Er]:
 
     if not u:
         if not f:
-            return dmp_zero(l, K)
+            return dmp_zero(l)
 
         k = l - 1
 
-        return [dmp_ground(c, k, K) for c in _dup(f)]
+        return [ dmp_ground(c, k) for c in f ]
 
     v = u - 1
 
-    return [dmp_raise(cp, l, v, K) for cp in f]
+    return [ dmp_raise(c, l, v, K) for c in f ]
 
 
-def dup_deflate(f: dup[Er], K: Domain[Er]) -> tuple[int, dup[Er]]:
+def dup_deflate(f, K):
     """
     Map ``x**m`` to ``y`` in a polynomial in ``K[x]``.
 
@@ -1446,7 +1257,7 @@ def dup_deflate(f: dup[Er], K: Domain[Er]) -> tuple[int, dup[Er]]:
     return g, f[::g]
 
 
-def dmp_deflate(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[tuple[int, ...], dmp[Er]]:
+def dmp_deflate(f, u, K):
     """
     Map ``x_i**m_i`` to ``y_i`` in a polynomial in ``K[X]``.
 
@@ -1463,10 +1274,10 @@ def dmp_deflate(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[tuple[int, ...], dmp
 
     """
     if dmp_zero_p(f, u):
-        return (1,) * (u + 1), f
+        return (1,)*(u + 1), f
 
-    F: dict[monom, Er] = dmp_to_dict(f, u, K)
-    B = [0] * (u + 1)
+    F = dmp_to_dict(f, u)
+    B = [0]*(u + 1)
 
     for M in F.keys():
         for i, m in enumerate(M):
@@ -1476,23 +1287,21 @@ def dmp_deflate(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[tuple[int, ...], dmp
         if not b:
             B[i] = 1
 
-    Bt = tuple(B)
+    B = tuple(B)
 
-    if all(b == 1 for b in Bt):
-        return Bt, f
+    if all(b == 1 for b in B):
+        return B, f
 
-    H: dict[tuple[int, ...], Er] = {}
+    H = {}
 
     for A, coeff in F.items():
-        N = [a // b for a, b in zip(A, Bt)]
+        N = [ a // b for a, b in zip(A, B) ]
         H[tuple(N)] = coeff
 
-    return Bt, dmp_from_dict(H, u, K)
+    return B, dmp_from_dict(H, u, K)
 
 
-def dup_multi_deflate(
-    polys: tuple[dup[Er], ...], K: Domain[Er]
-) -> tuple[int, tuple[dup[Er], ...]]:
+def dup_multi_deflate(polys, K):
     """
     Map ``x**m`` to ``y`` in a set of polynomials in ``K[x]``.
 
@@ -1528,12 +1337,10 @@ def dup_multi_deflate(
 
         G = igcd(G, g)
 
-    return G, tuple([p[::G] for p in polys])
+    return G, tuple([ p[::G] for p in polys ])
 
 
-def dmp_multi_deflate(
-    polys: tuple[dmp[Er], ...], u: int, K: Domain[Er]
-) -> tuple[tuple[int, ...], tuple[dmp[Er], ...]]:
+def dmp_multi_deflate(polys, u, K):
     """
     Map ``x_i**m_i`` to ``y_i`` in a set of polynomials in ``K[X]``.
 
@@ -1551,19 +1358,18 @@ def dmp_multi_deflate(
 
     """
     if not u:
-        M, H = dup_multi_deflate(_idup(polys), K)
-        return (M,), _idmp(H)
+        M, H = dup_multi_deflate(polys, K)
+        return (M,), H
 
-    F: list[dict[monom, Er]] = []
-    B = [0] * (u + 1)
+    F, B = [], [0]*(u + 1)
 
     for p in polys:
-        f: dict[monom, Er] = dmp_to_dict(p, u, K)
+        f = dmp_to_dict(p, u)
 
         if not dmp_zero_p(p, u):
-            for m in f.keys():
-                for i, e in enumerate(m):
-                    B[i] = igcd(B[i], e)
+            for M in f.keys():
+                for i, m in enumerate(M):
+                    B[i] = igcd(B[i], m)
 
         F.append(f)
 
@@ -1571,26 +1377,26 @@ def dmp_multi_deflate(
         if not b:
             B[i] = 1
 
-    Bt = tuple(B)
+    B = tuple(B)
 
-    if all(b == 1 for b in Bt):
-        return Bt, polys
+    if all(b == 1 for b in B):
+        return B, polys
 
-    H2: list[dmp[Er]] = []
+    H = []
 
     for f in F:
-        h: dict[monom, Er] = {}
+        h = {}
 
         for A, coeff in f.items():
-            N = [a // b for a, b in zip(A, Bt)]
+            N = [ a // b for a, b in zip(A, B) ]
             h[tuple(N)] = coeff
 
-        H2.append(dmp_from_dict(h, u, K))
+        H.append(dmp_from_dict(h, u, K))
 
-    return Bt, tuple(H2)
+    return B, tuple(H)
 
 
-def dup_inflate(f: dup[Er], m: int, K: Domain[Er]) -> dup[Er]:
+def dup_inflate(f, m, K):
     """
     Map ``y`` to ``x**m`` in a polynomial in ``K[x]``.
 
@@ -1614,35 +1420,35 @@ def dup_inflate(f: dup[Er], m: int, K: Domain[Er]) -> dup[Er]:
     result = [f[0]]
 
     for coeff in f[1:]:
-        result.extend([K.zero] * (m - 1))
+        result.extend([K.zero]*(m - 1))
         result.append(coeff)
 
     return result
 
 
-def _rec_inflate(g: dmp[Er], M: list[int], v: int, i: int, K: Domain[Er]) -> dmp[Er]:
+def _rec_inflate(g, M, v, i, K):
     """Recursive helper for :func:`dmp_inflate`."""
     if not v:
-        return _dmp(dup_inflate(_dup(g), M[i], K))
+        return dup_inflate(g, M[i], K)
     if M[i] <= 0:
         raise IndexError("all M[i] must be positive, got %s" % M[i])
 
     w, j = v - 1, i + 1
 
-    g = [_rec_inflate(c, M, w, j, K) for c in g]
+    g = [ _rec_inflate(c, M, w, j, K) for c in g ]
 
     result = [g[0]]
 
     for coeff in g[1:]:
         for _ in range(1, M[i]):
-            result.append(dmp_zero(w, K))
+            result.append(dmp_zero(w))
 
         result.append(coeff)
 
     return result
 
 
-def dmp_inflate(f: dmp[Er], M: list[int], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_inflate(f, M, u, K):
     """
     Map ``y_i`` to ``x_i**k_i`` in a polynomial in ``K[X]``.
 
@@ -1659,7 +1465,7 @@ def dmp_inflate(f: dmp[Er], M: list[int], u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_inflate(_dup(f), M[0], K))
+        return dup_inflate(f, M[0], K)
 
     if all(m == 1 for m in M):
         return f
@@ -1667,7 +1473,7 @@ def dmp_inflate(f: dmp[Er], M: list[int], u: int, K: Domain[Er]) -> dmp[Er]:
         return _rec_inflate(f, M, u, 0, K)
 
 
-def dmp_exclude(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[list[int], dmp[Er], int]:
+def dmp_exclude(f, u, K):
     """
     Exclude useless levels from ``f``.
 
@@ -1688,8 +1494,7 @@ def dmp_exclude(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[list[int], dmp[Er], 
     if not u or dmp_ground_p(f, None, u):
         return [], f, u
 
-    J: list[int] = []
-    F = dmp_to_dict(f, u, K)
+    J, F = [], dmp_to_dict(f, u)
 
     for j in range(0, u + 1):
         for monom in F.keys():
@@ -1701,22 +1506,22 @@ def dmp_exclude(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[list[int], dmp[Er], 
     if not J:
         return [], f, u
 
-    d: dict[tuple[int, ...], Er] = {}
+    f = {}
 
     for monom, coeff in F.items():
-        lmonom = list(monom)
+        monom = list(monom)
 
         for j in reversed(J):
-            del lmonom[j]
+            del monom[j]
 
-        d[tuple(lmonom)] = coeff
+        f[tuple(monom)] = coeff
 
     u -= len(J)
 
-    return J, dmp_from_dict(d, u, K), u
+    return J, dmp_from_dict(f, u, K), u
 
 
-def dmp_include(f: dmp[Er], J: list[int], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_include(f, J, u, K):
     """
     Include useless levels in ``f``.
 
@@ -1735,25 +1540,22 @@ def dmp_include(f: dmp[Er], J: list[int], u: int, K: Domain[Er]) -> dmp[Er]:
     if not J:
         return f
 
-    F: dict[tuple[int, ...], Er] = dmp_to_dict(f, u, K)
-    d: dict[tuple[int, ...], Er] = {}
+    F, f = dmp_to_dict(f, u), {}
 
     for monom, coeff in F.items():
-        lmonom = list(monom)
+        monom = list(monom)
 
         for j in J:
-            lmonom.insert(j, 0)
+            monom.insert(j, 0)
 
-        d[tuple(lmonom)] = coeff
+        f[tuple(monom)] = coeff
 
     u += len(J)
 
-    return dmp_from_dict(d, u, K)
+    return dmp_from_dict(f, u, K)
 
 
-def dmp_inject(
-    f: dmp[Er], u: int, K: RingExtension[Er, Eg], front: bool = False
-) -> tuple[dmp[Eg], int]:
+def dmp_inject(f, u, K, front=False):
     """
     Convert ``f`` from ``K[X][Y]`` to ``K[X,Y]``.
 
@@ -1772,16 +1574,12 @@ def dmp_inject(
     ([[[1]], [[1, 2]]], 2)
 
     """
-    d: dict[monom, Er]
-    h: dict[monom, Eg]
-
-    d = dmp_to_dict(f, u, K)
-    h = {}
+    f, h = dmp_to_dict(f, u), {}
 
     v = K.ngens - 1
 
-    for f_monom, gd in d.items():
-        g = K.to_dict(gd)
+    for f_monom, g in f.items():
+        g = g.to_dict()
 
         for g_monom, c in g.items():
             if front:
@@ -1794,9 +1592,7 @@ def dmp_inject(
     return dmp_from_dict(h, w, K.dom), w
 
 
-def dmp_eject(
-    f: dmp[Er], u: int, K: PolynomialRing[Er], front: bool = False
-) -> dmp[PolyElement[Er]]:
+def dmp_eject(f, u, K, front=False):
     """
     Convert ``f`` from ``K[X,Y]`` to ``K[X][Y]``.
 
@@ -1810,16 +1606,12 @@ def dmp_eject(
     [1, x + 2]
 
     """
-    d: dict[monom, Er]
-    h: dict[monom, dict[monom, Er]]
-
-    d = dmp_to_dict(f, u, K.dom)
-    h = {}
+    f, h = dmp_to_dict(f, u), {}
 
     n = K.ngens
     v = u - K.ngens + 1
 
-    for monom, c in d.items():
+    for monom, c in f.items():
         if front:
             g_monom, f_monom = monom[:n], monom[n:]
         else:
@@ -1830,12 +1622,13 @@ def dmp_eject(
         else:
             h[f_monom] = {g_monom: c}
 
-    g = {monom: K(c) for monom, c in h.items()}
+    for monom, c in h.items():
+        h[monom] = K(c)
 
-    return dmp_from_dict(g, v - 1, K)
+    return dmp_from_dict(h, v - 1, K)
 
 
-def dup_terms_gcd(f: dup[Er], K: Domain[Er]) -> tuple[int, dup[Er]]:
+def dup_terms_gcd(f, K):
     """
     Remove GCD of terms from ``f`` in ``K[x]``.
 
@@ -1865,7 +1658,7 @@ def dup_terms_gcd(f: dup[Er], K: Domain[Er]) -> tuple[int, dup[Er]]:
     return i, f[:-i]
 
 
-def dmp_terms_gcd(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[tuple[int, ...], dmp[Er]]:
+def dmp_terms_gcd(f, u, K):
     """
     Remove GCD of terms from ``f`` in ``K[X]``.
 
@@ -1882,30 +1675,28 @@ def dmp_terms_gcd(f: dmp[Er], u: int, K: Domain[Er]) -> tuple[tuple[int, ...], d
 
     """
     if dmp_ground_TC(f, u, K) or dmp_zero_p(f, u):
-        return (0,) * (u + 1), f
+        return (0,)*(u + 1), f
 
-    F: dict[monom, Er] = dmp_to_dict(f, u, K)
+    F = dmp_to_dict(f, u)
     G = monomial_min(*list(F.keys()))
 
     if all(g == 0 for g in G):
         return G, f
 
-    d: dict[monom, Er] = {}
+    f = {}
 
     for monom, coeff in F.items():
-        d[monomial_ldiv(monom, G)] = coeff
+        f[monomial_div(monom, G)] = coeff
 
-    return G, dmp_from_dict(d, u, K)
+    return G, dmp_from_dict(f, u, K)
 
 
-def _rec_list_terms(g: dmp[Er], v: int, monom: monom) -> list[tuple[monom, Er]]:
+def _rec_list_terms(g, v, monom):
     """Recursive helper for :func:`dmp_list_terms`."""
-    d = dmp_degree(g, v)
-    terms: list[tuple[tuple[int, ...], Er]] = []
+    d, terms = dmp_degree(g, v), []
 
     if not v:
-        c: Er
-        for i, c in enumerate(_dup(g)):
+        for i, c in enumerate(g):
             if not c:
                 continue
 
@@ -1913,15 +1704,13 @@ def _rec_list_terms(g: dmp[Er], v: int, monom: monom) -> list[tuple[monom, Er]]:
     else:
         w = v - 1
 
-        for i, cp in enumerate(g):
-            terms.extend(_rec_list_terms(cp, w, monom + (d - i,)))
+        for i, c in enumerate(g):
+            terms.extend(_rec_list_terms(c, w, monom + (d - i,)))
 
     return terms
 
 
-def dmp_list_terms(
-    f: dmp[Er], u: int, K: Domain[Er], order: MonomialOrder | str | None = None
-) -> list[tuple[monom, Er]]:
+def dmp_list_terms(f, u, K, order=None):
     """
     List all non-zero terms from ``f`` in the given order ``order``.
 
@@ -1939,21 +1728,21 @@ def dmp_list_terms(
     [((1, 1), 1), ((1, 0), 1), ((0, 1), 2), ((0, 0), 3)]
 
     """
-    terms: list[tuple[monom, Er]] = _rec_list_terms(f, u, ())
+    def sort(terms, O):
+        return sorted(terms, key=lambda term: O(term[0]), reverse=True)
+
+    terms = _rec_list_terms(f, u, ())
 
     if not terms:
-        return [((0,) * (u + 1), K.zero)]
+        return [((0,)*(u + 1), K.zero)]
 
-    if order is not None:
-        O = monomial_key(order)
-        terms = sorted(terms, key=lambda term: O(term[0]), reverse=True)
+    if order is None:
+        return terms
+    else:
+        return sort(terms, monomial_key(order))
 
-    return terms
 
-
-def dup_apply_pairs(
-    f: dup[Er], g: dup[Er], h: Callable[..., Er], args: tuple[Any, ...], K: Domain[Er]
-) -> dup[Er]:
+def dup_apply_pairs(f, g, h, args, K):
     """
     Apply ``h`` to pairs of coefficients of ``f`` and ``g``.
 
@@ -1973,26 +1762,19 @@ def dup_apply_pairs(
 
     if n != m:
         if n > m:
-            g = [K.zero] * (n - m) + g
+            g = [K.zero]*(n - m) + g
         else:
-            f = [K.zero] * (m - n) + f
+            f = [K.zero]*(m - n) + f
 
-    result: dup[Er] = []
+    result = []
 
     for a, b in zip(f, g):
         result.append(h(a, b, *args))
 
-    return dup_strip(result, K)
+    return dup_strip(result)
 
 
-def dmp_apply_pairs(
-    f: dmp[Er],
-    g: dmp[Er],
-    h: Callable[..., Er],
-    args: tuple[Any, ...],
-    u: int,
-    K: Domain[Er],
-) -> dmp[Er]:
+def dmp_apply_pairs(f, g, h, args, u, K):
     """
     Apply ``h`` to pairs of coefficients of ``f`` and ``g``.
 
@@ -2009,7 +1791,7 @@ def dmp_apply_pairs(
 
     """
     if not u:
-        return _dmp(dup_apply_pairs(_dup(f), _dup(g), h, args, K))
+        return dup_apply_pairs(f, g, h, args, K)
 
     n, m, v = len(f), len(g), u - 1
 
@@ -2019,16 +1801,16 @@ def dmp_apply_pairs(
         else:
             f = dmp_zeros(m - n, v, K) + f
 
-    result: list[dmp[Er]] = []
+    result = []
 
     for a, b in zip(f, g):
         result.append(dmp_apply_pairs(a, b, h, args, v, K))
 
-    return dmp_strip(result, u, K)
+    return dmp_strip(result, u)
 
 
-def dup_slice(f: dup[Er], m: int, n: int, K: Domain[Er]) -> dup[Er]:
-    """Take a continuous subsequence of terms of ``f`` in ``K[x]``."""
+def dup_slice(f, m, n, K):
+    """Take a continuous subsequence of terms of ``f`` in ``K[x]``. """
     k = len(f)
 
     if k >= m:
@@ -2042,55 +1824,32 @@ def dup_slice(f: dup[Er], m: int, n: int, K: Domain[Er]) -> dup[Er]:
 
     f = f[N:M]
 
-    while f and f[0] == K.zero:
-        f.pop(0)
-
     if not f:
         return []
     else:
-        return f + [K.zero] * m
+        return f + [K.zero]*m
 
 
-def dmp_slice(f: dmp[Er], m: int, n: int, u: int, K: Domain[Er]) -> dmp[Er]:
-    """Take a continuous subsequence of terms of ``f`` in ``K[X]``."""
+def dmp_slice(f, m, n, u, K):
+    """Take a continuous subsequence of terms of ``f`` in ``K[X]``. """
     return dmp_slice_in(f, m, n, 0, u, K)
 
 
-def dup_truncate(f: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
-    """
-    Truncate ``f`` to the first ``n`` terms in ``K[x]``.
-
-    Examples
-    ========
-
-    >>> from sympy.polys.domains import ZZ
-    >>> from sympy.polys.densebasic import dup_truncate
-    >>> from sympy.polys.densebasic import dup_from_list, dup_print
-    >>> f = dup_from_list([1, 2, 3, 4, 5], ZZ)
-    >>> t = dup_truncate(f, 3, ZZ)
-    >>> dup_print(t, 'x')
-    3*x**2 + 4*x + 5
-
-    """
-    return dup_slice(f, 0, n, K)
-
-
-def dmp_slice_in(f: dmp[Er], m: int, n: int, j: int, u: int, K: Domain[Er]) -> dmp[Er]:
-    """Take a continuous subsequence of terms of ``f`` in ``x_j`` in ``K[X]``."""
+def dmp_slice_in(f, m, n, j, u, K):
+    """Take a continuous subsequence of terms of ``f`` in ``x_j`` in ``K[X]``. """
     if j < 0 or j > u:
         raise IndexError("-%s <= j < %s expected, got %s" % (u, u, j))
 
     if not u:
-        return _dmp(dup_slice(_dup(f), m, n, K))
+        return dup_slice(f, m, n, K)
 
-    d: dict[tuple[int, ...], Er] = dmp_to_dict(f, u, K)
-    g: dict[tuple[int, ...], Er] = {}
+    f, g = dmp_to_dict(f, u), {}
 
-    for monom, coeff in d.items():
+    for monom, coeff in f.items():
         k = monom[j]
 
         if k < m or k >= n:
-            monom = monom[:j] + (0,) + monom[j + 1 :]
+            monom = monom[:j] + (0,) + monom[j + 1:]
 
         if monom in g:
             g[monom] += coeff
@@ -2100,7 +1859,7 @@ def dmp_slice_in(f: dmp[Er], m: int, n: int, j: int, u: int, K: Domain[Er]) -> d
     return dmp_from_dict(g, u, K)
 
 
-def dup_random(n: int, a: int, b: int, K: Domain[Er]) -> dup[Er]:
+def dup_random(n, a, b, K):
     """
     Return a polynomial of degree ``n`` with coefficients in ``[a, b]``.
 
@@ -2114,114 +1873,9 @@ def dup_random(n: int, a: int, b: int, K: Domain[Er]) -> dup[Er]:
     [-2, -8, 9, -4]
 
     """
-    f = [K.convert(random.randint(a, b)) for _ in range(0, n + 1)]
+    f = [ K.convert(random.randint(a, b)) for _ in range(0, n + 1) ]
 
     while not f[0]:
         f[0] = K.convert(random.randint(a, b))
 
     return f
-
-
-def dup_from_list(f: list[int] | list[Er], K: Domain[Er]) -> dup[Er]:
-    """
-    Create a ``K[x]`` polynomial from a list.
-
-    Examples
-    ========
-
-    >>> from sympy.polys.domains import QQ
-    >>> from sympy.polys.densebasic import dup_from_list
-
-    >>> p = dup_from_list([1, 0, 5, 0, 7], QQ); p
-    [1, 0, 5, 0, 7]
-    >>> QQ.of_type(1)
-    False
-    >>> QQ.of_type(p[0])
-    True
-
-    >>> dup_from_list([0, 0, 0, 2, 1, 0, 0], QQ)
-    [2, 1, 0, 0]
-
-    """
-    if not f:
-        return []
-
-    return dup_strip([K.convert(c) for c in f], K)
-
-
-def dup_pretty(f: dup[Er], sym: str, *, ascending: bool = False) -> str:
-    """
-    Return a string representation of a polynomial in ``K[x]``.
-
-    Examples
-    ========
-
-    >>> from sympy.polys.domains import ZZ
-    >>> from sympy.polys.densebasic import dup_pretty, dup_from_list
-    >>> f = dup_from_list([1, 0, 5, 0, 7], ZZ)
-    >>> dup_pretty(f, 'x')
-    'x**4 + 5*x**2 + 7'
-    >>> dup_pretty(f, 'x', ascending=True)
-    '7 + 5*x**2 + x**4'
-
-    See Also
-    ========
-
-    dup_print
-    """
-
-    if not f:
-        return "0"
-
-    deg = dup_degree(f)
-
-    def format_term(coeff: Er, exp: int):
-        if coeff == 0:
-            return None
-        if exp == 0:
-            return str(coeff)
-        elif exp == 1:
-            base = sym
-        else:
-            base = f"{sym}**{exp}"
-
-        if coeff == 1:
-            return base
-        elif coeff == -1:
-            return f"-{base}"
-        else:
-            return f"{coeff}*{base}"
-
-    terms: list[str] = []
-    for i, coeff in enumerate(f):
-        t = format_term(coeff, deg - i)
-        if t is not None:
-            terms.append(t)
-
-    if ascending:
-        terms.reverse()
-
-    return " + ".join(terms).replace("+ -", "- ")
-
-
-def dup_print(f: dup[Er], sym: str, *, ascending: bool = False) -> None:
-    """
-    Print a polynomial in ``K[x]``.
-
-    Examples
-    ========
-
-    >>> from sympy.polys.domains import ZZ
-    >>> from sympy.polys.densebasic import dup_print, dup_from_list
-    >>> f = dup_from_list([1, 0, 5, 0, 7], ZZ)
-    >>> dup_print(f, 'x')
-    x**4 + 5*x**2 + 7
-    >>> dup_print(f, 'x', ascending=True)
-    7 + 5*x**2 + x**4
-
-    See Also
-    ========
-
-    dup_pretty
-    """
-    print(dup_pretty(f, sym, ascending=ascending))

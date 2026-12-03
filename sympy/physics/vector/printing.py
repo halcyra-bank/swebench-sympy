@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.function import Derivative
 from sympy.core.function import UndefinedFunction, AppliedUndef
 from sympy.core.symbol import Symbol
@@ -19,7 +18,7 @@ class VectorStrPrinter(StrPrinter):
     def _print_Derivative(self, e):
         from sympy.physics.vector.functions import dynamicsymbols
         t = dynamicsymbols._t
-        if (bool(sum(i == t for i in e.variables)) &
+        if (bool(sum([i == t for i in e.variables])) &
                 isinstance(type(e.args[0]), UndefinedFunction)):
             ol = str(e.args[0].func)
             for i, v in enumerate(e.variables):
@@ -50,8 +49,8 @@ class VectorLatexPrinter(LatexPrinter):
         func = expr.func.__name__
         t = dynamicsymbols._t
 
-        if (hasattr(self, '_print_' + func) and not
-            isinstance(type(expr), UndefinedFunction)):
+        if hasattr(self, '_print_' + func) and \
+            not isinstance(type(expr), UndefinedFunction):
             return getattr(self, '_print_' + func)(expr, exp)
         elif isinstance(type(expr), UndefinedFunction) and (expr.args == (t,)):
             # treat this function like a symbol
@@ -97,7 +96,7 @@ class VectorLatexPrinter(LatexPrinter):
             base = r"\dddot{%s}" % base
         elif dots == 4:
             base = r"\ddddot{%s}" % base
-        else:  # Fallback to standard printing
+        else: # Fallback to standard printing
             return super()._print_Derivative(der_expr)
         if len(base_split) != 1:
             base += '_' + base_split[1]
@@ -121,9 +120,9 @@ class VectorPrettyPrinter(PrettyPrinter):
             else:
                 return super()._print_Derivative(deriv)
 
-        if not (isinstance(type(deriv.expr), UndefinedFunction) and
-                (deriv.expr.args == (t,))):
-            return super()._print_Derivative(deriv)
+        if not (isinstance(type(deriv.expr), UndefinedFunction)
+                and (deriv.expr.args == (t,))):
+                return super()._print_Derivative(deriv)
         else:
             pform = self._print_Function(deriv.expr)
 
@@ -137,15 +136,14 @@ class VectorPrettyPrinter(PrettyPrinter):
             return super()._print_Derivative(deriv)
 
         # Deal with special symbols
-        dots = {0: "",
-                1: "\N{COMBINING DOT ABOVE}",
-                2: "\N{COMBINING DIAERESIS}",
-                3: "\N{COMBINING THREE DOTS ABOVE}",
-                4: "\N{COMBINING FOUR DOTS ABOVE}"}
+        dots = {0 : "",
+                1 : "\N{COMBINING DOT ABOVE}",
+                2 : "\N{COMBINING DIAERESIS}",
+                3 : "\N{COMBINING THREE DOTS ABOVE}",
+                4 : "\N{COMBINING FOUR DOTS ABOVE}"}
 
         d = pform.__dict__
-        # if unicode is false then calculate number of apostrophes needed and
-        # add to output
+        #if unicode is false then calculate number of apostrophes needed and add to output
         if not self._use_unicode:
             apostrophes = ""
             for i in range(0, dot_i):
@@ -293,8 +291,7 @@ def vlatex(expr, **settings):
     objects.
 
     For latex representation of Vectors, Dyadics, and dynamicsymbols. Takes the
-    same options as SymPy's :func:`~.latex`; see that function for more
-    information;
+    same options as SymPy's :func:`~.latex`; see that function for more information;
 
     Parameters
     ==========
@@ -366,7 +363,6 @@ def init_vprinting(**kwargs):
     kwargs['pretty_printer'] = vpprint
     kwargs['latex_printer'] = vlatex
     init_printing(**kwargs)
-
 
 params = init_printing.__doc__.split('Examples\n    ========')[0]  # type: ignore
 init_vprinting.__doc__ = init_vprinting.__doc__.format(params)  # type: ignore

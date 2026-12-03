@@ -6,15 +6,13 @@
     They are supposed to work seamlessly within the SymPy framework.
 """
 
-from __future__ import annotations
-
 from collections import OrderedDict
 from collections.abc import MutableSet
+from typing import Any, Callable
 
 from .basic import Basic
 from .sorting import default_sort_key, ordered
-from .sympify import _sympify, sympify, _sympy_converter, SympifyError
-from sympy.core.kind import Kind
+from .sympify import _sympify, sympify, converter, SympifyError
 from sympy.utilities.iterables import iterable
 from sympy.utilities.misc import as_int
 
@@ -120,8 +118,8 @@ class Tuple(Basic):
 
     # XXX: Basic defines count() as something different, so we can't
     # redefine it here. Originally this lead to cse() test failure.
-    def tuple_count(self, value) -> int:
-        """Return number of occurrences of value."""
+    def tuple_count(self, value):
+        """T.count(value) -> integer -- return number of occurrences of value"""
         return self.args.count(value)
 
     def index(self, value, start=None, stop=None):
@@ -146,34 +144,8 @@ class Tuple(Basic):
         else:
             return self.args.index(value, start, stop)
 
-    @property
-    def kind(self):
-        """
-        The kind of a Tuple instance.
 
-        The kind of a Tuple is always of :class:`TupleKind` but
-        parametrised by the number of elements and the kind of each element.
-
-        Examples
-        ========
-
-        >>> from sympy import Tuple, Matrix
-        >>> Tuple(1, 2).kind
-        TupleKind(NumberKind, NumberKind)
-        >>> Tuple(Matrix([1, 2]), 1).kind
-        TupleKind(MatrixKind(NumberKind), NumberKind)
-        >>> Tuple(1, 2).kind.element_kind
-        (NumberKind, NumberKind)
-
-        See Also
-        ========
-
-        sympy.matrices.kind.MatrixKind
-        sympy.core.kind.NumberKind
-        """
-        return TupleKind(*(i.kind for i in self.args))
-
-_sympy_converter[tuple] = lambda tup: Tuple(*tup)
+converter[tuple] = lambda tup: Tuple(*tup)
 
 
 
@@ -217,7 +189,7 @@ def tuple_wrapper(method):
 
 class Dict(Basic):
     """
-    Wrapper around the builtin dict object.
+    Wrapper around the builtin dict object
 
     Explanation
     ===========
@@ -252,9 +224,6 @@ class Dict(Basic):
     one
 
     """
-
-    elements: frozenset[Tuple]
-    _dict: dict[Basic, Basic]
 
     def __new__(cls, *args):
         if len(args) == 1 and isinstance(args[0], (dict, Dict)):
@@ -330,11 +299,10 @@ class Dict(Basic):
             return self == Dict(other)
         return super().__eq__(other)
 
-    def __hash__(self):
-        return Basic.__hash__(self)
+    __hash__ : Callable[[Basic], Any] = Basic.__hash__
 
 # this handles dict, defaultdict, OrderedDict
-_sympy_converter[dict] = lambda d: Dict(*d.items())
+converter[dict] = lambda d: Dict(*d.items())
 
 class OrderedSet(MutableSet):
     def __init__(self, iterable=None):
@@ -367,49 +335,19 @@ class OrderedSet(MutableSet):
         return '%s(%r)' % (self.__class__.__name__, list(self.map.keys()))
 
     def intersection(self, other):
-        return self.__class__([val for val in self if val in other])
+        result = []
+        for val in self:
+            if val in other:
+                result.append(val)
+        return self.__class__(result)
 
     def difference(self, other):
-        return self.__class__([val for val in self if val not in other])
+        result = []
+        for val in self:
+            if val not in other:
+                result.append(val)
+        return self.__class__(result)
 
     def update(self, iterable):
         for val in iterable:
             self.add(val)
-
-class TupleKind(Kind):
-    """
-    TupleKind is a subclass of Kind, which is used to define Kind of ``Tuple``.
-
-    Parameters of TupleKind will be kinds of all the arguments in Tuples, for
-    example
-
-    Parameters
-    ==========
-
-    args : tuple(element_kind)
-       element_kind is kind of element.
-       args is tuple of kinds of element
-
-    Examples
-    ========
-
-    >>> from sympy import Tuple
-    >>> Tuple(1, 2).kind
-    TupleKind(NumberKind, NumberKind)
-    >>> Tuple(1, 2).kind.element_kind
-    (NumberKind, NumberKind)
-
-    See Also
-    ========
-
-    sympy.core.kind.NumberKind
-    MatrixKind
-    sympy.sets.sets.SetKind
-    """
-    def __new__(cls, *args):
-        obj = super().__new__(cls, *args)
-        obj.element_kind = args
-        return obj
-
-    def __repr__(self):
-        return "TupleKind{}".format(self.element_kind)

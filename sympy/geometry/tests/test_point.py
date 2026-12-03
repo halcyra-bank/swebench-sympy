@@ -1,7 +1,5 @@
-from __future__ import annotations
 from sympy.core.basic import Basic
 from sympy.core.numbers import (I, Rational, pi)
-from sympy.core.parameters import evaluate
 from sympy.core.singleton import S
 from sympy.core.symbol import Symbol
 from sympy.core.sympify import sympify
@@ -68,7 +66,7 @@ def test_point():
     p1_3 = Point(x1 + 1, x1)
     assert Point.is_collinear(p3)
 
-    with warns(UserWarning, test_stacklevel=False):
+    with warns(UserWarning):
         assert Point.is_collinear(p3, Point(p3, dim=4))
     assert p3.is_collinear()
     assert Point.is_collinear(p3, p4)
@@ -82,8 +80,7 @@ def test_point():
     assert p3.intersection(Point(0, 0)) == [p3]
     assert p3.intersection(p4) == []
     assert p3.intersection(line) == []
-    with warns(UserWarning, test_stacklevel=False):
-        assert Point.intersection(Point(0, 0, 0), Point(0, 0)) == [Point(0, 0, 0)]
+    assert Point.intersection(Point(0, 0, 0), Point(0, 0)) == [Point(0, 0, 0)]
 
     x_pos = Symbol('x', positive=True)
     p2_1 = Point(x_pos, 0)
@@ -262,7 +259,7 @@ def test_point3D():
     assert Point.are_coplanar()
     assert Point.are_coplanar((1, 2, 0), (1, 2, 0), (1, 3, 0))
     assert Point.are_coplanar((1, 2, 0), (1, 2, 3))
-    with warns(UserWarning, test_stacklevel=False):
+    with warns(UserWarning):
         raises(ValueError, lambda: Point2D.are_coplanar((1, 2), (1, 2, 3)))
     assert Point3D.are_coplanar((1, 2, 0), (1, 2, 3))
     assert Point.are_coplanar((0, 0, 0), (1, 1, 0), (1, 1, 1), (1, 2, 1)) is False
@@ -301,10 +298,10 @@ def test_point3D():
 
     # Test __sub__
     p_4d = Point(0, 0, 0, 1)
-    with warns(UserWarning, test_stacklevel=False):
+    with warns(UserWarning):
         assert p - p_4d == Point(1, 1, 1, -1)
     p_4d3d = Point(0, 0, 1, 0)
-    with warns(UserWarning, test_stacklevel=False):
+    with warns(UserWarning):
         assert p - p_4d3d == Point(1, 1, 0, 0)
 
 
@@ -321,9 +318,9 @@ def test_Point2D():
     assert p1.x == 1
     assert p1.y == 5
     assert p2.x == 4
-    assert p2.y == S(5)/2
+    assert p2.y == 2.5
     assert p1.coordinates == (1, 5)
-    assert p2.coordinates == (4, S(5)/2)
+    assert p2.coordinates == (4, 2.5)
 
     # test bounds
     assert p1.bounds == (1, 5, 1, 5)
@@ -340,7 +337,7 @@ def test_issue_11617():
     p1 = Point3D(1,0,2)
     p2 = Point2D(2,0)
 
-    with warns(UserWarning, test_stacklevel=False):
+    with warns(UserWarning):
         assert p1.distance(p2) == sqrt(5)
 
 
@@ -419,7 +416,7 @@ def test_arguments():
     a = Point(0, 1)
     assert a/10.0 == Point(0, 0.1, evaluate=False)
     a = Point(0, 1)
-    assert a*10.0 == Point(0, 10.0, evaluate=False)
+    assert a*10.0 == Point(0.0, 10.0, evaluate=False)
 
     # test evaluate=False when changing dimensions
     u = Point(.1, .2, evaluate=False)
@@ -455,12 +452,6 @@ def test__normalize_dimension():
         Point(1, 2, 0), Point(3, 4, 0)]
 
 
-def test_issue_22684():
-    # Used to give an error
-    with evaluate(False):
-        Point(1, 2)
-
-
 def test_direction_cosine():
     p1 = Point3D(0, 0, 0)
     p2 = Point3D(1, 1, 1)
@@ -475,7 +466,7 @@ def test_direction_cosine():
 
     assert p1.direction_cosine(Point3D(2.4, 2.4, 0)) == [sqrt(2)/2, sqrt(2)/2, 0]
     assert p1.direction_cosine(Point3D(1, 1, 1)) == [sqrt(3) / 3, sqrt(3) / 3, sqrt(3) / 3]
-    assert p1.direction_cosine(Point3D(-12, 0, -15)) == [-4*sqrt(41)/41, 0, -5*sqrt(41)/41]
+    assert p1.direction_cosine(Point3D(-12, 0 -15)) == [-4*sqrt(41)/41, -5*sqrt(41)/41, 0]
 
     assert p2.direction_cosine(Point3D(0, 0, 0)) == [-sqrt(3) / 3, -sqrt(3) / 3, -sqrt(3) / 3]
     assert p2.direction_cosine(Point3D(1, 1, 12)) == [0, 0, 1]

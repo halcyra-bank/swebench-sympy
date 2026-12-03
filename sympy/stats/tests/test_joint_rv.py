@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.concrete.products import Product
 from sympy.concrete.summations import Sum
 from sympy.core.numbers import (Rational, oo, pi)
@@ -29,11 +28,10 @@ from sympy.stats.joint_rv_types import (JointRV, MultivariateNormalDistribution,
                 GeneralizedMultivariateLogGamma as GMVLG, MultivariateEwens,
                 Multinomial, NegativeMultinomial, MultivariateNormal,
                 MultivariateLaplace)
-from sympy.testing.pytest import raises, XFAIL, skip, slow
+from sympy.testing.pytest import raises, XFAIL, skip
 from sympy.external import import_module
 
 from sympy.abc import x, y
-
 
 
 def test_Normal():
@@ -48,7 +46,7 @@ def test_Normal():
     assert density(m)(x, y) == density(p)(x, y)
     assert marginal_distribution(n, 0, 1)(1, 2) == 1/(2*pi)
     raises(ValueError, lambda: marginal_distribution(m))
-    assert integrate(density(m)(x, y), (x, -oo, oo), (y, -oo, oo)).evalf() == 1.0
+    assert integrate(density(m)(x, y), (x, -oo, oo), (y, -oo, oo)).evalf() == 1
     N = Normal('N', [1, 2], [[x, 0], [0, y]])
     assert density(N)(0, 0) == exp(-((4*x + y)/(2*x*y)))/(2*pi*sqrt(x*y))
 
@@ -102,7 +100,7 @@ def test_MultivariateTDist():
     assert(density(t1))(1, 1) == 1/(8*pi)
     assert t1.pspace.distribution.set == ProductSet(S.Reals, S.Reals)
     assert integrate(density(t1)(x, y), (x, -oo, oo), \
-        (y, -oo, oo)).evalf() == 1.0
+        (y, -oo, oo)).evalf() == 1
     raises(ValueError, lambda: MultivariateT('T', [1, 2], [[1, 1], [1, -1]], 1))
     t2 = MultivariateT('t2', [1, 2], [[x, 0], [0, y]], 1)
     assert density(t2)(1, 2) == 1/(2*pi*sqrt(x*y))
@@ -146,12 +144,14 @@ def test_GeneralizedMultivariateLogGammaDistribution():
             "+ 4*y_4) - exp(y_1) - exp(2*y_2)/2 - exp(3*y_3)/3 - exp(4*y_4)/4)/"
             "(gamma(n + 1)*gamma(n + 4)**3), (n, 0, oo))")
     assert str(density(Gd)(y_1, y_2, y_3, y_4)) == dend
-    den = ('5*2**(2/3)*5**(1/3)*Sum(4*24**(-n - 4)*(1 - 2**(2/3)*5**(1/3)/4)**n*exp((n + 4)*(y_1 + 2*y_2 + 3*y_3 + 4*y_4) - exp(y_1) - exp(2*y_2)/2 - exp(3*y_3)/3 - exp(4*y_4)/4)/(gamma(n + 1)*gamma(n + 4)**3), (n, 0, oo))/64')
+    den = ("5*2**(2/3)*5**(1/3)*Sum(4*24**(-n - 4)*(-2**(2/3)*5**(1/3)/4 + 1)**n*"
+          "exp((n + 4)*(y_1 + 2*y_2 + 3*y_3 + 4*y_4) - exp(y_1) - exp(2*y_2)/2 - "
+          "exp(3*y_3)/3 - exp(4*y_4)/4)/(gamma(n + 1)*gamma(n + 4)**3), (n, 0, oo))/64")
     assert str(density(G)(y_1, y_2, y_3, y_4)) == den
     marg = ("5*2**(2/3)*5**(1/3)*exp(4*y_1)*exp(-exp(y_1))*Integral(exp(-exp(4*G[3])"
             "/4)*exp(16*G[3])*Integral(exp(-exp(3*G[2])/3)*exp(12*G[2])*Integral(exp("
-            "-exp(2*G[1])/2)*exp(8*G[1])*Sum((-1/4)**n*(2**(2/3)*5**(1/3) - 4"
-            ")**n*exp(n*y_1)*exp(2*n*G[1])*exp(3*n*G[2])*exp(4*n*G[3])/(24**n*gamma(n + 1)"
+            "-exp(2*G[1])/2)*exp(8*G[1])*Sum((-1/4)**n*(-4 + 2**(2/3)*5**(1/3"
+            "))**n*exp(n*y_1)*exp(2*n*G[1])*exp(3*n*G[2])*exp(4*n*G[3])/(24**n*gamma(n + 1)"
             "*gamma(n + 4)**3), (n, 0, oo)), (G[1], -oo, oo)), (G[2], -oo, oo)), (G[3]"
             ", -oo, oo))/5308416")
     assert str(marginal_distribution(G, G[0])(y_1)) == marg
@@ -272,7 +272,6 @@ def test_NegativeMultinomial():
                     Range(0, oo, 1), Range(0, oo, 1), Range(0, oo, 1))
 
 
-@slow
 def test_JointPSpace_marginal_distribution():
     T = MultivariateT('T', [0, 0], [[1, 0], [0, 1]], 2)
     got = marginal_distribution(T, T[1])(x)
@@ -296,7 +295,6 @@ def test_JointRV():
 def test_expectation():
     m = Normal('A', [x, y], [[1, 0], [0, 1]])
     assert simplify(E(m[1])) == y
-
 
 @XFAIL
 def test_joint_vector_expectation():
@@ -347,23 +345,23 @@ def test_sample_scipy():
         raises(NotImplementedError, lambda: sample(N_c))
 
 
-def test_sample_pymc():
-    distribs_pymc = [
+def test_sample_pymc3():
+    distribs_pymc3 = [
         MultivariateNormal("M", [5, 2], [[1, 0], [0, 1]]),
         MultivariateBeta("B", [0.4, 5, 15]),
         Multinomial("N", 4, [0.3, 0.2, 0.1, 0.4])
     ]
     size = 3
-    pymc = import_module('pymc')
-    if not pymc:
-        skip('PyMC is not installed. Abort tests for _sample_pymc.')
+    pymc3 = import_module('pymc3')
+    if not pymc3:
+        skip('PyMC3 is not installed. Abort tests for _sample_pymc3.')
     else:
-        for X in distribs_pymc:
-            samps = sample(X, size=size, library='pymc')
+        for X in distribs_pymc3:
+            samps = sample(X, size=size, library='pymc3')
             for sam in samps:
                 assert tuple(sam.flatten()) in X.pspace.distribution.set
         N_c = NegativeMultinomial('N', 3, 0.1, 0.1, 0.1)
-        raises(NotImplementedError, lambda: sample(N_c, library='pymc'))
+        raises(NotImplementedError, lambda: sample(N_c, library='pymc3'))
 
 
 def test_sample_seed():
@@ -371,7 +369,7 @@ def test_sample_seed():
     pdf = exp(-x1**2/2 + x1 - x2**2/2 - S.Half)/(2*pi)
     X = JointRV('x', pdf)
 
-    libraries = ['scipy', 'numpy', 'pymc']
+    libraries = ['scipy', 'numpy', 'pymc3']
     for lib in libraries:
         try:
             imported_lib = import_module(lib)
@@ -386,49 +384,19 @@ def test_sample_seed():
             continue
 
 
-#
-# XXX: This fails for pymc. The degenerate covariance in p means the
-# first coordinate must be exactly 0, so pymc's random starting point
-# for NUTS lands off that measure-zero set and gets -inf log-density.
-#
 def test_issue_21057():
     m = Normal("x", [0, 0], [[0, 0], [0, 0]])
     n = MultivariateNormal("x", [0, 0], [[0, 0], [0, 0]])
     p = Normal("x", [0, 0], [[0, 0], [0, 1]])
     assert m == n
-    libraries = ('scipy', 'numpy')  # , 'pymc')  # <-- pymc fails
+    libraries = ['scipy', 'numpy', 'pymc3']
     for library in libraries:
         try:
             imported_lib = import_module(library)
             if imported_lib:
-                s1 = sample(m, size=8, library=library)
-                s2 = sample(n, size=8, library=library)
-                s3 = sample(p, size=8, library=library)
-                assert tuple(s1.flatten()) == tuple(s2.flatten())
-                for s in s3:
-                    assert tuple(s.flatten()) in p.pspace.distribution.set
-        except NotImplementedError:
-            continue
-
-
-#
-# When this passes the pymc part can be uncommented in test_issue_21057 above
-# and this can be deleted.
-#
-@XFAIL
-def test_issue_21057_pymc():
-    m = Normal("x", [0, 0], [[0, 0], [0, 0]])
-    n = MultivariateNormal("x", [0, 0], [[0, 0], [0, 0]])
-    p = Normal("x", [0, 0], [[0, 0], [0, 1]])
-    assert m == n
-    libraries = ('pymc',)
-    for library in libraries:
-        try:
-            imported_lib = import_module(library)
-            if imported_lib:
-                s1 = sample(m, size=8, library=library)
-                s2 = sample(n, size=8, library=library)
-                s3 = sample(p, size=8, library=library)
+                s1 = sample(m, size=8)
+                s2 = sample(n, size=8)
+                s3 = sample(p, size=8)
                 assert tuple(s1.flatten()) == tuple(s2.flatten())
                 for s in s3:
                     assert tuple(s.flatten()) in p.pspace.distribution.set

@@ -4,11 +4,12 @@
 Import diagnostics. Run bin/diagnose_imports.py --help for details.
 """
 
-from __future__ import annotations
+from typing import Dict as tDict
 
 if __name__ == "__main__":
 
     import sys
+    import inspect
     import builtins
 
     import optparse
@@ -37,14 +38,14 @@ if __name__ == "__main__":
             'if it imports a symbol that is already present; ' # see ##DUPLICATE##
             'if it imports a symbol '
             'from somewhere other than the defining module.', # see ##ORIGIN##
-        action='count', default=0)
+        action='count')
     option_group.add_option(
         '--origins',
         help=
             'For each imported symbol in each module, '
             'print the module that defined it. '
             '(This is useful for import refactoring.)',
-        action='count', default=0)
+        action='count')
     option_parser.add_option_group(option_group)
     option_group = optparse.OptionGroup(
         option_parser,
@@ -55,11 +56,11 @@ if __name__ == "__main__":
     option_group.add_option(
         '--by-importer',
         help='Sort output lines by name of importing module.',
-        action='count', default=0)
+        action='count')
     option_group.add_option(
         '--by-origin',
         help='Sort output lines by name of imported module.',
-        action='count', default=0)
+        action='count')
     option_parser.add_option_group(option_group)
     (options, args) = option_parser.parse_args()
     if args:
@@ -99,12 +100,7 @@ if __name__ == "__main__":
         def __hash__(self):
             return hash(self.name)
         def __eq__(self, other):
-            # Compare the value by identity: ``==`` on SymPy objects does not
-            # return a plain bool (and can raise).  Indirect-import detection
-            # only cares whether it is literally the same object re-exported.
-            return (isinstance(other, Definition)
-                    and self.name == other.name
-                    and self.value is other.value)
+            return self.name == other.name and self.value == other.value
         def __ne__(self, other):
             return not (self == other)
         def __repr__(self):
@@ -112,11 +108,11 @@ if __name__ == "__main__":
                 repr(self.name), repr(self.definer))
 
     # Maps each function/variable to name of module to define it
-    symbol_definers: dict[Definition, str] = {}
+    symbol_definers = {}  # type: tDict[Definition, str]
 
     def in_module(a, b):
         """Is a the same module as or a submodule of b?"""
-        return a == b or a is not None and b is not None and a.startswith(b + '.')
+        return a == b or a != None and b != None and a.startswith(b + '.')
 
     def relevant(module):
         """Is module relevant for import checking?
@@ -124,15 +120,16 @@ if __name__ == "__main__":
         Only imports between relevant modules will be checked."""
         return in_module(module, 'sympy')
 
-    sorted_messages: list[str] = []
+    sorted_messages = []
 
     def msg(msg, *args):
+        global options, sorted_messages
         if options.by_process:
             print(msg % args)
         else:
             sorted_messages.append(msg % args)
 
-    def tracking_import(module, globals=globals(), locals=[], fromlist=None, level=0):
+    def tracking_import(module, globals=globals(), locals=[], fromlist=None, level=-1):
         """__import__ wrapper - does not change imports at all, but tracks them.
 
         Default order is implemented by doing output directly.
@@ -146,19 +143,20 @@ if __name__ == "__main__":
         question was already imported.
 
         Keeps the semantics of __import__ unchanged."""
-        # Use the frame attributes directly rather than inspect.getframeinfo:
-        # the latter reads the source via linecache, which itself triggers
-        # imports and would recurse infinitely through this very hook.
-        caller_frame = sys._getframe(1)
-        importer_filename = caller_frame.f_code.co_filename
-        importer_module = (globals or {}).get('__name__', importer_filename)
-        importer_reference = '%s line %s' % (
-            importer_filename, caller_frame.f_lineno)
+        global options, symbol_definers
+        caller_frame = inspect.getframeinfo(sys._getframe(1))
+        importer_filename = caller_frame.filename
+        importer_module = globals['__name__']
+        if importer_filename == caller_frame.filename:
+            importer_reference = '%s line %s' % (
+                importer_filename, str(caller_frame.lineno))
+        else:
+            importer_reference = importer_filename
         result = builtin_import(module, globals, locals, fromlist, level)
         importee_module = result.__name__
         # We're only interested if importer and importee are in SymPy
         if relevant(importer_module) and relevant(importee_module):
-            for symbol in result.__dict__.keys():
+            for symbol in result.__dict__.iterkeys():
                 definition = Definition(
                     symbol, result.__dict__[symbol], importer_module)
                 if definition not in symbol_definers:
@@ -173,15 +171,17 @@ if __name__ == "__main__":
                 else:
                     msg('Error: %s contains package import %s',
                         importer_reference, module)
-            if fromlist is not None:
+            if fromlist != None:
                 symbol_list = fromlist
                 if '*' in symbol_list:
-                    if (importer_filename.endswith(("__init__.py", "__init__.pyc", "__init__.pyo"))):
+                    if (importer_filename.endswith('__init__.py')
+                        or importer_filename.endswith('__init__.pyc')
+                        or importer_filename.endswith('__init__.pyo')):
                         # We do not check starred imports inside __init__
                         # That's the normal "please copy over its imports to my namespace"
                         symbol_list = []
                     else:
-                        symbol_list = result.__dict__.keys()
+                        symbol_list = result.__dict__.iterkeys()
                 for symbol in symbol_list:
                     if symbol not in result.__dict__:
                         if options.by_origin:

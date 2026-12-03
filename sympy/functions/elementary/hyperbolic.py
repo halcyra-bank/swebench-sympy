@@ -1,136 +1,44 @@
-from __future__ import annotations
-from typing import TYPE_CHECKING
-from sympy.core import S, sympify, cacheit
+from sympy.core.logic import FuzzyBool
+
+from sympy.core import S, sympify, cacheit, pi, I, Rational
 from sympy.core.add import Add
-from sympy.core.function import DefinedFunction, ArgumentIndexError
-from sympy.core.logic import fuzzy_or, fuzzy_and, fuzzy_not, FuzzyBool
-from sympy.core.numbers import I, pi, Rational
-from sympy.core.symbol import Dummy
-from sympy.functions.combinatorial.factorials import (binomial, factorial,
-                                                      RisingFactorial)
-from sympy.functions.combinatorial.numbers import bernoulli, euler, nC
-from sympy.functions.elementary.complexes import Abs, im, re
+from sympy.core.function import Function, ArgumentIndexError
+from sympy.functions.combinatorial.factorials import factorial, RisingFactorial
 from sympy.functions.elementary.exponential import exp, log, match_real_imag
-from sympy.functions.elementary.integers import floor
 from sympy.functions.elementary.miscellaneous import sqrt
-from sympy.functions.elementary.trigonometric import (
-    acos, acot, asin, atan, cos, cot, csc, sec, sin, tan,
-    _imaginary_unit_as_coefficient)
-from sympy.polys.specialpolys import symmetric_poly
+from sympy.functions.elementary.integers import floor
 
-
-if TYPE_CHECKING:
-    from typing import ClassVar
-    from sympy.core.expr import Expr
-
+from sympy.core.logic import fuzzy_or, fuzzy_and
 
 def _rewrite_hyperbolics_as_exp(expr):
+    expr = sympify(expr)
     return expr.xreplace({h: h.rewrite(exp)
         for h in expr.atoms(HyperbolicFunction)})
 
-
-@cacheit
-def _acosh_table():
-    return {
-        I: log(I*(1 + sqrt(2))),
-        -I: log(-I*(1 + sqrt(2))),
-        S.Half: pi/3,
-        Rational(-1, 2): pi*Rational(2, 3),
-        sqrt(2)/2: pi/4,
-        -sqrt(2)/2: pi*Rational(3, 4),
-        1/sqrt(2): pi/4,
-        -1/sqrt(2): pi*Rational(3, 4),
-        sqrt(3)/2: pi/6,
-        -sqrt(3)/2: pi*Rational(5, 6),
-        (sqrt(3) - 1)/sqrt(2**3): pi*Rational(5, 12),
-        -(sqrt(3) - 1)/sqrt(2**3): pi*Rational(7, 12),
-        sqrt(2 + sqrt(2))/2: pi/8,
-        -sqrt(2 + sqrt(2))/2: pi*Rational(7, 8),
-        sqrt(2 - sqrt(2))/2: pi*Rational(3, 8),
-        -sqrt(2 - sqrt(2))/2: pi*Rational(5, 8),
-        (1 + sqrt(3))/(2*sqrt(2)): pi/12,
-        -(1 + sqrt(3))/(2*sqrt(2)): pi*Rational(11, 12),
-        (sqrt(5) + 1)/4: pi/5,
-        -(sqrt(5) + 1)/4: pi*Rational(4, 5)
-    }
-
-
-@cacheit
-def _acsch_table():
-    return {
-            I: -pi / 2,
-            I*(sqrt(2) + sqrt(6)): -pi / 12,
-            I*(1 + sqrt(5)): -pi / 10,
-            I*2 / sqrt(2 - sqrt(2)): -pi / 8,
-            I*2: -pi / 6,
-            I*sqrt(2 + 2/sqrt(5)): -pi / 5,
-            I*sqrt(2): -pi / 4,
-            I*(sqrt(5)-1): -3*pi / 10,
-            I*2 / sqrt(3): -pi / 3,
-            I*2 / sqrt(2 + sqrt(2)): -3*pi / 8,
-            I*sqrt(2 - 2/sqrt(5)): -2*pi / 5,
-            I*(sqrt(6) - sqrt(2)): -5*pi / 12,
-            S(2): -I*log((1+sqrt(5))/2),
-        }
-
-
-@cacheit
-def _asech_table():
-        return {
-            I: - (pi*I / 2) + log(1 + sqrt(2)),
-            -I: (pi*I / 2) + log(1 + sqrt(2)),
-            (sqrt(6) - sqrt(2)): pi / 12,
-            (sqrt(2) - sqrt(6)): 11*pi / 12,
-            sqrt(2 - 2/sqrt(5)): pi / 10,
-            -sqrt(2 - 2/sqrt(5)): 9*pi / 10,
-            2 / sqrt(2 + sqrt(2)): pi / 8,
-            -2 / sqrt(2 + sqrt(2)): 7*pi / 8,
-            2 / sqrt(3): pi / 6,
-            -2 / sqrt(3): 5*pi / 6,
-            (sqrt(5) - 1): pi / 5,
-            (1 - sqrt(5)): 4*pi / 5,
-            sqrt(2): pi / 4,
-            -sqrt(2): 3*pi / 4,
-            sqrt(2 + 2/sqrt(5)): 3*pi / 10,
-            -sqrt(2 + 2/sqrt(5)): 7*pi / 10,
-            S(2): pi / 3,
-            -S(2): 2*pi / 3,
-            sqrt(2*(2 + sqrt(2))): 3*pi / 8,
-            -sqrt(2*(2 + sqrt(2))): 5*pi / 8,
-            (1 + sqrt(5)): 2*pi / 5,
-            (-1 - sqrt(5)): 3*pi / 5,
-            (sqrt(6) + sqrt(2)): 5*pi / 12,
-            (-sqrt(6) - sqrt(2)): 7*pi / 12,
-            I*S.Infinity: -pi*I / 2,
-            I*S.NegativeInfinity: pi*I / 2,
-        }
 
 ###############################################################################
 ########################### HYPERBOLIC FUNCTIONS ##############################
 ###############################################################################
 
 
-class HyperbolicFunction(DefinedFunction):
+class HyperbolicFunction(Function):
     """
     Base class for hyperbolic functions.
 
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.sinh
-    sympy.functions.elementary.hyperbolic.cosh
-    sympy.functions.elementary.hyperbolic.tanh
-    sympy.functions.elementary.hyperbolic.coth
+    sinh, cosh, tanh, coth
     """
 
     unbranched = True
 
 
 def _peeloff_ipi(arg):
-    r"""
-    Split ARG into two parts, a "rest" and a multiple of $I\pi$.
-    This assumes ARG to be an ``Add``.
-    The multiple of $I\pi$ returned in the second position is always a ``Rational``.
+    """
+    Split ARG into two parts, a "rest" and a multiple of I*pi.
+    This assumes ARG to be an Add.
+    The multiple of I*pi returned in the second position is always a Rational.
 
     Examples
     ========
@@ -143,7 +51,7 @@ def _peeloff_ipi(arg):
     >>> peel(x + I*2*pi/3 + I*pi*y)
     (x + I*pi*y + I*pi/6, 1/2)
     """
-    ipi = pi*I
+    ipi = S.Pi*S.ImaginaryUnit
     for a in Add.make_args(arg):
         if a == ipi:
             K = S.One
@@ -162,7 +70,7 @@ def _peeloff_ipi(arg):
 
 class sinh(HyperbolicFunction):
     r"""
-    ``sinh(x)`` is the hyperbolic sine of ``x``.
+    sinh(x) is the hyperbolic sine of x.
 
     The hyperbolic sine function is $\frac{e^x - e^{-x}}{2}$.
 
@@ -177,9 +85,7 @@ class sinh(HyperbolicFunction):
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.cosh
-    sympy.functions.elementary.hyperbolic.tanh
-    sympy.functions.elementary.hyperbolic.asinh
+    cosh, tanh, asinh
     """
 
     def fdiff(self, argindex=1):
@@ -199,6 +105,10 @@ class sinh(HyperbolicFunction):
 
     @classmethod
     def eval(cls, arg):
+        from sympy.functions.elementary.trigonometric import sin
+
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
@@ -214,10 +124,10 @@ class sinh(HyperbolicFunction):
             if arg is S.ComplexInfinity:
                 return S.NaN
 
-            i_coeff = _imaginary_unit_as_coefficient(arg)
+            i_coeff = arg.as_coefficient(S.ImaginaryUnit)
 
             if i_coeff is not None:
-                return I * sin(i_coeff)
+                return S.ImaginaryUnit * sin(i_coeff)
             else:
                 if arg.could_extract_minus_sign():
                     return -cls(-arg)
@@ -225,7 +135,7 @@ class sinh(HyperbolicFunction):
             if arg.is_Add:
                 x, m = _peeloff_ipi(arg)
                 if m:
-                    m = m*pi*I
+                    m = m*S.Pi*S.ImaginaryUnit
                     return sinh(m)*cosh(x) + cosh(m)*sinh(x)
 
             if arg.is_zero:
@@ -270,6 +180,7 @@ class sinh(HyperbolicFunction):
         """
         Returns this function as a complex coordinate.
         """
+        from sympy.functions.elementary.trigonometric import (cos, sin)
         if self.args[0].is_extended_real:
             if deep:
                 hints['complex'] = False
@@ -284,7 +195,7 @@ class sinh(HyperbolicFunction):
 
     def _eval_expand_complex(self, deep=True, **hints):
         re_part, im_part = self.as_real_imag(deep=deep, **hints)
-        return re_part + im_part*I
+        return re_part + im_part*S.ImaginaryUnit
 
     def _eval_expand_trig(self, deep=True, **hints):
         if deep:
@@ -309,14 +220,8 @@ class sinh(HyperbolicFunction):
     def _eval_rewrite_as_exp(self, arg, **kwargs):
         return (exp(arg) - exp(-arg)) / 2
 
-    def _eval_rewrite_as_sin(self, arg, **kwargs):
-        return -I * sin(I * arg)
-
-    def _eval_rewrite_as_csc(self, arg, **kwargs):
-        return -I / csc(I * arg)
-
     def _eval_rewrite_as_cosh(self, arg, **kwargs):
-        return -I*cosh(arg + pi*I/2)
+        return -S.ImaginaryUnit*cosh(arg + S.Pi*S.ImaginaryUnit/2)
 
     def _eval_rewrite_as_tanh(self, arg, **kwargs):
         tanh_half = tanh(S.Half*arg)
@@ -326,10 +231,7 @@ class sinh(HyperbolicFunction):
         coth_half = coth(S.Half*arg)
         return 2*coth_half/(coth_half**2 - 1)
 
-    def _eval_rewrite_as_csch(self, arg, **kwargs):
-        return 1 / csch(arg)
-
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         arg = self.args[0].as_leading_term(x, logx=logx, cdir=cdir)
         arg0 = arg.subs(x, 0)
 
@@ -373,19 +275,10 @@ class sinh(HyperbolicFunction):
         if rest.is_zero:
             return ipi_mult.is_integer
 
-    def _eval_derivative_n_times(self, s, n):
-        if self.args[0] == s and n.is_integer and n.is_nonnegative:
-            if n.is_even:
-                return sinh(s)
-            if n.is_odd:
-                return cosh(s)
-            return (-I)**n*sinh(s + I*pi*n/2)
-        return super()._eval_derivative_n_times(s, n)
-
 
 class cosh(HyperbolicFunction):
     r"""
-    ``cosh(x)`` is the hyperbolic cosine of ``x``.
+    cosh(x) is the hyperbolic cosine of x.
 
     The hyperbolic cosine function is $\frac{e^x + e^{-x}}{2}$.
 
@@ -400,9 +293,7 @@ class cosh(HyperbolicFunction):
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.sinh
-    sympy.functions.elementary.hyperbolic.tanh
-    sympy.functions.elementary.hyperbolic.acosh
+    sinh, tanh, acosh
     """
 
     def fdiff(self, argindex=1):
@@ -414,10 +305,14 @@ class cosh(HyperbolicFunction):
     @classmethod
     def eval(cls, arg):
         from sympy.functions.elementary.trigonometric import cos
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
-            elif arg is S.Infinity or arg is S.NegativeInfinity:
+            elif arg is S.Infinity:
+                return S.Infinity
+            elif arg is S.NegativeInfinity:
                 return S.Infinity
             elif arg.is_zero:
                 return S.One
@@ -427,7 +322,7 @@ class cosh(HyperbolicFunction):
             if arg is S.ComplexInfinity:
                 return S.NaN
 
-            i_coeff = _imaginary_unit_as_coefficient(arg)
+            i_coeff = arg.as_coefficient(S.ImaginaryUnit)
 
             if i_coeff is not None:
                 return cos(i_coeff)
@@ -438,7 +333,7 @@ class cosh(HyperbolicFunction):
             if arg.is_Add:
                 x, m = _peeloff_ipi(arg)
                 if m:
-                    m = m*pi*I
+                    m = m*S.Pi*S.ImaginaryUnit
                     return cosh(m)*cosh(x) + sinh(m)*sinh(x)
 
             if arg.is_zero:
@@ -475,6 +370,7 @@ class cosh(HyperbolicFunction):
         return self.func(self.args[0].conjugate())
 
     def as_real_imag(self, deep=True, **hints):
+        from sympy.functions.elementary.trigonometric import (cos, sin)
         if self.args[0].is_extended_real:
             if deep:
                 hints['complex'] = False
@@ -490,7 +386,7 @@ class cosh(HyperbolicFunction):
 
     def _eval_expand_complex(self, deep=True, **hints):
         re_part, im_part = self.as_real_imag(deep=deep, **hints)
-        return re_part + im_part*I
+        return re_part + im_part*S.ImaginaryUnit
 
     def _eval_expand_trig(self, deep=True, **hints):
         if deep:
@@ -515,14 +411,8 @@ class cosh(HyperbolicFunction):
     def _eval_rewrite_as_exp(self, arg, **kwargs):
         return (exp(arg) + exp(-arg)) / 2
 
-    def _eval_rewrite_as_cos(self, arg, **kwargs):
-        return cos(I * arg, evaluate=False)
-
-    def _eval_rewrite_as_sec(self, arg, **kwargs):
-        return 1 / sec(I * arg, evaluate=False)
-
     def _eval_rewrite_as_sinh(self, arg, **kwargs):
-        return -I*sinh(arg + pi*I/2, evaluate=False)
+        return -S.ImaginaryUnit*sinh(arg + S.Pi*S.ImaginaryUnit/2)
 
     def _eval_rewrite_as_tanh(self, arg, **kwargs):
         tanh_half = tanh(S.Half*arg)**2
@@ -532,10 +422,7 @@ class cosh(HyperbolicFunction):
         coth_half = coth(S.Half*arg)**2
         return (coth_half + 1)/(coth_half - 1)
 
-    def _eval_rewrite_as_sech(self, arg, **kwargs):
-        return 1 / sech(arg)
-
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         arg = self.args[0].as_leading_term(x, logx=logx, cdir=cdir)
         arg0 = arg.subs(x, 0)
 
@@ -628,19 +515,10 @@ class cosh(HyperbolicFunction):
         if ipi_mult and rest.is_zero:
             return (ipi_mult - S.Half).is_integer
 
-    def _eval_derivative_n_times(self, s, n):
-        if self.args[0] == s and n.is_integer and n.is_nonnegative:
-            if n.is_even:
-                return cosh(s)
-            if n.is_odd:
-                return sinh(s)
-            return (-I)**n*cosh(s + I*pi*n/2)
-        return super()._eval_derivative_n_times(s, n)
-
 
 class tanh(HyperbolicFunction):
     r"""
-    ``tanh(x)`` is the hyperbolic tangent of ``x``.
+    tanh(x) is the hyperbolic tangent of x.
 
     The hyperbolic tangent function is $\frac{\sinh(x)}{\cosh(x)}$.
 
@@ -655,9 +533,7 @@ class tanh(HyperbolicFunction):
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.sinh
-    sympy.functions.elementary.hyperbolic.cosh
-    sympy.functions.elementary.hyperbolic.atanh
+    sinh, cosh, atanh
     """
 
     def fdiff(self, argindex=1):
@@ -674,6 +550,9 @@ class tanh(HyperbolicFunction):
 
     @classmethod
     def eval(cls, arg):
+        from sympy.functions.elementary.trigonometric import tan
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
@@ -689,12 +568,12 @@ class tanh(HyperbolicFunction):
             if arg is S.ComplexInfinity:
                 return S.NaN
 
-            i_coeff = _imaginary_unit_as_coefficient(arg)
+            i_coeff = arg.as_coefficient(S.ImaginaryUnit)
 
             if i_coeff is not None:
                 if i_coeff.could_extract_minus_sign():
-                    return -I * tan(-i_coeff)
-                return I * tan(i_coeff)
+                    return -S.ImaginaryUnit * tan(-i_coeff)
+                return S.ImaginaryUnit * tan(i_coeff)
             else:
                 if arg.could_extract_minus_sign():
                     return -cls(-arg)
@@ -702,7 +581,7 @@ class tanh(HyperbolicFunction):
             if arg.is_Add:
                 x, m = _peeloff_ipi(arg)
                 if m:
-                    tanhm = tanh(m*pi*I)
+                    tanhm = tanh(m*S.Pi*S.ImaginaryUnit)
                     if tanhm is S.ComplexInfinity:
                         return coth(x)
                     else: # tanhm == 0
@@ -728,6 +607,7 @@ class tanh(HyperbolicFunction):
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
+        from sympy.functions.combinatorial.numbers import bernoulli
         if n < 0 or n % 2 == 0:
             return S.Zero
         else:
@@ -744,6 +624,7 @@ class tanh(HyperbolicFunction):
         return self.func(self.args[0].conjugate())
 
     def as_real_imag(self, deep=True, **hints):
+        from sympy.functions.elementary.trigonometric import (cos, sin)
         if self.args[0].is_extended_real:
             if deep:
                 hints['complex'] = False
@@ -760,6 +641,7 @@ class tanh(HyperbolicFunction):
     def _eval_expand_trig(self, **hints):
         arg = self.args[0]
         if arg.is_Add:
+            from sympy.polys.specialpolys import symmetric_poly
             n = len(arg.args)
             TX = [tanh(x, evaluate=False)._eval_expand_trig()
                 for x in arg.args]
@@ -768,11 +650,16 @@ class tanh(HyperbolicFunction):
                 p[i % 2] += symmetric_poly(i, TX)
             return p[1]/p[0]
         elif arg.is_Mul:
+            from sympy.functions.combinatorial.numbers import nC
             coeff, terms = arg.as_coeff_Mul()
             if coeff.is_Integer and coeff > 1:
+                n = []
+                d = []
                 T = tanh(terms)
-                n = [nC(range(coeff), k)*T**k for k in range(1, coeff + 1, 2)]
-                d = [nC(range(coeff), k)*T**k for k in range(0, coeff + 1, 2)]
+                for k in range(1, coeff + 1, 2):
+                    n.append(nC(range(coeff), k)*T**k)
+                for k in range(0, coeff + 1, 2):
+                    d.append(nC(range(coeff), k)*T**k)
                 return Add(*n)/Add(*d)
         return tanh(arg)
 
@@ -784,22 +671,16 @@ class tanh(HyperbolicFunction):
         neg_exp, pos_exp = exp(-arg), exp(arg)
         return (pos_exp - neg_exp)/(pos_exp + neg_exp)
 
-    def _eval_rewrite_as_tan(self, arg, **kwargs):
-        return -I * tan(I * arg, evaluate=False)
-
-    def _eval_rewrite_as_cot(self, arg, **kwargs):
-        return -I / cot(I * arg, evaluate=False)
-
     def _eval_rewrite_as_sinh(self, arg, **kwargs):
-        return I*sinh(arg)/sinh(pi*I/2 - arg, evaluate=False)
+        return S.ImaginaryUnit*sinh(arg)/sinh(S.Pi*S.ImaginaryUnit/2 - arg)
 
     def _eval_rewrite_as_cosh(self, arg, **kwargs):
-        return I*cosh(pi*I/2 - arg, evaluate=False)/cosh(arg)
+        return S.ImaginaryUnit*cosh(S.Pi*S.ImaginaryUnit/2 - arg)/cosh(arg)
 
     def _eval_rewrite_as_coth(self, arg, **kwargs):
         return 1/coth(arg)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.series.order import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -836,6 +717,7 @@ class tanh(HyperbolicFunction):
             return self.args[0].is_negative
 
     def _eval_is_finite(self):
+        from sympy.functions.elementary.trigonometric import cos
         arg = self.args[0]
 
         re, im = arg.as_real_imag()
@@ -855,7 +737,7 @@ class tanh(HyperbolicFunction):
 
 class coth(HyperbolicFunction):
     r"""
-    ``coth(x)`` is the hyperbolic cotangent of ``x``.
+    coth(x) is the hyperbolic cotangent of x.
 
     The hyperbolic cotangent function is $\frac{\cosh(x)}{\sinh(x)}$.
 
@@ -870,9 +752,7 @@ class coth(HyperbolicFunction):
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.sinh
-    sympy.functions.elementary.hyperbolic.cosh
-    sympy.functions.elementary.hyperbolic.acoth
+    sinh, cosh, acoth
     """
 
     def fdiff(self, argindex=1):
@@ -889,6 +769,9 @@ class coth(HyperbolicFunction):
 
     @classmethod
     def eval(cls, arg):
+        from sympy.functions.elementary.trigonometric import cot
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
@@ -904,12 +787,12 @@ class coth(HyperbolicFunction):
             if arg is S.ComplexInfinity:
                 return S.NaN
 
-            i_coeff = _imaginary_unit_as_coefficient(arg)
+            i_coeff = arg.as_coefficient(S.ImaginaryUnit)
 
             if i_coeff is not None:
                 if i_coeff.could_extract_minus_sign():
-                    return I * cot(-i_coeff)
-                return -I * cot(i_coeff)
+                    return S.ImaginaryUnit * cot(-i_coeff)
+                return -S.ImaginaryUnit * cot(i_coeff)
             else:
                 if arg.could_extract_minus_sign():
                     return -cls(-arg)
@@ -917,7 +800,7 @@ class coth(HyperbolicFunction):
             if arg.is_Add:
                 x, m = _peeloff_ipi(arg)
                 if m:
-                    cothm = coth(m*pi*I)
+                    cothm = coth(m*S.Pi*S.ImaginaryUnit)
                     if cothm is S.ComplexInfinity:
                         return coth(x)
                     else: # cothm == 0
@@ -943,6 +826,7 @@ class coth(HyperbolicFunction):
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
+        from sympy.functions.combinatorial.numbers import bernoulli
         if n == 0:
             return 1 / sympify(x)
         elif n < 0 or n % 2 == 0:
@@ -982,10 +866,10 @@ class coth(HyperbolicFunction):
         return (pos_exp + neg_exp)/(pos_exp - neg_exp)
 
     def _eval_rewrite_as_sinh(self, arg, **kwargs):
-        return -I*sinh(pi*I/2 - arg, evaluate=False)/sinh(arg)
+        return -S.ImaginaryUnit*sinh(S.Pi*S.ImaginaryUnit/2 - arg)/sinh(arg)
 
     def _eval_rewrite_as_cosh(self, arg, **kwargs):
-        return -I*cosh(arg)/cosh(pi*I/2 - arg, evaluate=False)
+        return -S.ImaginaryUnit*cosh(arg)/cosh(S.Pi*S.ImaginaryUnit/2 - arg)
 
     def _eval_rewrite_as_tanh(self, arg, **kwargs):
         return 1/tanh(arg)
@@ -998,7 +882,7 @@ class coth(HyperbolicFunction):
         if self.args[0].is_extended_real:
             return self.args[0].is_negative
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.series.order import Order
         arg = self.args[0].as_leading_term(x)
 
@@ -1010,6 +894,7 @@ class coth(HyperbolicFunction):
     def _eval_expand_trig(self, **hints):
         arg = self.args[0]
         if arg.is_Add:
+            from sympy.polys.specialpolys import symmetric_poly
             CX = [coth(x, evaluate=False)._eval_expand_trig() for x in arg.args]
             p = [[], []]
             n = len(arg.args)
@@ -1017,6 +902,7 @@ class coth(HyperbolicFunction):
                 p[(n - i) % 2].append(symmetric_poly(i, CX))
             return Add(*p[0])/Add(*p[1])
         elif arg.is_Mul:
+            from sympy.functions.combinatorial.factorials import binomial
             coeff, x = arg.as_coeff_Mul(rational=True)
             if coeff.is_Integer and coeff > 1:
                 c = coth(x, evaluate=False)
@@ -1031,9 +917,9 @@ class ReciprocalHyperbolicFunction(HyperbolicFunction):
     """Base class for reciprocal functions of hyperbolic functions. """
 
     #To be defined in class
-    _reciprocal_of: ClassVar[type[HyperbolicFunction]]
-    _is_even: FuzzyBool = None
-    _is_odd: FuzzyBool = None
+    _reciprocal_of = None
+    _is_even = None  # type: FuzzyBool
+    _is_odd = None  # type: FuzzyBool
 
     @classmethod
     def eval(cls, arg):
@@ -1086,13 +972,13 @@ class ReciprocalHyperbolicFunction(HyperbolicFunction):
 
     def _eval_expand_complex(self, deep=True, **hints):
         re_part, im_part = self.as_real_imag(deep=True, **hints)
-        return re_part + I*im_part
+        return re_part + S.ImaginaryUnit*im_part
 
     def _eval_expand_trig(self, **hints):
         return self._calculate_reciprocal("_eval_expand_trig", **hints)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
-        return (1/self._reciprocal_of(self.args[0]))._eval_as_leading_term(x, logx=logx, cdir=cdir)
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
+        return (1/self._reciprocal_of(self.args[0]))._eval_as_leading_term(x)
 
     def _eval_is_extended_real(self):
         return self._reciprocal_of(self.args[0]).is_extended_real
@@ -1103,7 +989,7 @@ class ReciprocalHyperbolicFunction(HyperbolicFunction):
 
 class csch(ReciprocalHyperbolicFunction):
     r"""
-    ``csch(x)`` is the hyperbolic cosecant of ``x``.
+    csch(x) is the hyperbolic cosecant of x.
 
     The hyperbolic cosecant function is $\frac{2}{e^x - e^{-x}}$
 
@@ -1118,12 +1004,7 @@ class csch(ReciprocalHyperbolicFunction):
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.sinh
-    sympy.functions.elementary.hyperbolic.cosh
-    sympy.functions.elementary.hyperbolic.tanh
-    sympy.functions.elementary.hyperbolic.sech
-    sympy.functions.elementary.hyperbolic.asinh
-    sympy.functions.elementary.hyperbolic.acosh
+    sinh, cosh, tanh, sech, asinh, acosh
     """
 
     _reciprocal_of = sinh
@@ -1144,6 +1025,7 @@ class csch(ReciprocalHyperbolicFunction):
         """
         Returns the next term in the Taylor series expansion
         """
+        from sympy.functions.combinatorial.numbers import bernoulli
         if n == 0:
             return 1/sympify(x)
         elif n < 0 or n % 2 == 0:
@@ -1156,17 +1038,8 @@ class csch(ReciprocalHyperbolicFunction):
 
             return 2 * (1 - 2**n) * B/F * x**n
 
-    def _eval_rewrite_as_sin(self, arg, **kwargs):
-        return I / sin(I * arg, evaluate=False)
-
-    def _eval_rewrite_as_csc(self, arg, **kwargs):
-        return I * csc(I * arg, evaluate=False)
-
     def _eval_rewrite_as_cosh(self, arg, **kwargs):
-        return I / cosh(arg + I * pi / 2, evaluate=False)
-
-    def _eval_rewrite_as_sinh(self, arg, **kwargs):
-        return 1 / sinh(arg)
+        return S.ImaginaryUnit / cosh(arg + S.ImaginaryUnit * S.Pi / 2)
 
     def _eval_is_positive(self):
         if self.args[0].is_extended_real:
@@ -1179,7 +1052,7 @@ class csch(ReciprocalHyperbolicFunction):
 
 class sech(ReciprocalHyperbolicFunction):
     r"""
-    ``sech(x)`` is the hyperbolic secant of ``x``.
+    sech(x) is the hyperbolic secant of x.
 
     The hyperbolic secant function is $\frac{2}{e^x + e^{-x}}$
 
@@ -1194,13 +1067,7 @@ class sech(ReciprocalHyperbolicFunction):
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.sinh
-    sympy.functions.elementary.hyperbolic.cosh
-    sympy.functions.elementary.hyperbolic.tanh
-    sympy.functions.elementary.hyperbolic.coth
-    sympy.functions.elementary.hyperbolic.csch
-    sympy.functions.elementary.hyperbolic.asinh
-    sympy.functions.elementary.hyperbolic.acosh
+    sinh, cosh, tanh, coth, csch, asinh, acosh
     """
 
     _reciprocal_of = cosh
@@ -1215,23 +1082,15 @@ class sech(ReciprocalHyperbolicFunction):
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
+        from sympy.functions.combinatorial.numbers import euler
         if n < 0 or n % 2 == 1:
             return S.Zero
         else:
             x = sympify(x)
             return euler(n) / factorial(n) * x**(n)
 
-    def _eval_rewrite_as_cos(self, arg, **kwargs):
-        return 1 / cos(I * arg, evaluate=False)
-
-    def _eval_rewrite_as_sec(self, arg, **kwargs):
-        return sec(I * arg, evaluate=False)
-
     def _eval_rewrite_as_sinh(self, arg, **kwargs):
-        return I / sinh(arg + I * pi /2, evaluate=False)
-
-    def _eval_rewrite_as_cosh(self, arg, **kwargs):
-        return 1 / cosh(arg)
+        return S.ImaginaryUnit / sinh(arg + S.ImaginaryUnit * S.Pi /2)
 
     def _eval_is_positive(self):
         if self.args[0].is_extended_real:
@@ -1242,18 +1101,15 @@ class sech(ReciprocalHyperbolicFunction):
 ############################# HYPERBOLIC INVERSES #############################
 ###############################################################################
 
-class InverseHyperbolicFunction(DefinedFunction):
+class InverseHyperbolicFunction(Function):
     """Base class for inverse hyperbolic functions."""
 
-    if TYPE_CHECKING:
-        @property
-        def args(self) -> tuple[Expr]:
-            ...
+    pass
 
 
 class asinh(InverseHyperbolicFunction):
     """
-    ``asinh(x)`` is the inverse hyperbolic sine of ``x``.
+    asinh(x) is the inverse hyperbolic sine of x.
 
     The inverse hyperbolic sine function.
 
@@ -1265,14 +1121,12 @@ class asinh(InverseHyperbolicFunction):
     >>> asinh(x).diff(x)
     1/sqrt(x**2 + 1)
     >>> asinh(1)
-    log(sqrt(2) + 1)
+    log(1 + sqrt(2))
 
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.acosh
-    sympy.functions.elementary.hyperbolic.atanh
-    sympy.functions.elementary.hyperbolic.sinh
+    acosh, atanh, sinh
     """
 
     def fdiff(self, argindex=1):
@@ -1283,6 +1137,9 @@ class asinh(InverseHyperbolicFunction):
 
     @classmethod
     def eval(cls, arg):
+        from sympy.functions.elementary.trigonometric import asin
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
@@ -1305,10 +1162,10 @@ class asinh(InverseHyperbolicFunction):
             if arg.is_zero:
                 return S.Zero
 
-            i_coeff = _imaginary_unit_as_coefficient(arg)
+            i_coeff = arg.as_coefficient(S.ImaginaryUnit)
 
             if i_coeff is not None:
-                return I * asin(i_coeff)
+                return S.ImaginaryUnit * asin(i_coeff)
             else:
                 if arg.could_extract_minus_sign():
                     return -cls(-arg)
@@ -1343,77 +1200,17 @@ class asinh(InverseHyperbolicFunction):
                 F = factorial(k)
                 return S.NegativeOne**k * R / F * x**n / n
 
-    def _eval_as_leading_term(self, x, logx, cdir):
-        arg = self.args[0]
-        x0 = arg.subs(x, 0).cancel()
-        if x0.is_zero:
-            return arg.as_leading_term(x)
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
+        from sympy.series.order import Order
+        arg = self.args[0].as_leading_term(x)
 
-        if x0 is S.NaN:
-            expr = self.func(arg.as_leading_term(x))
-            if expr.is_finite:
-                return expr
-            else:
-                return self
-
-        # Handling branch points
-        if x0 in (-I, I, S.ComplexInfinity):
-            return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-        # Handling points lying on branch cuts (-I*oo, -I) U (I, I*oo)
-        if (1 + x0**2).is_negative:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if re(ndir).is_positive:
-                if im(x0).is_negative:
-                    return -self.func(x0) - I*pi
-            elif re(ndir).is_negative:
-                if im(x0).is_positive:
-                    return -self.func(x0) + I*pi
-            else:
-                return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-        return self.func(x0)
-
-    def _eval_nseries(self, x, n, logx, cdir=0):  # asinh
-        arg = self.args[0]
-        arg0 = arg.subs(x, 0)
-
-        # Handling branch points
-        if arg0 in (I, -I):
-            return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-
-        res = super()._eval_nseries(x, n=n, logx=logx)
-        if arg0 is S.ComplexInfinity:
-            return res
-
-        # Handling points lying on branch cuts (-I*oo, -I) U (I, I*oo)
-        if (1 + arg0**2).is_negative:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if re(ndir).is_positive:
-                if im(arg0).is_negative:
-                    return -res - I*pi
-            elif re(ndir).is_negative:
-                if im(arg0).is_positive:
-                    return -res + I*pi
-            else:
-                return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-        return res
+        if x in arg.free_symbols and Order(1, x).contains(arg):
+            return arg
+        else:
+            return self.func(arg)
 
     def _eval_rewrite_as_log(self, x, **kwargs):
         return log(x + sqrt(x**2 + 1))
-
-    _eval_rewrite_as_tractable = _eval_rewrite_as_log
-
-    def _eval_rewrite_as_atanh(self, x, **kwargs):
-        return atanh(x/sqrt(1 + x**2))
-
-    def _eval_rewrite_as_acosh(self, x, **kwargs):
-        ix = I*x
-        return I*(sqrt(1 - ix)/sqrt(ix - 1) * acosh(ix) - pi/2)
-
-    def _eval_rewrite_as_asin(self, x, **kwargs):
-        return -I * asin(I * x, evaluate=False)
-
-    def _eval_rewrite_as_acos(self, x, **kwargs):
-        return I * acos(I * x, evaluate=False) - I*pi/2
 
     def inverse(self, argindex=1):
         """
@@ -1424,16 +1221,10 @@ class asinh(InverseHyperbolicFunction):
     def _eval_is_zero(self):
         return self.args[0].is_zero
 
-    def _eval_is_extended_real(self):
-        return self.args[0].is_extended_real
-
-    def _eval_is_finite(self):
-        return self.args[0].is_finite
-
 
 class acosh(InverseHyperbolicFunction):
     """
-    ``acosh(x)`` is the inverse hyperbolic cosine of ``x``.
+    acosh(x) is the inverse hyperbolic cosine of x.
 
     The inverse hyperbolic cosine function.
 
@@ -1443,60 +1234,83 @@ class acosh(InverseHyperbolicFunction):
     >>> from sympy import acosh
     >>> from sympy.abc import x
     >>> acosh(x).diff(x)
-    1/(sqrt(x - 1)*sqrt(x + 1))
+    1/sqrt(x**2 - 1)
     >>> acosh(1)
     0
 
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.asinh
-    sympy.functions.elementary.hyperbolic.atanh
-    sympy.functions.elementary.hyperbolic.cosh
+    asinh, atanh, cosh
     """
 
     def fdiff(self, argindex=1):
         if argindex == 1:
-            arg = self.args[0]
-            return 1/(sqrt(arg - 1)*sqrt(arg + 1))
+            return 1/sqrt(self.args[0]**2 - 1)
         else:
             raise ArgumentIndexError(self, argindex)
 
     @classmethod
     def eval(cls, arg):
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
-            elif arg is S.Infinity or arg is S.NegativeInfinity:
+            elif arg is S.Infinity:
+                return S.Infinity
+            elif arg is S.NegativeInfinity:
                 return S.Infinity
             elif arg.is_zero:
-                return pi*I / 2
+                return S.Pi*S.ImaginaryUnit / 2
             elif arg is S.One:
                 return S.Zero
             elif arg is S.NegativeOne:
-                return pi*I
+                return S.Pi*S.ImaginaryUnit
 
         if arg.is_number:
-            cst_table = _acosh_table()
+            cst_table = {
+                S.ImaginaryUnit: log(S.ImaginaryUnit*(1 + sqrt(2))),
+                -S.ImaginaryUnit: log(-S.ImaginaryUnit*(1 + sqrt(2))),
+                S.Half: S.Pi/3,
+                Rational(-1, 2): S.Pi*Rational(2, 3),
+                sqrt(2)/2: S.Pi/4,
+                -sqrt(2)/2: S.Pi*Rational(3, 4),
+                1/sqrt(2): S.Pi/4,
+                -1/sqrt(2): S.Pi*Rational(3, 4),
+                sqrt(3)/2: S.Pi/6,
+                -sqrt(3)/2: S.Pi*Rational(5, 6),
+                (sqrt(3) - 1)/sqrt(2**3): S.Pi*Rational(5, 12),
+                -(sqrt(3) - 1)/sqrt(2**3): S.Pi*Rational(7, 12),
+                sqrt(2 + sqrt(2))/2: S.Pi/8,
+                -sqrt(2 + sqrt(2))/2: S.Pi*Rational(7, 8),
+                sqrt(2 - sqrt(2))/2: S.Pi*Rational(3, 8),
+                -sqrt(2 - sqrt(2))/2: S.Pi*Rational(5, 8),
+                (1 + sqrt(3))/(2*sqrt(2)): S.Pi/12,
+                -(1 + sqrt(3))/(2*sqrt(2)): S.Pi*Rational(11, 12),
+                (sqrt(5) + 1)/4: S.Pi/5,
+                -(sqrt(5) + 1)/4: S.Pi*Rational(4, 5)
+            }
 
             if arg in cst_table:
                 if arg.is_extended_real:
-                    return cst_table[arg]*I
+                    return cst_table[arg]*S.ImaginaryUnit
                 return cst_table[arg]
 
         if arg is S.ComplexInfinity:
             return S.ComplexInfinity
-        if arg == I*S.Infinity:
-            return S.Infinity + I*pi/2
-        if arg == -I*S.Infinity:
-            return S.Infinity - I*pi/2
+        if arg == S.ImaginaryUnit*S.Infinity:
+            return S.Infinity + S.ImaginaryUnit*S.Pi/2
+        if arg == -S.ImaginaryUnit*S.Infinity:
+            return S.Infinity - S.ImaginaryUnit*S.Pi/2
 
         if arg.is_zero:
-            return pi*I*S.Half
+            return S.Pi*S.ImaginaryUnit*S.Half
 
         if isinstance(arg, cosh) and arg.args[0].is_number:
             z = arg.args[0]
             if z.is_real:
+                from sympy.functions.elementary.complexes import Abs
                 return Abs(z)
             r, i = match_real_imag(z)
             if r is not None and i is not None:
@@ -1519,7 +1333,7 @@ class acosh(InverseHyperbolicFunction):
     @cacheit
     def taylor_term(n, x, *previous_terms):
         if n == 0:
-            return I*pi/2
+            return S.Pi*S.ImaginaryUnit / 2
         elif n < 0 or n % 2 == 0:
             return S.Zero
         else:
@@ -1531,76 +1345,19 @@ class acosh(InverseHyperbolicFunction):
                 k = (n - 1) // 2
                 R = RisingFactorial(S.Half, k)
                 F = factorial(k)
-                return -R / F * I * x**n / n
+                return -R / F * S.ImaginaryUnit * x**n / n
 
-    def _eval_as_leading_term(self, x, logx, cdir):
-        arg = self.args[0]
-        x0 = arg.subs(x, 0).cancel()
-        # Handling branch points
-        if x0 in (-S.One, S.Zero, S.One, S.ComplexInfinity):
-            return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
+        from sympy.series.order import Order
+        arg = self.args[0].as_leading_term(x)
 
-        if x0 is S.NaN:
-            expr = self.func(arg.as_leading_term(x))
-            if expr.is_finite:
-                return expr
-            else:
-                return self
-
-        # Handling points lying on branch cuts (-oo, 1)
-        if (x0 - 1).is_negative:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if im(ndir).is_negative:
-                if (x0 + 1).is_negative:
-                    return self.func(x0) - 2*I*pi
-                return -self.func(x0)
-            elif not im(ndir).is_positive:
-                return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-        return self.func(x0)
-
-    def _eval_nseries(self, x, n, logx, cdir=0):  # acosh
-        arg = self.args[0]
-        arg0 = arg.subs(x, 0)
-
-        # Handling branch points
-        if arg0 in (S.One, S.NegativeOne):
-            return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-
-        res = super()._eval_nseries(x, n=n, logx=logx)
-        if arg0 is S.ComplexInfinity:
-            return res
-
-        # Handling points lying on branch cuts (-oo, 1)
-        if (arg0 - 1).is_negative:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if im(ndir).is_negative:
-                if (arg0 + 1).is_negative:
-                    return res - 2*I*pi
-                return -res
-            elif not im(ndir).is_positive:
-                return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-        return res
+        if x in arg.free_symbols and Order(1, x).contains(arg):
+            return S.ImaginaryUnit*S.Pi/2
+        else:
+            return self.func(arg)
 
     def _eval_rewrite_as_log(self, x, **kwargs):
         return log(x + sqrt(x + 1) * sqrt(x - 1))
-
-    _eval_rewrite_as_tractable = _eval_rewrite_as_log
-
-    def _eval_rewrite_as_acos(self, x, **kwargs):
-        return sqrt(x - 1)/sqrt(1 - x) * acos(x)
-
-    def _eval_rewrite_as_asin(self, x, **kwargs):
-        return sqrt(x - 1)/sqrt(1 - x) * (pi/2 - asin(x))
-
-    def _eval_rewrite_as_asinh(self, x, **kwargs):
-        return sqrt(x - 1)/sqrt(1 - x) * (pi/2 + I*asinh(I*x, evaluate=False))
-
-    def _eval_rewrite_as_atanh(self, x, **kwargs):
-        sxm1 = sqrt(x - 1)
-        s1mx = sqrt(1 - x)
-        sx2m1 = sqrt(x**2 - 1)
-        return (pi/2*sxm1/s1mx*(1 - x * sqrt(1/x**2)) +
-                sxm1*sqrt(x + 1)/sx2m1 * atanh(sx2m1/x))
 
     def inverse(self, argindex=1):
         """
@@ -1612,16 +1369,10 @@ class acosh(InverseHyperbolicFunction):
         if (self.args[0] - 1).is_zero:
             return True
 
-    def _eval_is_extended_real(self):
-        return fuzzy_and([self.args[0].is_extended_real, (self.args[0] - 1).is_extended_nonnegative])
-
-    def _eval_is_finite(self):
-        return self.args[0].is_finite
-
 
 class atanh(InverseHyperbolicFunction):
     """
-    ``atanh(x)`` is the inverse hyperbolic tangent of ``x``.
+    atanh(x) is the inverse hyperbolic tangent of x.
 
     The inverse hyperbolic tangent function.
 
@@ -1636,9 +1387,7 @@ class atanh(InverseHyperbolicFunction):
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.asinh
-    sympy.functions.elementary.hyperbolic.acosh
-    sympy.functions.elementary.hyperbolic.tanh
+    asinh, acosh, tanh
     """
 
     def fdiff(self, argindex=1):
@@ -1649,6 +1398,9 @@ class atanh(InverseHyperbolicFunction):
 
     @classmethod
     def eval(cls, arg):
+        from sympy.functions.elementary.trigonometric import atan
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
@@ -1659,20 +1411,20 @@ class atanh(InverseHyperbolicFunction):
             elif arg is S.NegativeOne:
                 return S.NegativeInfinity
             elif arg is S.Infinity:
-                return -I * atan(arg)
+                return -S.ImaginaryUnit * atan(arg)
             elif arg is S.NegativeInfinity:
-                return I * atan(-arg)
+                return S.ImaginaryUnit * atan(-arg)
             elif arg.is_negative:
                 return -cls(-arg)
         else:
             if arg is S.ComplexInfinity:
                 from sympy.calculus.accumulationbounds import AccumBounds
-                return I*AccumBounds(-pi/2, pi/2)
+                return S.ImaginaryUnit*AccumBounds(-S.Pi/2, S.Pi/2)
 
-            i_coeff = _imaginary_unit_as_coefficient(arg)
+            i_coeff = arg.as_coefficient(S.ImaginaryUnit)
 
             if i_coeff is not None:
-                return I * atan(i_coeff)
+                return S.ImaginaryUnit * atan(i_coeff)
             else:
                 if arg.could_extract_minus_sign():
                     return -cls(-arg)
@@ -1680,20 +1432,19 @@ class atanh(InverseHyperbolicFunction):
         if arg.is_zero:
             return S.Zero
 
-        if isinstance(arg, tanh):
+        if isinstance(arg, tanh) and arg.args[0].is_number:
             z = arg.args[0]
             if z.is_real:
                 return z
-            if z.is_number:
-                r, i = match_real_imag(z)
-                if r is not None and i is not None:
-                    f = floor(2*i/pi)
-                    even = f.is_even
-                    m = z - I*f*pi/2
-                    if even is True:
-                        return m
-                    elif even is False:
-                        return m - I*pi/2
+            r, i = match_real_imag(z)
+            if r is not None and i is not None:
+                f = floor(2*i/pi)
+                even = f.is_even
+                m = z - I*f*pi/2
+                if even is True:
+                    return m
+                elif even is False:
+                    return m - I*pi/2
 
     @staticmethod
     @cacheit
@@ -1704,78 +1455,21 @@ class atanh(InverseHyperbolicFunction):
             x = sympify(x)
             return x**n / n
 
-    def _eval_as_leading_term(self, x, logx, cdir):
-        arg = self.args[0]
-        x0 = arg.subs(x, 0).cancel()
-        if x0.is_zero:
-            return arg.as_leading_term(x)
-        if x0 is S.NaN:
-            expr = self.func(arg.as_leading_term(x))
-            if expr.is_finite:
-                return expr
-            else:
-                return self
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
+        from sympy.series.order import Order
+        arg = self.args[0].as_leading_term(x)
 
-        # Handling branch points
-        if x0 in (-S.One, S.One, S.ComplexInfinity):
-            return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-        # Handling points lying on branch cuts (-oo, -1] U [1, oo)
-        if (1 - x0**2).is_negative:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if im(ndir).is_negative:
-                if x0.is_negative:
-                    return self.func(x0) - I*pi
-            elif im(ndir).is_positive:
-                if x0.is_positive:
-                    return self.func(x0) + I*pi
-            else:
-                return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-        return self.func(x0)
-
-    def _eval_nseries(self, x, n, logx, cdir=0):  # atanh
-        arg = self.args[0]
-        arg0 = arg.subs(x, 0)
-
-        # Handling branch points
-        if arg0 in (S.One, S.NegativeOne):
-            return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-
-        res = super()._eval_nseries(x, n=n, logx=logx)
-        if arg0 is S.ComplexInfinity:
-            return res
-
-        # Handling points lying on branch cuts (-oo, -1] U [1, oo)
-        if (1 - arg0**2).is_negative:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if im(ndir).is_negative:
-                if arg0.is_negative:
-                    return res - I*pi
-            elif im(ndir).is_positive:
-                if arg0.is_positive:
-                    return res + I*pi
-            else:
-                return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-        return res
+        if x in arg.free_symbols and Order(1, x).contains(arg):
+            return arg
+        else:
+            return self.func(arg)
 
     def _eval_rewrite_as_log(self, x, **kwargs):
         return (log(1 + x) - log(1 - x)) / 2
 
-    _eval_rewrite_as_tractable = _eval_rewrite_as_log
-
-    def _eval_rewrite_as_asinh(self, x, **kwargs):
-        f = sqrt(1/(x**2 - 1))
-        return (pi*x/(2*sqrt(-x**2)) -
-                sqrt(-x)*sqrt(1 - x**2)/sqrt(x)*f*asinh(f))
-
     def _eval_is_zero(self):
         if self.args[0].is_zero:
             return True
-
-    def _eval_is_extended_real(self):
-        return fuzzy_and([self.args[0].is_extended_real, (1 - self.args[0]).is_nonnegative, (self.args[0] + 1).is_nonnegative])
-
-    def _eval_is_finite(self):
-        return fuzzy_not(fuzzy_or([(self.args[0] - 1).is_zero, (self.args[0] + 1).is_zero]))
 
     def _eval_is_imaginary(self):
         return self.args[0].is_imaginary
@@ -1789,7 +1483,7 @@ class atanh(InverseHyperbolicFunction):
 
 class acoth(InverseHyperbolicFunction):
     """
-    ``acoth(x)`` is the inverse hyperbolic cotangent of ``x``.
+    acoth(x) is the inverse hyperbolic cotangent of x.
 
     The inverse hyperbolic cotangent function.
 
@@ -1804,9 +1498,7 @@ class acoth(InverseHyperbolicFunction):
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.asinh
-    sympy.functions.elementary.hyperbolic.acosh
-    sympy.functions.elementary.hyperbolic.coth
+    asinh, acosh, coth
     """
 
     def fdiff(self, argindex=1):
@@ -1817,13 +1509,18 @@ class acoth(InverseHyperbolicFunction):
 
     @classmethod
     def eval(cls, arg):
+        from sympy.functions.elementary.trigonometric import acot
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
-            elif arg is S.Infinity or arg is S.NegativeInfinity:
+            elif arg is S.Infinity:
+                return S.Zero
+            elif arg is S.NegativeInfinity:
                 return S.Zero
             elif arg.is_zero:
-                return pi*I / 2
+                return S.Pi*S.ImaginaryUnit / 2
             elif arg is S.One:
                 return S.Infinity
             elif arg is S.NegativeOne:
@@ -1834,92 +1531,39 @@ class acoth(InverseHyperbolicFunction):
             if arg is S.ComplexInfinity:
                 return S.Zero
 
-            i_coeff = _imaginary_unit_as_coefficient(arg)
+            i_coeff = arg.as_coefficient(S.ImaginaryUnit)
 
             if i_coeff is not None:
-                return -I * acot(i_coeff)
+                return -S.ImaginaryUnit * acot(i_coeff)
             else:
-                if arg.is_nonzero and arg.could_extract_minus_sign():
+                if arg.could_extract_minus_sign():
                     return -cls(-arg)
 
         if arg.is_zero:
-            return pi*I*S.Half
+            return S.Pi*S.ImaginaryUnit*S.Half
 
     @staticmethod
     @cacheit
     def taylor_term(n, x, *previous_terms):
         if n == 0:
-            return -I*pi/2
+            return S.Pi*S.ImaginaryUnit / 2
         elif n < 0 or n % 2 == 0:
             return S.Zero
         else:
             x = sympify(x)
             return x**n / n
 
-    def _eval_as_leading_term(self, x, logx, cdir):
-        arg = self.args[0]
-        x0 = arg.subs(x, 0).cancel()
-        if x0 is S.ComplexInfinity:
-            return (1/arg).as_leading_term(x)
-        if x0 is S.NaN:
-            expr = self.func(arg.as_leading_term(x))
-            if expr.is_finite:
-                return expr
-            else:
-                return self
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
+        from sympy.series.order import Order
+        arg = self.args[0].as_leading_term(x)
 
-        # Handling branch points
-        if x0 in (-S.One, S.One, S.Zero):
-            return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-        # Handling points lying on branch cuts [-1, 1]
-        if x0.is_real and (1 - x0**2).is_positive:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if im(ndir).is_negative:
-                if x0.is_positive:
-                    return self.func(x0) + I*pi
-            elif im(ndir).is_positive:
-                if x0.is_negative:
-                    return self.func(x0) - I*pi
-            else:
-                return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-        return self.func(x0)
-
-    def _eval_nseries(self, x, n, logx, cdir=0):  # acoth
-        arg = self.args[0]
-        arg0 = arg.subs(x, 0)
-
-        # Handling branch points
-        if arg0 in (S.One, S.NegativeOne):
-            return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-
-        res = super()._eval_nseries(x, n=n, logx=logx)
-        if arg0 is S.ComplexInfinity:
-            return res
-
-        # Handling points lying on branch cuts [-1, 1]
-        if arg0.is_real and (1 - arg0**2).is_positive:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if im(ndir).is_negative:
-                if arg0.is_positive:
-                    return res + I*pi
-            elif im(ndir).is_positive:
-                if arg0.is_negative:
-                    return res - I*pi
-            else:
-                return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-        return res
+        if x in arg.free_symbols and Order(1, x).contains(arg):
+            return S.ImaginaryUnit*S.Pi/2
+        else:
+            return self.func(arg)
 
     def _eval_rewrite_as_log(self, x, **kwargs):
         return (log(1 + 1/x) - log(1 - 1/x)) / 2
-
-    _eval_rewrite_as_tractable = _eval_rewrite_as_log
-
-    def _eval_rewrite_as_atanh(self, x, **kwargs):
-        return atanh(1/x)
-
-    def _eval_rewrite_as_asinh(self, x, **kwargs):
-        return (pi*I/2*(sqrt((x - 1)/x)*sqrt(x/(x - 1)) - sqrt(1 + 1/x)*sqrt(x/(x + 1))) +
-                x*sqrt(1/x**2)*asinh(sqrt(1/(x**2 - 1))))
 
     def inverse(self, argindex=1):
         """
@@ -1927,16 +1571,10 @@ class acoth(InverseHyperbolicFunction):
         """
         return coth
 
-    def _eval_is_extended_real(self):
-        return fuzzy_and([self.args[0].is_extended_real, fuzzy_or([(self.args[0] - 1).is_extended_nonnegative, (self.args[0] + 1).is_extended_nonpositive])])
-
-    def _eval_is_finite(self):
-        return fuzzy_not(fuzzy_or([(self.args[0] - 1).is_zero, (self.args[0] + 1).is_zero]))
-
 
 class asech(InverseHyperbolicFunction):
     """
-    ``asech(x)`` is the inverse hyperbolic secant of ``x``.
+    asech(x) is the inverse hyperbolic secant of x.
 
     The inverse hyperbolic secant function.
 
@@ -1946,7 +1584,7 @@ class asech(InverseHyperbolicFunction):
     >>> from sympy import asech, sqrt, S
     >>> from sympy.abc import x
     >>> asech(x).diff(x)
-    -sqrt(1/(x + 1))/(x*sqrt(1 - x))
+    -1/(x*sqrt(1 - x**2))
     >>> asech(1).diff(x)
     0
     >>> asech(1)
@@ -1961,59 +1599,85 @@ class asech(InverseHyperbolicFunction):
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.asinh
-    sympy.functions.elementary.hyperbolic.atanh
-    sympy.functions.elementary.hyperbolic.cosh
-    sympy.functions.elementary.hyperbolic.acoth
+    asinh, atanh, cosh, acoth
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Hyperbolic_function
-    .. [2] https://dlmf.nist.gov/4.37
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/ArcSech/
+    .. [2] http://dlmf.nist.gov/4.37
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcSech/
 
     """
 
     def fdiff(self, argindex=1):
         if argindex == 1:
             z = self.args[0]
-            return -sqrt(1/(z + 1))/(z*sqrt(1 - z))
+            return -1/(z*sqrt(1 - z**2))
         else:
             raise ArgumentIndexError(self, argindex)
 
     @classmethod
     def eval(cls, arg):
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
-            elif arg is S.Infinity or arg is S.NegativeInfinity:
-                return pi*I / 2
+            elif arg is S.Infinity:
+                return S.Pi*S.ImaginaryUnit / 2
+            elif arg is S.NegativeInfinity:
+                return S.Pi*S.ImaginaryUnit / 2
             elif arg.is_zero:
                 return S.Infinity
             elif arg is S.One:
                 return S.Zero
             elif arg is S.NegativeOne:
-                return pi*I
+                return S.Pi*S.ImaginaryUnit
 
         if arg.is_number:
-            cst_table = _asech_table()
+            cst_table = {
+                S.ImaginaryUnit: - (S.Pi*S.ImaginaryUnit / 2) + log(1 + sqrt(2)),
+                -S.ImaginaryUnit: (S.Pi*S.ImaginaryUnit / 2) + log(1 + sqrt(2)),
+                (sqrt(6) - sqrt(2)): S.Pi / 12,
+                (sqrt(2) - sqrt(6)): 11*S.Pi / 12,
+                sqrt(2 - 2/sqrt(5)): S.Pi / 10,
+                -sqrt(2 - 2/sqrt(5)): 9*S.Pi / 10,
+                2 / sqrt(2 + sqrt(2)): S.Pi / 8,
+                -2 / sqrt(2 + sqrt(2)): 7*S.Pi / 8,
+                2 / sqrt(3): S.Pi / 6,
+                -2 / sqrt(3): 5*S.Pi / 6,
+                (sqrt(5) - 1): S.Pi / 5,
+                (1 - sqrt(5)): 4*S.Pi / 5,
+                sqrt(2): S.Pi / 4,
+                -sqrt(2): 3*S.Pi / 4,
+                sqrt(2 + 2/sqrt(5)): 3*S.Pi / 10,
+                -sqrt(2 + 2/sqrt(5)): 7*S.Pi / 10,
+                S(2): S.Pi / 3,
+                -S(2): 2*S.Pi / 3,
+                sqrt(2*(2 + sqrt(2))): 3*S.Pi / 8,
+                -sqrt(2*(2 + sqrt(2))): 5*S.Pi / 8,
+                (1 + sqrt(5)): 2*S.Pi / 5,
+                (-1 - sqrt(5)): 3*S.Pi / 5,
+                (sqrt(6) + sqrt(2)): 5*S.Pi / 12,
+                (-sqrt(6) - sqrt(2)): 7*S.Pi / 12,
+            }
 
             if arg in cst_table:
                 if arg.is_extended_real:
-                    return cst_table[arg]*I
+                    return cst_table[arg]*S.ImaginaryUnit
                 return cst_table[arg]
 
         if arg is S.ComplexInfinity:
             from sympy.calculus.accumulationbounds import AccumBounds
-            return I*AccumBounds(-pi/2, pi/2)
+            return S.ImaginaryUnit*AccumBounds(-S.Pi/2, S.Pi/2)
 
         if arg.is_zero:
             return S.Infinity
 
     @staticmethod
     @cacheit
-    def taylor_term(n, x, *previous_terms):
+    def expansion_term(n, x, *previous_terms):
         if n == 0:
             return log(2 / x)
         elif n < 0 or n % 2 == 1:
@@ -2022,82 +1686,12 @@ class asech(InverseHyperbolicFunction):
             x = sympify(x)
             if len(previous_terms) > 2 and n > 2:
                 p = previous_terms[-2]
-                return p * ((n - 1)*(n-2)) * x**2/(4 * (n//2)**2)
+                return p * (n - 1)**2 // (n // 2)**2 * x**2 / 4
             else:
                 k = n // 2
-                R = RisingFactorial(S.Half, k) * n
+                R = RisingFactorial(S.Half, k) *  n
                 F = factorial(k) * n // 2 * n // 2
                 return -1 * R / F * x**n / 4
-
-    def _eval_as_leading_term(self, x, logx, cdir):
-        arg = self.args[0]
-        x0 = arg.subs(x, 0).cancel()
-        # Handling branch points
-        if x0 in (-S.One, S.Zero, S.One, S.ComplexInfinity):
-            return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-
-        if x0 is S.NaN:
-            expr = self.func(arg.as_leading_term(x))
-            if expr.is_finite:
-                return expr
-            else:
-                return self
-
-        # Handling points lying on branch cuts (-oo, 0] U (1, oo)
-        if x0.is_negative or (1 - x0).is_negative:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if im(ndir).is_positive:
-                if x0.is_positive or (x0 + 1).is_negative:
-                    return -self.func(x0)
-                return self.func(x0) - 2*I*pi
-            elif not im(ndir).is_negative:
-                return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-        return self.func(x0)
-
-    def _eval_nseries(self, x, n, logx, cdir=0):  # asech
-        from sympy.series.order import O
-        arg = self.args[0]
-        arg0 = arg.subs(x, 0)
-
-        # Handling branch points
-        if arg0 is S.One:
-            t = Dummy('t', positive=True)
-            ser = asech(S.One - t**2).rewrite(log).nseries(t, 0, 2*n)
-            arg1 = S.One - self.args[0]
-            f = arg1.as_leading_term(x)
-            g = (arg1 - f)/ f
-            if not g.is_meromorphic(x, 0):   # cannot be expanded
-                return O(1) if n == 0 else O(sqrt(x))
-            res1 = sqrt(S.One + g)._eval_nseries(x, n=n, logx=logx)
-            res = (res1.removeO()*sqrt(f)).expand()
-            return ser.removeO().subs(t, res).expand().powsimp() + O(x**n, x)
-
-        if arg0 is S.NegativeOne:
-            t = Dummy('t', positive=True)
-            ser = asech(S.NegativeOne + t**2).rewrite(log).nseries(t, 0, 2*n)
-            arg1 = S.One + self.args[0]
-            f = arg1.as_leading_term(x)
-            g = (arg1 - f)/ f
-            if not g.is_meromorphic(x, 0):   # cannot be expanded
-                return O(1) if n == 0 else I*pi + O(sqrt(x))
-            res1 = sqrt(S.One + g)._eval_nseries(x, n=n, logx=logx)
-            res = (res1.removeO()*sqrt(f)).expand()
-            return ser.removeO().subs(t, res).expand().powsimp() + O(x**n, x)
-
-        res = super()._eval_nseries(x, n=n, logx=logx)
-        if arg0 is S.ComplexInfinity:
-            return res
-
-        # Handling points lying on branch cuts (-oo, 0] U (1, oo)
-        if arg0.is_negative or (1 - arg0).is_negative:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if im(ndir).is_positive:
-                if arg0.is_positive or (arg0 + 1).is_negative:
-                    return -res
-                return res - 2*I*pi
-            elif not im(ndir).is_negative:
-                return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-        return res
 
     def inverse(self, argindex=1):
         """
@@ -2108,64 +1702,42 @@ class asech(InverseHyperbolicFunction):
     def _eval_rewrite_as_log(self, arg, **kwargs):
         return log(1/arg + sqrt(1/arg - 1) * sqrt(1/arg + 1))
 
-    _eval_rewrite_as_tractable = _eval_rewrite_as_log
-
-    def _eval_rewrite_as_acosh(self, arg, **kwargs):
-        return acosh(1/arg)
-
-    def _eval_rewrite_as_asinh(self, arg, **kwargs):
-        return sqrt(1/arg - 1)/sqrt(1 - 1/arg)*(I*asinh(I/arg, evaluate=False)
-                                                + pi*S.Half)
-
-    def _eval_rewrite_as_atanh(self, x, **kwargs):
-        return (I*pi*(1 - sqrt(x)*sqrt(1/x) - I/2*sqrt(-x)/sqrt(x) - I/2*sqrt(x**2)/sqrt(-x**2))
-                + sqrt(1/(x + 1))*sqrt(x + 1)*atanh(sqrt(1 - x**2)))
-
-    def _eval_rewrite_as_acsch(self, x, **kwargs):
-        return sqrt(1/x - 1)/sqrt(1 - 1/x)*(pi/2 - I*acsch(I*x, evaluate=False))
-
-    def _eval_is_extended_real(self):
-        return fuzzy_and([self.args[0].is_extended_real, self.args[0].is_nonnegative, (1 - self.args[0]).is_nonnegative])
-
-    def _eval_is_finite(self):
-        return fuzzy_not(self.args[0].is_zero)
-
 
 class acsch(InverseHyperbolicFunction):
     """
-    ``acsch(x)`` is the inverse hyperbolic cosecant of ``x``.
+    acsch(x) is the inverse hyperbolic cosecant of x.
 
     The inverse hyperbolic cosecant function.
 
     Examples
     ========
 
-    >>> from sympy import acsch, sqrt, I
+    >>> from sympy import acsch, sqrt, S
     >>> from sympy.abc import x
     >>> acsch(x).diff(x)
     -1/(x**2*sqrt(1 + x**(-2)))
     >>> acsch(1).diff(x)
     0
     >>> acsch(1)
-    log(sqrt(2) + 1)
-    >>> acsch(I)
+    log(1 + sqrt(2))
+    >>> acsch(S.ImaginaryUnit)
     -I*pi/2
-    >>> acsch(-2*I)
+    >>> acsch(-2*S.ImaginaryUnit)
     I*pi/6
-    >>> acsch(I*(sqrt(6) - sqrt(2)))
+    >>> acsch(S.ImaginaryUnit*(sqrt(6) - sqrt(2)))
     -5*I*pi/12
 
     See Also
     ========
 
-    sympy.functions.elementary.hyperbolic.asinh
+    asinh
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Hyperbolic_function
-    .. [2] https://dlmf.nist.gov/4.37
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/ArcCsch/
+    .. [2] http://dlmf.nist.gov/4.37
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcCsch/
 
     """
 
@@ -2178,10 +1750,14 @@ class acsch(InverseHyperbolicFunction):
 
     @classmethod
     def eval(cls, arg):
+        arg = sympify(arg)
+
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
-            elif arg is S.Infinity or arg is S.NegativeInfinity:
+            elif arg is S.Infinity:
+                return S.Zero
+            elif arg is S.NegativeInfinity:
                 return S.Zero
             elif arg.is_zero:
                 return S.ComplexInfinity
@@ -2191,15 +1767,26 @@ class acsch(InverseHyperbolicFunction):
                 return - log(1 + sqrt(2))
 
         if arg.is_number:
-            cst_table = _acsch_table()
+            cst_table = {
+                S.ImaginaryUnit: -S.Pi / 2,
+                S.ImaginaryUnit*(sqrt(2) + sqrt(6)): -S.Pi / 12,
+                S.ImaginaryUnit*(1 + sqrt(5)): -S.Pi / 10,
+                S.ImaginaryUnit*2 / sqrt(2 - sqrt(2)): -S.Pi / 8,
+                S.ImaginaryUnit*2: -S.Pi / 6,
+                S.ImaginaryUnit*sqrt(2 + 2/sqrt(5)): -S.Pi / 5,
+                S.ImaginaryUnit*sqrt(2): -S.Pi / 4,
+                S.ImaginaryUnit*(sqrt(5)-1): -3*S.Pi / 10,
+                S.ImaginaryUnit*2 / sqrt(3): -S.Pi / 3,
+                S.ImaginaryUnit*2 / sqrt(2 + sqrt(2)): -3*S.Pi / 8,
+                S.ImaginaryUnit*sqrt(2 - 2/sqrt(5)): -2*S.Pi / 5,
+                S.ImaginaryUnit*(sqrt(6) - sqrt(2)): -5*S.Pi / 12,
+                S(2): -S.ImaginaryUnit*log((1+sqrt(5))/2),
+            }
 
             if arg in cst_table:
-                return cst_table[arg]*I
+                return cst_table[arg]*S.ImaginaryUnit
 
         if arg is S.ComplexInfinity:
-            return S.Zero
-
-        if arg.is_infinite:
             return S.Zero
 
         if arg.is_zero:
@@ -2207,101 +1794,6 @@ class acsch(InverseHyperbolicFunction):
 
         if arg.could_extract_minus_sign():
             return -cls(-arg)
-
-    @staticmethod
-    @cacheit
-    def taylor_term(n, x, *previous_terms):
-        if n == 0:
-            return log(2 / x)
-        elif n < 0 or n % 2 == 1:
-            return S.Zero
-        else:
-            x = sympify(x)
-            if len(previous_terms) > 2 and n > 2:
-                p = previous_terms[-2]
-                return -p * ((n - 1)*(n-2)) * x**2/(4 * (n//2)**2)
-            else:
-                k = n // 2
-                R = RisingFactorial(S.Half, k) *  n
-                F = factorial(k) * n // 2 * n // 2
-                return S.NegativeOne**(k +1) * R / F * x**n / 4
-
-    def _eval_as_leading_term(self, x, logx, cdir):
-        arg = self.args[0]
-        x0 = arg.subs(x, 0).cancel()
-        # Handling branch points
-        if x0 in (-I, I, S.Zero):
-            return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-
-        if x0 is S.NaN:
-            expr = self.func(arg.as_leading_term(x))
-            if expr.is_finite:
-                return expr
-            else:
-                return self
-
-        if x0 is S.ComplexInfinity:
-            return (1/arg).as_leading_term(x)
-        # Handling points lying on branch cuts (-I, I)
-        if x0.is_imaginary and (1 + x0**2).is_positive:
-            ndir = arg.dir(x, cdir if cdir else 1)
-            if re(ndir).is_positive:
-                if im(x0).is_positive:
-                    return -self.func(x0) - I*pi
-            elif re(ndir).is_negative:
-                if im(x0).is_negative:
-                    return -self.func(x0) + I*pi
-            else:
-                return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir)
-        return self.func(x0)
-
-    def _eval_nseries(self, x, n, logx, cdir=0):  # acsch
-        from sympy.series.order import O
-        arg = self.args[0]
-        arg0 = arg.subs(x, 0)
-
-        # Handling branch points
-        if arg0 is I:
-            t = Dummy('t', positive=True)
-            ser = acsch(I + t**2).rewrite(log).nseries(t, 0, 2*n)
-            arg1 = -I + self.args[0]
-            f = arg1.as_leading_term(x)
-            g = (arg1 - f)/ f
-            if not g.is_meromorphic(x, 0):   # cannot be expanded
-                return O(1) if n == 0 else -I*pi/2 + O(sqrt(x))
-            res1 = sqrt(S.One + g)._eval_nseries(x, n=n, logx=logx)
-            res = (res1.removeO()*sqrt(f)).expand()
-            res = ser.removeO().subs(t, res).expand().powsimp() + O(x**n, x)
-            return res
-
-        if arg0 == S.NegativeOne*I:
-            t = Dummy('t', positive=True)
-            ser = acsch(-I + t**2).rewrite(log).nseries(t, 0, 2*n)
-            arg1 = I + self.args[0]
-            f = arg1.as_leading_term(x)
-            g = (arg1 - f)/ f
-            if not g.is_meromorphic(x, 0):   # cannot be expanded
-                return O(1) if n == 0 else I*pi/2 + O(sqrt(x))
-            res1 = sqrt(S.One + g)._eval_nseries(x, n=n, logx=logx)
-            res = (res1.removeO()*sqrt(f)).expand()
-            return ser.removeO().subs(t, res).expand().powsimp() + O(x**n, x)
-
-        res = super()._eval_nseries(x, n=n, logx=logx)
-        if arg0 is S.ComplexInfinity:
-            return res
-
-        # Handling points lying on branch cuts (-I, I)
-        if arg0.is_imaginary and (1 + arg0**2).is_positive:
-            ndir = self.args[0].dir(x, cdir if cdir else 1)
-            if re(ndir).is_positive:
-                if im(arg0).is_positive:
-                    return -res - I*pi
-            elif re(ndir).is_negative:
-                if im(arg0).is_negative:
-                    return -res + I*pi
-            else:
-                return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
-        return res
 
     def inverse(self, argindex=1):
         """
@@ -2312,26 +1804,5 @@ class acsch(InverseHyperbolicFunction):
     def _eval_rewrite_as_log(self, arg, **kwargs):
         return log(1/arg + sqrt(1/arg**2 + 1))
 
-    _eval_rewrite_as_tractable = _eval_rewrite_as_log
-
-    def _eval_rewrite_as_asinh(self, arg, **kwargs):
-        return asinh(1/arg)
-
-    def _eval_rewrite_as_acosh(self, arg, **kwargs):
-        return I*(sqrt(1 - I/arg)/sqrt(I/arg - 1)*
-                                acosh(I/arg, evaluate=False) - pi*S.Half)
-
-    def _eval_rewrite_as_atanh(self, arg, **kwargs):
-        arg2 = arg**2
-        arg2p1 = arg2 + 1
-        return sqrt(-arg2)/arg*(pi*S.Half -
-                                sqrt(-arg2p1**2)/arg2p1*atanh(sqrt(arg2p1)))
-
     def _eval_is_zero(self):
         return self.args[0].is_infinite
-
-    def _eval_is_extended_real(self):
-        return self.args[0].is_extended_real
-
-    def _eval_is_finite(self):
-        return fuzzy_not(self.args[0].is_zero)

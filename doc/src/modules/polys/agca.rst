@@ -7,19 +7,19 @@ AGCA - Algebraic Geometry and Commutative Algebra Module
 Introduction
 ============
 
-.. epigraph::
-   Algebraic geometry is a mixture of the ideas of two Mediterranean
-   cultures. It is the superposition of the Arab science of the lightening
-   calculation of the solutions of equations over the Greek art of position
-   and shape.
-   This tapestry was originally woven on European soil and is still being refined
-   under the influence of international fashion. Algebraic geometry studies the
-   delicate balance between the geometrically plausible and the algebraically
-   possible.  Whenever one side of this mathematical teeter-totter outweighs the
-   other, one immediately loses interest and runs off in search of a more exciting
-   amusement.
+  Algebraic geometry is a mixture of the ideas of two Mediterranean
+  cultures. It is the superposition of the Arab science of the lightening
+  calculation of the solutions of equations over the Greek art of position
+  and shape.
+  This tapestry was originally woven on European soil and is still being refined
+  under the influence of international fashion. Algebraic geometry studies the
+  delicate balance between the geometrically plausible and the algebraically
+  possible.  Whenever one side of this mathematical teeter-totter outweighs the
+  other, one immediately loses interest and runs off in search of a more exciting
+  amusement.
 
-   -- George R. Kempf (1944 -- 2002)
+    George R. Kempf
+    1944 -- 2002
 
 
 Algebraic Geometry refers to the study of geometric problems via algebraic
@@ -52,7 +52,7 @@ All code examples assume::
 
     >>> from sympy import *
     >>> x, y, z = symbols('x,y,z')
-    >>> init_printing(use_unicode=True)
+    >>> init_printing(use_unicode=True, wrap_line=False)
 
 Reference
 =========
@@ -80,8 +80,8 @@ create the local ring of the nodal cubic `y^2 = x^3` at the origin, over
     >>> lr
     ℚ[x, y, order=ilex]
     ───────────────────
-         ╱ 2    3╲
-         ╲y  - x ╱
+        ╱   3    2╲
+        ╲- x  + y ╱
 
 Note how the python list notation can be used as a short cut to express ideals.
 You can use the ``convert`` method to return ordinary sympy objects into
@@ -91,8 +91,8 @@ and in the process the symbols `x` and `y` were automatically converted into
 other representations). For example::
 
     >>> X, Y = lr.convert(x), lr.convert(y) ; X
-        ╱ 2    3╲
-    x + ╲y  - x ╱
+        ╱   3    2╲
+    x + ╲- x  + y ╱
 
     >>> x**3 == y**2
     False

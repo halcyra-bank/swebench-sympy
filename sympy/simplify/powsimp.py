@@ -1,16 +1,13 @@
-from __future__ import annotations
 from collections import defaultdict
 from functools import reduce
-from math import prod
 
 from sympy.core.function import expand_log, count_ops, _coeff_isneg
 from sympy.core import sympify, Basic, Dummy, S, Add, Mul, Pow, expand_mul, factor_terms
 from sympy.core.sorting import ordered, default_sort_key
-from sympy.core.numbers import Integer, Rational, equal_valued
-from sympy.core.mul import _keep_coeff
+from sympy.core.numbers import Integer, Rational
+from sympy.core.mul import prod, _keep_coeff
 from sympy.core.rules import Transform
 from sympy.functions import exp_polar, exp, log, root, polarify, unpolarify
-from sympy.matrices.expressions.matexpr import MatrixSymbol
 from sympy.polys import lcm, gcd
 from sympy.ntheory.factor_ import multiplicity
 
@@ -18,7 +15,7 @@ from sympy.ntheory.factor_ import multiplicity
 
 def powsimp(expr, deep=False, combine='all', force=False, measure=count_ops):
     """
-    Reduce expression by combining powers with similar bases and exponents.
+    reduces expression by combining powers with similar bases and exponents.
 
     Explanation
     ===========
@@ -101,6 +98,8 @@ def powsimp(expr, deep=False, combine='all', force=False, measure=count_ops):
     x*y*sqrt(x*sqrt(y))
 
     """
+    from sympy.matrices.expressions.matexpr import MatrixSymbol
+
     def recurse(arg, **kwargs):
         _deep = kwargs.get('deep', deep)
         _combine = kwargs.get('combine', combine)
@@ -189,10 +188,6 @@ def powsimp(expr, deep=False, combine='all', force=False, measure=count_ops):
             bpos = b.is_positive or b.is_polar
             if bpos:
                 binv = 1/b
-                #Special case for float 1
-                if b.is_Float and equal_valued(b, 1):
-                    c_powers[b] = S.One
-                    continue
                 if b != binv and binv in c_powers:
                     if b.as_numer_denom()[0] is S.One:
                         c_powers.pop(b)
@@ -394,11 +389,10 @@ def powsimp(expr, deep=False, combine='all', force=False, measure=count_ops):
         # e.g., 2**(2*x) => 4**x
         for i in range(len(c_powers)):
             b, e = c_powers[i]
-            exp_c, exp_t = e.as_coeff_Mul(rational=True)
-            if exp_c is S.One or exp_t is S.One:
+            if not (all(x.is_nonnegative for x in b.as_numer_denom()) or e.is_integer or force or b.is_polar):
                 continue
-            if force or e.is_integer or b.is_polar or all(
-                    x.is_nonnegative for x in b.as_numer_denom()):
+            exp_c, exp_t = e.as_coeff_Mul(rational=True)
+            if exp_c is not S.One and exp_t is not S.One:
                 c_powers[i] = [Pow(b, exp_c), exp_t]
 
         # Combine bases whenever they have the same exponent and
@@ -476,7 +470,7 @@ def powsimp(expr, deep=False, combine='all', force=False, measure=count_ops):
                     # return the number of terms of this expression
                     # when multiplied out -- assuming no joining of terms
                     if e.is_Add:
-                        return sum(_terms(ai) for ai in e.args)
+                        return sum([_terms(ai) for ai in e.args])
                     if e.is_Mul:
                         return prod([_terms(mi) for mi in e.args])
                     return 1
@@ -523,8 +517,8 @@ def powdenest(eq, force=False, polar=False):
     negative behave as though they are positive, resulting in more
     denesting.
 
-    Setting ``polar`` to ``True`` will do simplifications on the
-    Riemann surface of the logarithm, also resulting in more denestings.
+    Setting ``polar`` to ``True`` will do simplifications on the Riemann surface of
+    the logarithm, also resulting in more denestings.
 
     When there are sums of logs in exp() then a product of powers may be
     obtained e.g. ``exp(3*(log(a) + 2*log(b)))`` - > ``a**3*b**6``.
@@ -535,53 +529,30 @@ def powdenest(eq, force=False, polar=False):
     >>> from sympy.abc import a, b, x, y, z
     >>> from sympy import Symbol, exp, log, sqrt, symbols, powdenest
 
-    >>> p, q = symbols('p q', positive=True)
-    >>> i, j = symbols('i, j', integer=True)
-    >>> expr = (p**(2*i)*q**(4*i))**j
-    >>> expr
-    (p**(2*i)*q**(4*i))**j
-    >>> powdenest(expr)
-    (p*q**2)**(2*i*j)
-
-    In the following example, ``x`` is a generic symbol with no assumptions
-    and powdenest is unable to denest the powers of the provided expression:
-
-    >>> expr = sqrt(x**2)
-    >>> powdenest(expr)
-    sqrt(x**2)
-
-    We can still force a denesting, in which case x is considered non-negative,
-    thus the result won't contain an absolute value:
-
-    >>> powdenest(sqrt(x**2), force=True)
-    x
-
-    Another similar example:
-
-    >>> expr = (x**(2*i)*y**(4*i))**z
-    >>> powdenest(expr)
-    (x**(2*i)*y**(4*i))**z
-    >>> powdenest(expr, force=True)
-    (x*y**2)**(2*i*z)
-
-    However, assumptions on symbols may prevent denesting. In the following
-    example, the base is set to be negative, hence the simplification can't
-    be applied:
-
-    >>> n = Symbol('n', negative=True)
-    >>> expr = (n**i)**x
-    >>> powdenest(expr)
-    (n**i)**x
-    >>> powdenest(expr, force=True)
-    (n**i)**x
-
-    exp() will be denested by applying logarithmic identities. In particular,
-    expressions of the form exp(k*log(x)) are rewritten as x**k, and
-    logarithmic sums/products inside exponents are combined where possible
-    to produce a single power:
-
+    >>> powdenest((x**(2*a/3))**(3*x))
+    (x**(2*a/3))**(3*x)
     >>> powdenest(exp(3*x*log(2)))
     2**(3*x)
+
+    Assumptions may prevent expansion:
+
+    >>> powdenest(sqrt(x**2))
+    sqrt(x**2)
+
+    >>> p = symbols('p', positive=True)
+    >>> powdenest(sqrt(p**2))
+    p
+
+    No other expansion is done.
+
+    >>> i, j = symbols('i,j', integer=True)
+    >>> powdenest((x**x)**(i + j)) # -X-> (x**x)**i*(x**x)**j
+    x**(x*(i + j))
+
+    But exp() will be denested by moving all non-log terms outside of
+    the function; this may result in the collapsing of the exp to a power
+    with a different base:
+
     >>> powdenest(exp(3*y*log(x)))
     x**(3*y)
     >>> powdenest(exp(y*(log(a) + log(b))))
@@ -589,15 +560,25 @@ def powdenest(eq, force=False, polar=False):
     >>> powdenest(exp(3*(log(a) + log(b))))
     a**3*b**3
 
-    Sometime, more denesting can be achieved by setting ``polar=True``:
+    If assumptions allow, symbols can also be moved to the outermost exponent:
 
-    >>> expr = (x*y*z)**a
-    >>> powdenest(expr)
-    (x*y*z)**a
-    >>> powdenest(expr, force=True)
-    (x*y*z)**a
-    >>> powdenest(expr, polar=True)
-    x**a*y**a*z**a
+    >>> i = Symbol('i', integer=True)
+    >>> powdenest(((x**(2*i))**(3*y))**x)
+    ((x**(2*i))**(3*y))**x
+    >>> powdenest(((x**(2*i))**(3*y))**x, force=True)
+    x**(6*i*x*y)
+
+    >>> powdenest(((x**(2*a/3))**(3*y/i))**x)
+    ((x**(2*a/3))**(3*y/i))**x
+    >>> powdenest((x**(2*i)*y**(4*i))**z, force=True)
+    (x*y**2)**(2*i*z)
+
+    >>> n = Symbol('n', negative=True)
+
+    >>> powdenest((x**i)**y, force=True)
+    x**(i*y)
+    >>> powdenest((n**i)**x, force=True)
+    (n**i)**x
 
     """
     from sympy.simplify.simplify import posify
@@ -622,7 +603,7 @@ def powdenest(eq, force=False, polar=False):
         eq, rep = polarify(eq)
         return unpolarify(powdenest(unpolarify(eq, exponents_only=True)), rep)
 
-    new = powsimp(eq)
+    new = powsimp(sympify(eq))
     return new.xreplace(Transform(
         _denest_pow, filter=lambda m: m.is_Pow or isinstance(m, exp)))
 

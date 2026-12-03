@@ -1,19 +1,15 @@
-from __future__ import annotations
-import itertools
-
-from typing import Literal
-
 from .cartan_type import Standard_Cartan
-from sympy.core.backend import eye, Matrix, Rational
+from sympy.core.backend import eye, Rational
+
 
 class TypeE(Standard_Cartan):
 
-    def __new__(cls, n: Literal[6, 7, 8]):
+    def __new__(cls, n):
         if n < 6 or n > 8:
             raise ValueError("Invalid value of n")
         return Standard_Cartan.__new__(cls, "E", n)
 
-    def dimension(self) -> int:
+    def dimension(self):
         """Dimension of the vector space V underlying the Lie algebra
 
         Examples
@@ -27,7 +23,7 @@ class TypeE(Standard_Cartan):
 
         return 8
 
-    def basic_root(self, i: int, j: int) -> list[int]:
+    def basic_root(self, i, j):
         """
         This is a method just to generate roots
         with a -1 in the ith position and a 1
@@ -40,9 +36,9 @@ class TypeE(Standard_Cartan):
         root[j] = 1
         return root
 
-    def simple_root(self, i: int) -> list[int] | list[Rational]:
+    def simple_root(self, i):
         """
-        Every Lie algebra has a unique root system.
+        Every lie algebra has a unique root system.
         Given a root system Q, there is a subset of the
         roots such that an element of Q is called a
         simple root if it cannot be written as the sum
@@ -63,9 +59,9 @@ class TypeE(Standard_Cartan):
         """
         n = self.n
         if i == 1:
-            root = [-Rational(1, 2)]*8
-            root[0] = Rational(1, 2)
-            root[7] = Rational(1, 2)
+            root = [-0.5]*8
+            root[0] = 0.5
+            root[7] = 0.5
             return root
         elif i == 2:
             root = [0]*8
@@ -76,11 +72,11 @@ class TypeE(Standard_Cartan):
             if i in (7, 8) and n == 6:
                 raise ValueError("E6 only has six simple roots!")
             if i == 8 and n == 7:
-                raise ValueError("E7 only has seven simple roots!")
+                raise ValueError("E7 has only 7 simple roots!")
 
             return self.basic_root(i - 3, i - 2)
 
-    def positive_roots(self) -> dict[int, list[int] | list[Rational]]:
+    def positive_roots(self):
         """
         This method generates all the positive roots of
         A_n.  This is half of all of the roots of E_n;
@@ -97,11 +93,8 @@ class TypeE(Standard_Cartan):
                 5: [0, 1, 0, -1], 6: [0, 0, 1, -1]}
         """
         n = self.n
-        neghalf = Rational(-1, 2)
-        poshalf = Rational(1, 2)
-        posroots: dict[int, list[int] | list[Rational]] = {}
-
         if n == 6:
+            posroots = {}
             k = 0
             for i in range(n-1):
                 for j in range(i+1, n-1):
@@ -113,25 +106,30 @@ class TypeE(Standard_Cartan):
                     root[i] = 1
                     posroots[k] = root
 
-            root = [poshalf, poshalf, poshalf, poshalf, poshalf,
-                    neghalf, neghalf, poshalf]
-            for a, b, c, d, e in itertools.product(
-                    range(2), range(2), range(2), range(2), range(2)):
-                if (a + b + c + d + e)%2 == 0:
-                    k += 1
-                    if a == 1:
-                        root[0] = neghalf
-                    if b == 1:
-                        root[1] = neghalf
-                    if c == 1:
-                        root[2] = neghalf
-                    if d == 1:
-                        root[3] = neghalf
-                    if e == 1:
-                        root[4] = neghalf
-                    posroots[k] = root[:]
+            root = [Rational(1, 2), Rational(1, 2), Rational(1, 2), Rational(1, 2), Rational(1, 2),
+                    Rational(-1, 2), Rational(-1, 2), Rational(1, 2)]
+            for a in range(0, 2):
+                for b in range(0, 2):
+                    for c in range(0, 2):
+                        for d in range(0, 2):
+                            for e in range(0, 2):
+                                if (a + b + c + d + e)%2 == 0:
+                                    k += 1
+                                    if a == 1:
+                                        root[0] = Rational(-1, 2)
+                                    if b == 1:
+                                        root[1] = Rational(-1, 2)
+                                    if c == 1:
+                                        root[2] = Rational(-1, 2)
+                                    if d == 1:
+                                        root[3] = Rational(-1, 2)
+                                    if e == 1:
+                                        root[4] = Rational(-1, 2)
+                                    posroots[k] = root
+
             return posroots
         if n == 7:
+            posroots = {}
             k = 0
             for i in range(n-1):
                 for j in range(i+1, n-1):
@@ -145,27 +143,33 @@ class TypeE(Standard_Cartan):
 
             k += 1
             posroots[k] = [0, 0, 0, 0, 0, 1, 1, 0]
-            root = [poshalf, poshalf, poshalf, poshalf, poshalf,
-                    neghalf, neghalf, poshalf]
-            for a, b, c, d, e, f in itertools.product(
-                    range(2), range(2), range(2), range(2), range(2), range(2)):
-                if (a + b + c + d + e + f)%2 == 0:
-                    k += 1
-                    if a == 1:
-                        root[0] = neghalf
-                    if b == 1:
-                        root[1] = neghalf
-                    if c == 1:
-                        root[2] = neghalf
-                    if d == 1:
-                        root[3] = neghalf
-                    if e == 1:
-                        root[4] = neghalf
-                    if f == 1:
-                        root[5] = poshalf
-                    posroots[k] = root[:]
+            root = [Rational(1, 2), Rational(1, 2), Rational(1, 2), Rational(1, 2), Rational(1, 2),
+                    Rational(-1, 2), Rational(-1, 2), Rational(1, 2)]
+            for a in range(0, 2):
+                for b in range(0, 2):
+                    for c in range(0, 2):
+                        for d in range(0, 2):
+                            for e in range(0, 2):
+                                for f in range(0, 2):
+                                    if (a + b + c + d + e + f)%2 == 0:
+                                        k += 1
+                                        if a == 1:
+                                            root[0] = Rational(-1, 2)
+                                        if b == 1:
+                                            root[1] = Rational(-1, 2)
+                                        if c == 1:
+                                            root[2] = Rational(-1, 2)
+                                        if d == 1:
+                                            root[3] = Rational(-1, 2)
+                                        if e == 1:
+                                            root[4] = Rational(-1, 2)
+                                        if f == 1:
+                                            root[5] = Rational(1, 2)
+                                        posroots[k] = root
+
             return posroots
-        else:
+        if n == 8:
+            posroots = {}
             k = 0
             for i in range(n):
                 for j in range(i+1, n):
@@ -177,32 +181,38 @@ class TypeE(Standard_Cartan):
                     root[i] = 1
                     posroots[k] = root
 
-            root = [poshalf, poshalf, poshalf, poshalf, poshalf,
-                    neghalf, neghalf, poshalf]
-            for a, b, c, d, e, f, g in itertools.product(
-                    range(2), range(2), range(2), range(2), range(2),
-                    range(2), range(2)):
-                if (a + b + c + d + e + f + g)%2 == 0:
-                    k += 1
-                    if a == 1:
-                        root[0] = neghalf
-                    if b == 1:
-                        root[1] = neghalf
-                    if c == 1:
-                        root[2] = neghalf
-                    if d == 1:
-                        root[3] = neghalf
-                    if e == 1:
-                        root[4] = neghalf
-                    if f == 1:
-                        root[5] = poshalf
-                    if g == 1:
-                        root[6] = poshalf
-                    posroots[k] = root[:]
+            root = [Rational(1, 2), Rational(1, 2), Rational(1, 2), Rational(1, 2), Rational(1, 2),
+                    Rational(-1, 2), Rational(-1, 2), Rational(1, 2)]
+            for a in range(0, 2):
+                for b in range(0, 2):
+                    for c in range(0, 2):
+                        for d in range(0, 2):
+                            for e in range(0, 2):
+                                for f in range(0, 2):
+                                    for g in range(0, 2):
+                                        if (a + b + c + d + e + f + g)%2 == 0:
+                                            k += 1
+                                            if a == 1:
+                                                root[0] = Rational(-1, 2)
+                                            if b == 1:
+                                                root[1] = Rational(-1, 2)
+                                            if c == 1:
+                                                root[2] = Rational(-1, 2)
+                                            if d == 1:
+                                                root[3] = Rational(-1, 2)
+                                            if e == 1:
+                                                root[4] = Rational(-1, 2)
+                                            if f == 1:
+                                                root[5] = Rational(1, 2)
+                                            if g == 1:
+                                                root[6] = Rational(1, 2)
+                                            posroots[k] = root
+
             return posroots
 
 
-    def roots(self) -> int:
+
+    def roots(self):
         """
         Returns the total number of roots of E_n
         """
@@ -212,15 +222,16 @@ class TypeE(Standard_Cartan):
             return 72
         if n == 7:
             return 126
-        return 240
+        if n == 8:
+            return 240
 
 
-    def cartan_matrix(self) -> Matrix:
+    def cartan_matrix(self):
         """
         Returns the Cartan matrix for G_2
         The Cartan matrix matrix for a Lie algebra is
         generated by assigning an ordering to the simple
-        roots, (alpha[1], ...., alpha[l]).  Then the ij-th
+        roots, (alpha[1], ...., alpha[l]).  Then the ijth
         entry of the Cartan matrix is (<alpha[i],alpha[j]>).
 
         Examples
@@ -240,9 +251,11 @@ class TypeE(Standard_Cartan):
 
         n = self.n
         m = 2*eye(n)
-        for i in range(3, n - 1):
+        i = 3
+        while i < n-1:
             m[i, i+1] = -1
             m[i, i-1] = -1
+            i += 1
         m[0, 2] = m[2, 0] = -1
         m[1, 3] = m[3, 1] = -1
         m[2, 3] = -1
@@ -250,7 +263,7 @@ class TypeE(Standard_Cartan):
         return m
 
 
-    def basis(self) -> int:
+    def basis(self):
         """
         Returns the number of independent generators of E_n
         """
@@ -260,9 +273,10 @@ class TypeE(Standard_Cartan):
             return 78
         if n == 7:
             return 133
-        return 248
+        if n == 8:
+            return 248
 
-    def dynkin_diagram(self) -> str:
+    def dynkin_diagram(self):
         n = self.n
         diag = " "*8 + str(2) + "\n"
         diag += " "*8 + "0\n"

@@ -4,10 +4,9 @@ This module implements sums and products containing the Kronecker Delta function
 References
 ==========
 
-.. [1] https://mathworld.wolfram.com/KroneckerDelta.html
+.. [1] http://mathworld.wolfram.com/KroneckerDelta.html
 
 """
-from __future__ import annotations
 from .products import product
 from .summations import Sum, summation
 from sympy.core import Add, Mul, S, Dummy
@@ -101,7 +100,9 @@ def _has_simple_delta(expr, index):
         if _is_simple_delta(expr, index):
             return True
         if expr.is_Add or expr.is_Mul:
-            return any(_has_simple_delta(arg, index) for arg in expr.args)
+            for arg in expr.args:
+                if _has_simple_delta(arg, index):
+                    return True
     return False
 
 
@@ -140,7 +141,8 @@ def _remove_multiple_delta(expr):
     if len(solns) == 0:
         return S.Zero
     elif len(solns) == 1:
-        newargs += [KroneckerDelta(k, v) for k, v in solns[0].items()]
+        for key in solns[0].keys():
+            newargs.append(KroneckerDelta(key, solns[0][key]))
         expr2 = expr.func(*newargs)
         if expr != expr2:
             return _remove_multiple_delta(expr2)
@@ -193,9 +195,10 @@ def deltaproduct(f, limit):
         newexpr = f.func(*terms)
         k = Dummy("kprime", integer=True)
         if isinstance(limit[1], int) and isinstance(limit[2], int):
-            result = deltaproduct(newexpr, limit) + sum(deltaproduct(newexpr, (limit[0], limit[1], ik - 1)) *
+            result = deltaproduct(newexpr, limit) + sum([
+                deltaproduct(newexpr, (limit[0], limit[1], ik - 1)) *
                 delta.subs(limit[0], ik) *
-                deltaproduct(newexpr, (limit[0], ik + 1, limit[2])) for ik in range(int(limit[1]), int(limit[2] + 1))
+                deltaproduct(newexpr, (limit[0], ik + 1, limit[2])) for ik in range(int(limit[1]), int(limit[2] + 1))]
             )
         else:
             result = deltaproduct(newexpr, limit) + deltasummation(
@@ -239,7 +242,7 @@ def deltasummation(f, limit, no_piecewise=False):
       We already know we can sum a simplified expression, because only
       simple KroneckerDelta expressions are involved.
 
-      If we could not simplify it, there are two cases:
+      If we couldn't simplify it, there are two cases:
 
       1) The expression is a simple expression: we return the summation,
          taking care if we are dealing with a Derivative or with a proper
@@ -259,7 +262,7 @@ def deltasummation(f, limit, no_piecewise=False):
 
       1) We have a simple KroneckerDelta term, so we return the summation.
 
-      2) We did not have a simple term, but we do have an expression with
+      2) We didn't have a simple term, but we do have an expression with
          simplified KroneckerDelta terms, so we sum this expression.
 
     Examples

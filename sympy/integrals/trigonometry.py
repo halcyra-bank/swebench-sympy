@@ -1,6 +1,5 @@
-from __future__ import annotations
 from sympy.core import cacheit, Dummy, Ne, Integer, Rational, S, Wild
-from sympy.functions import binomial, sin, cos, Piecewise, Abs
+from sympy.functions import binomial, sin, cos, Piecewise
 from .integrals import integrate
 
 # TODO sin(a*x)*cos(b*x) -> sin((a+b)x) + sin((a-b)x) ?
@@ -53,7 +52,7 @@ def trigintegrate(f, x, conds='piecewise'):
     References
     ==========
 
-    .. [1] https://en.wikibooks.org/wiki/Calculus/Integration_techniques
+    .. [1] http://en.wikibooks.org/wiki/Calculus/Integration_techniques
 
     See Also
     ========
@@ -135,8 +134,8 @@ def trigintegrate(f, x, conds='piecewise'):
     # then S   is integrated with recursive formula
 
     # take largest n or m -- to choose simplest substitution
-    n_ = (Abs(n) > Abs(m))
-    m_ = (Abs(m) > Abs(n))
+    n_ = (abs(n) > abs(m))
+    m_ = (abs(m) > abs(n))
     res = S.Zero
 
     if n_:

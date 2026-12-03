@@ -1,17 +1,13 @@
-from __future__ import annotations
 from sympy.core.expr import unchanged
 from sympy.sets import (ConditionSet, Intersection, FiniteSet,
     EmptySet, Union, Contains, ImageSet)
-from sympy.sets.sets import SetKind
 from sympy.core.function import (Function, Lambda)
 from sympy.core.mod import Mod
-from sympy.core.kind import NumberKind
 from sympy.core.numbers import (oo, pi)
 from sympy.core.relational import (Eq, Ne)
 from sympy.core.singleton import S
 from sympy.core.symbol import (Symbol, symbols)
 from sympy.functions.elementary.complexes import Abs
-from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.trigonometric import (asin, sin)
 from sympy.logic.boolalg import And
 from sympy.matrices.dense import Matrix
@@ -148,7 +144,7 @@ def test_as_dummy():
         ).as_dummy() == ConditionSet(_0, _0 < 1, Interval(x, oo))
     assert ConditionSet(x, x < 1, ImageSet(Lambda(y, y**2), S.Integers)
         ).as_dummy() == ConditionSet(
-            _0, _0 < 1, ImageSet(Lambda(_1, _1**2), S.Integers))
+            _0, _0 < 1, ImageSet(Lambda(_0, _0**2), S.Integers))
     e = ConditionSet((x, y), x <= y, S.Reals**2)
     assert e.bound_symbols == [x, y]
     assert e.as_dummy() == ConditionSet((_0, _1), _0 <= _1, S.Reals**2)
@@ -194,12 +190,6 @@ def test_subs_CondSet():
     assert (0, 1) in ConditionSet((x, y), x + y < 3, S.Integers**2)
 
     raises(TypeError, lambda: ConditionSet(n, n < -10, Interval(0, 10)))
-
-    a = Symbol('a')
-    assert ConditionSet(x, a >= 0, Interval(-sqrt(a), sqrt(a))).subs(a, -1) == S.EmptySet
-    assert ConditionSet(x, a >= 0, Interval(-sqrt(a), sqrt(a))).subs(a, 4) == Interval(-2, 2)
-    assert ConditionSet(x, y < 1, S.Integers).subs(y, 2) == S.EmptySet
-    assert ConditionSet(x, y < 1, S.Integers).subs(y, 0) == S.Integers
 
 
 def test_subs_CondSet_tebr():
@@ -270,10 +260,9 @@ def test_contains():
 
 def test_as_relational():
     assert ConditionSet((x, y), x > 1, S.Integers**2).as_relational((x, y)
-        ) == (x > 1) & Contains(x, S.Integers) & Contains(y, S.Integers)
+        ) == (x > 1) & Contains((x, y), S.Integers**2)
     assert ConditionSet(x, x > 1, S.Integers).as_relational(x
         ) == Contains(x, S.Integers) & (x > 1)
-
 
 def test_flatten():
     """Tests whether there is basic denesting functionality"""
@@ -289,14 +278,8 @@ def test_flatten():
     outer = ConditionSet(x, Contains(x, inner), S.Reals)
     assert outer == ConditionSet(x, sin(x) + x > 0, Interval(-1, 1))
 
-
 def test_duplicate():
     from sympy.core.function import BadSignatureError
     # test coverage for line 95 in conditionset.py, check for duplicates in symbols
     dup = symbols('a,a')
     raises(BadSignatureError, lambda: ConditionSet(dup, x < 0))
-
-
-def test_SetKind_ConditionSet():
-    assert ConditionSet(x, Eq(sin(x), 0), Interval(0, 2*pi)).kind is SetKind(NumberKind)
-    assert ConditionSet(x, x < 0).kind is SetKind(NumberKind)

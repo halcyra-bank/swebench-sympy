@@ -1,7 +1,8 @@
-from __future__ import annotations
+from typing import Tuple as tTuple
 
 from .expr_with_intlimits import ExprWithIntLimits
 from .summations import Sum, summation, _dummy_with_inherited_properties_concrete
+from sympy.core.expr import Expr
 from sympy.core.exprtools import factor_terms
 from sympy.core.function import Derivative
 from sympy.core.mul import Mul
@@ -11,10 +12,8 @@ from sympy.functions.combinatorial.factorials import RisingFactorial
 from sympy.functions.elementary.exponential import exp, log
 from sympy.functions.special.tensor_functions import KroneckerDelta
 from sympy.polys import quo, roots
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
+from sympy.simplify.powsimp import powsimp
+from sympy.simplify.simplify import product_simplify
 
 
 class Product(ExprWithIntLimits):
@@ -34,49 +33,44 @@ class Product(ExprWithIntLimits):
     Finite products
     ===============
 
-    For finite products (and products with symbolic limits assumed to be
-    finite), the product
+    For finite products (and products with symbolic limits assumed to be finite)
+    we follow the analogue of the summation convention described by Karr [1],
+    especially definition 3 of section 1.4. The product:
 
     .. math::
 
-        P_a^b = \prod_{a \leq i \leq b} f(i)
+        \prod_{m \leq i < n} f(i)
 
-    has *the obvious meaning* for `a \leq b`, namely:
-
-    .. math::
-
-        P_a^b = \prod_{a \leq i \leq b} f(i) = f(a) f(a+1) \cdot \ldots \cdot f(b-1) f(b) \quad \mathrm{for} \quad a \leq b
-
-    with the lower and upper limit values `f(a)` and `f(b)` included.
-
-    The convention for products is built upon a single, elegant objective:
-    for any product `P_a^b`, the following multiplicative rule must hold true
-    for all integers `a`, `b` and `c`:
+    has *the obvious meaning* for `m < n`, namely:
 
     .. math::
 
-        P_a^{b-1} \cdot P_b^c = P_a^c
+        \prod_{m \leq i < n} f(i) = f(m) f(m+1) \cdot \ldots \cdot f(n-2) f(n-1)
 
-    This property is the multiplicative analogue of the additivity rule for
-    sums.  By enforcing this consistency, the convention naturally extends the
-    definition of a product to cases where the lower bound is not strictly less
-    than the upper bound, i.e. `a \nless b`, resulting in the following
-    generalizations:
+    with the upper limit value `f(n)` excluded. The product over an empty set is
+    one if and only if `m = n`:
 
     .. math::
-        P_b^{b-1} = 1 \quad \mbox{because} \quad P_a^{b-1} \cdot P_b^{b-1} = P_a^{b-1}
 
-    and
+        \prod_{m \leq i < n} f(i) = 1  \quad \mathrm{for} \quad  m = n
 
-    .. math::
-        P_a^b = \frac{1}{P_{b+1}^{a-1}} \quad \mbox{because} \quad P_a^b \cdot P_{b+1}^{a-1} = P_a^{a-1} = 1
-
-    therefore, in case `a > b`:
+    Finally, for all other products over empty sets we assume the following
+    definition:
 
     .. math::
-        P_a^b = \frac{1}{P_{b+1}^{a-1}} = \frac{1}{\prod_{b + 1 \leq i \leq a - 1} f(i)}
 
-    with the lower and upper limit values `f(b)` and `f(a)` excluded.
+        \prod_{m \leq i < n} f(i) = \frac{1}{\prod_{n \leq i < m} f(i)}  \quad \mathrm{for} \quad  m > n
+
+    It is important to note that above we define all products with the upper
+    limit being exclusive. This is in contrast to the usual mathematical notation,
+    but does not affect the product convention. Indeed we have:
+
+    .. math::
+
+        \prod_{m \leq i < n} f(i) = \prod_{i = m}^{n - 1} f(i)
+
+    where the difference in notation is intentional to emphasize the meaning,
+    with limits typeset on the top being inclusive.
 
     Examples
     ========
@@ -124,11 +118,11 @@ class Product(ExprWithIntLimits):
     pi**2*Product(1 - pi**2/(4*k**2), (k, 1, n))/2
     >>> Pe = P.doit()
     >>> Pe
-    pi**2*RisingFactorial(1 - pi/2, n)*RisingFactorial(pi/2 + 1, n)/(2*factorial(n)**2)
+    pi**2*RisingFactorial(1 - pi/2, n)*RisingFactorial(1 + pi/2, n)/(2*factorial(n)**2)
     >>> limit(Pe, n, oo).gammasimp()
     sin(pi**2/2)
     >>> Pe.rewrite(gamma)
-    (-1)**n*pi**2*gamma(pi/2)*gamma(n + pi/2 + 1)/(2*gamma(pi/2 + 1)*gamma(pi/2 - n)*gamma(n + 1)**2)
+    (-1)**n*pi**2*gamma(pi/2)*gamma(n + 1 + pi/2)/(2*gamma(1 + pi/2)*gamma(-n + pi/2)*gamma(n + 1)**2)
 
     Products with the lower limit being larger than the upper one:
 
@@ -192,14 +186,14 @@ class Product(ExprWithIntLimits):
 
     .. [1] Michael Karr, "Summation in Finite Terms", Journal of the ACM,
            Volume 28 Issue 2, April 1981, Pages 305-350
-           https://dl.acm.org/doi/10.1145/322248.322255
+           http://dl.acm.org/citation.cfm?doid=322248.322255
     .. [2] https://en.wikipedia.org/wiki/Multiplication#Capital_Pi_notation
     .. [3] https://en.wikipedia.org/wiki/Empty_product
     """
 
-    __slots__ = ()
+    __slots__ = ('is_commutative',)
 
-    limits: tuple[tuple[Symbol, Expr, Expr]]
+    limits: tTuple[tTuple[Symbol, Expr, Expr]]
 
     def __new__(cls, function, *symbols, **assumptions):
         obj = ExprWithIntLimits.__new__(cls, function, *symbols, **assumptions)
@@ -273,7 +267,6 @@ class Product(ExprWithIntLimits):
                 did = did.xreplace(undo)
             return did
 
-        from sympy.simplify.powsimp import powsimp
         f = self.function
         for index, limit in enumerate(self.limits):
             i, a, b = limit
@@ -292,6 +285,11 @@ class Product(ExprWithIntLimits):
             return f.doit(**hints)
         else:
             return powsimp(f)
+
+    def _eval_adjoint(self):
+        if self.is_commutative:
+            return self.func(self.function.adjoint(), *self.limits)
+        return None
 
     def _eval_conjugate(self):
         return self.func(self.function.conjugate(), *self.limits)
@@ -394,8 +392,7 @@ class Product(ExprWithIntLimits):
             return self._eval_product_direct(term, limits)
 
     def _eval_simplify(self, **kwargs):
-        from sympy.simplify.simplify import product_simplify
-        rv = product_simplify(self, **kwargs)
+        rv = product_simplify(self)
         return rv.doit() if kwargs['doit'] else rv
 
     def _eval_transpose(self):
@@ -547,7 +544,7 @@ class Product(ExprWithIntLimits):
 
         .. [1] Michael Karr, "Summation in Finite Terms", Journal of the ACM,
                Volume 28 Issue 2, April 1981, Pages 305-350
-               https://dl.acm.org/doi/10.1145/322248.322255
+               http://dl.acm.org/citation.cfm?doid=322248.322255
 
         """
         l_indices = list(indices)

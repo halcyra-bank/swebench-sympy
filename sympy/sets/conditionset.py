@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.singleton import S
 from sympy.core.basic import Basic
 from sympy.core.containers import Tuple
@@ -9,9 +8,9 @@ from sympy.core.symbol import Dummy
 from sympy.core.sympify import _sympify
 from sympy.logic.boolalg import And, as_Boolean
 from sympy.utilities.iterables import sift, flatten, has_dups
-from sympy.utilities.exceptions import sympy_deprecation_warning
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 from .contains import Contains
-from .sets import Set, Union, FiniteSet, SetKind
+from .sets import Set, Union, FiniteSet
 
 
 adummy = Dummy('conditionset')
@@ -101,22 +100,12 @@ class ConditionSet(Set):
             condition_orig = condition
             temp = (Eq(lhs, 0) for lhs in condition)
             condition = And(*temp)
-            sympy_deprecation_warning(
-                f"""
-Using a set for the condition in ConditionSet is deprecated. Use a boolean
-instead.
-
-In this case, replace
-
-    {condition_orig}
-
-with
-
-    {condition}
-""",
+            SymPyDeprecationWarning(
+                feature="Using {} for condition".format(condition_orig),
+                issue=17651,
                 deprecated_since_version='1.5',
-                active_deprecations_target="deprecated-conditionset-set",
-                )
+                useinstead="{} for condition".format(condition)
+                ).warn()
 
         condition = as_Boolean(condition)
 
@@ -213,7 +202,7 @@ with
         try:
             lambda_cond = lamda(other)
         except TypeError:
-            return None
+            return Contains(other, self, evaluate=False)
         else:
             return And(base_cond, lambda_cond)
 
@@ -227,16 +216,18 @@ with
 
     def _eval_subs(self, old, new):
         sym, cond, base = self.args
-
-        # Leave bound symbols unchanged in the condition.
-        if sym.subs(old, adummy).has(adummy):
-            return self.func(sym, cond, base.subs(old, new))
-
-        cond = cond.subs(old, new)
-        if cond is S.false:
-            return S.EmptySet
-
-        return self.func(sym, cond, base.subs(old, new))
-
-    def _kind(self):
-        return SetKind(self.sym.kind)
+        dsym = sym.subs(old, adummy)
+        insym = dsym.has(adummy)
+        # prioritize changing a symbol in the base
+        newbase = base.subs(old, new)
+        if newbase != base:
+            if not insym:
+                cond = cond.subs(old, new)
+            return self.func(sym, cond, newbase)
+        if insym:
+            pass  # no change of bound symbols via subs
+        elif getattr(new, '_diff_wrt', False):
+            cond = cond.subs(old, new)
+        else:
+            pass  # let error about the symbol raise from __new__
+        return self.func(sym, cond, base)

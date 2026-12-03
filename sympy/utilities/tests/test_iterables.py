@@ -1,4 +1,3 @@
-from __future__ import annotations
 from textwrap import dedent
 from itertools import islice, product
 
@@ -20,23 +19,14 @@ from sympy.utilities.iterables import (
     prefixes, reshape, rotate_left, rotate_right, runs, sift,
     strongly_connected_components, subsets, take, topological_sort, unflatten,
     uniq, variations, ordered_partitions, rotations, is_palindromic, iterable,
-    NotIterable, multiset_derangements, signed_permutations,
-    sequence_partitions, sequence_partitions_empty)
+    NotIterable, multiset_derangements)
 from sympy.utilities.enumerative import (
     factoring_visitor, multiset_partitions_taocp )
 
 from sympy.core.singleton import S
-from sympy.testing.pytest import raises, warns_deprecated_sympy
+from sympy.testing.pytest import raises
 
 w, x, y, z = symbols('w,x,y,z')
-
-
-def test_deprecated_iterables():
-    from sympy.utilities.iterables import default_sort_key, ordered
-    with warns_deprecated_sympy():
-        assert list(ordered([y, x])) == [x, y]
-    with warns_deprecated_sympy():
-        assert sorted([y, x], key=default_sort_key) == [x, y]
 
 
 def test_is_palindromic():
@@ -377,12 +367,12 @@ def test_multiset_partitions():
            ('m', 'py', 's', 'y'), ('m', 'p', 'syy'),
            ('m', 'p', 'sy', 'y'), ('m', 'p', 's', 'yy'),
            ('m', 'p', 's', 'y', 'y')]
-    assert [tuple("".join(part) for part in p)
-                for p in multiset_partitions('sympy')] == ans
+    assert list(tuple("".join(part) for part in p)
+                for p in multiset_partitions('sympy')) == ans
     factorings = [[24], [8, 3], [12, 2], [4, 6], [4, 2, 3],
                   [6, 2, 2], [2, 2, 2, 3]]
-    assert [factoring_visitor(p, [2,3]) for
-                p in multiset_partitions_taocp([3, 1])] == factorings
+    assert list(factoring_visitor(p, [2,3]) for
+                p in multiset_partitions_taocp([3, 1])) == factorings
 
 
 def test_multiset_combinations():
@@ -476,22 +466,22 @@ def test_partitions():
         assert list(partitions(6, None, 2, size=i)) != ans[i]
         assert list(partitions(6, 2, 0, size=i)) == ans[i]
 
-    assert list(partitions(6, k=2)) == [
+    assert [p for p in partitions(6, k=2)] == [
         {2: 3}, {1: 2, 2: 2}, {1: 4, 2: 1}, {1: 6}]
 
-    assert list(partitions(6, k=3)) == [
+    assert [p for p in partitions(6, k=3)] == [
         {3: 2}, {1: 1, 2: 1, 3: 1}, {1: 3, 3: 1}, {2: 3}, {1: 2, 2: 2},
         {1: 4, 2: 1}, {1: 6}]
 
-    assert list(partitions(8, k=4, m=3)) == [
+    assert [p for p in partitions(8, k=4, m=3)] == [
         {4: 2}, {1: 1, 3: 1, 4: 1}, {2: 2, 4: 1}, {2: 1, 3: 2}] == [
         i for i in partitions(8, k=4, m=3) if all(k <= 4 for k in i)
         and sum(i.values()) <=3]
 
-    assert list(partitions(S(3), m=2)) == [
+    assert [p for p in partitions(S(3), m=2)] == [
         {3: 1}, {1: 1, 2: 1}]
 
-    assert list(partitions(4, k=3)) == [
+    assert [i for i in partitions(4, k=3)] == [
         {1: 1, 3: 1}, {2: 2}, {1: 2, 2: 1}, {1: 4}] == [
         i for i in partitions(4) if all(k <= 3 for k in i)]
 
@@ -570,11 +560,6 @@ def test_derangements():
         'cccabba', 'cccabab', 'cccaabb', 'ccacbba', 'ccacbab',
         'ccacabb', 'cbccbaa', 'cbccaba', 'cbccaab', 'bcccbaa',
         'bcccaba', 'bcccaab']
-    assert [''.join(i) for i in D('books')] == ['kbsoo', 'ksboo',
-        'sbkoo', 'skboo', 'oksbo', 'oskbo', 'okbso', 'obkso', 'oskob',
-        'oksob', 'osbok', 'obsok']
-    assert list(generate_derangements([[3], [2], [2], [1]])) == [
-        [[2], [1], [3], [2]], [[2], [3], [1], [2]]]
 
 
 def test_necklaces():
@@ -595,7 +580,7 @@ def test_necklaces():
 
 
 def test_bracelets():
-    bc = list(bracelets(2, 4))
+    bc = [i for i in bracelets(2, 4)]
     assert Matrix(bc) == Matrix([
         [0, 0],
         [0, 1],
@@ -608,7 +593,7 @@ def test_bracelets():
         [2, 3],
         [3, 3]
         ])
-    bc = list(bracelets(4, 2))
+    bc = [i for i in bracelets(4, 2)]
     assert Matrix(bc) == Matrix([
         [0, 0, 0, 0],
         [0, 0, 0, 1],
@@ -706,30 +691,8 @@ def test_reshape():
         (([1], 2, (3, 4)), ([5], 6, (7, 8)))
     assert reshape(list(range(12)), [2, [3], {2}, (1, (3,), 1)]) == \
         [[0, 1, [2, 3, 4], {5, 6}, (7, (8, 9, 10), 11)]]
-    assert reshape(seq, (0, 4)) == reshape(seq, (4, 0)) == reshape(seq, (4,))
-    for how in [(), [], ((),), ([],), (0,), (1, -1)]:
-        raises(ValueError, lambda: reshape((1,), how))
-        raises(ValueError, lambda: reshape((), how))
     raises(ValueError, lambda: reshape([0, 1], [-1]))
     raises(ValueError, lambda: reshape([0, 1], [3]))
-
-
-def test_reshape_nested_zero_counts():
-    seq = [1, 2, 3, 4]
-    assert reshape(seq, ([0], 4)) == [([], 1, 2, 3, 4)]
-    assert reshape(seq, ((0,), 4)) == [((), 1, 2, 3, 4)]
-    assert reshape(seq, ([0], (0,), 4)) == [([], (), 1, 2, 3, 4)]
-    assert reshape(seq, ([], (), 4)) == [([], (), 1, 2, 3, 4)]
-    assert reshape(seq, (1, [0, (0,)], 1)) == [
-        (1, [()], 2), (3, [()], 4)]
-    assert reshape(tuple(seq), ([0], 2)) == (([], 1, 2), ([], 3, 4))
-    assert reshape([], ([0], 4)) == []
-
-
-def test_reshape_negative_counts():
-    for how in [(-1, 5), (2, -1, 3), (0, -1, 5), ([-1], 5)]:
-        raises(ValueError, lambda: reshape([1, 2, 3, 4], how))
-        raises(ValueError, lambda: reshape([], how))
 
 
 def test_uniq():
@@ -831,8 +794,6 @@ def test_has_dups():
     assert has_dups(set()) is False
     assert has_dups(list(range(3))) is False
     assert has_dups([1, 2, 1]) is True
-    assert has_dups([[1], [1]]) is True
-    assert has_dups([[1], [2]]) is False
 
 
 def test__partition():
@@ -889,20 +850,6 @@ def test_iterable():
 
     assert iterable(Test2()) is True
 
-    # Test that NotIterable properly defines __slots__ so subclasses
-    # with __slots__ do not acquire an unwanted __dict__ (issue 24272)
-    assert NotIterable.__slots__ == ()
-    assert hasattr(NotIterable(), '__dict__') is False
-
-    class TestSlots(NotIterable):
-        __slots__ = ('x',)
-
-    ts = TestSlots()
-    ts.x = 1
-    assert ts.x == 1
-    assert hasattr(ts, '__dict__') is False
-    assert iterable(ts) is False
-
     class Test3:
         pass
 
@@ -923,60 +870,3 @@ def test_iterable():
         _iterable = False
 
     assert iterable(Test6()) is False
-
-
-def test_sequence_partitions():
-    assert list(sequence_partitions([1], 1)) == [[[1]]]
-    assert list(sequence_partitions([1, 2], 1)) == [[[1, 2]]]
-    assert list(sequence_partitions([1, 2], 2)) == [[[1], [2]]]
-    assert list(sequence_partitions([1, 2, 3], 1)) == [[[1, 2, 3]]]
-    assert list(sequence_partitions([1, 2, 3], 2)) == \
-        [[[1], [2, 3]], [[1, 2], [3]]]
-    assert list(sequence_partitions([1, 2, 3], 3)) == [[[1], [2], [3]]]
-
-    # Exceptional cases
-    assert list(sequence_partitions([], 0)) == []
-    assert list(sequence_partitions([], 1)) == []
-    assert list(sequence_partitions([1, 2], 0)) == []
-    assert list(sequence_partitions([1, 2], 3)) == []
-
-
-def test_sequence_partitions_empty():
-    assert list(sequence_partitions_empty([], 1)) == [[[]]]
-    assert list(sequence_partitions_empty([], 2)) == [[[], []]]
-    assert list(sequence_partitions_empty([], 3)) == [[[], [], []]]
-    assert list(sequence_partitions_empty([1], 1)) == [[[1]]]
-    assert list(sequence_partitions_empty([1], 2)) == [[[], [1]], [[1], []]]
-    assert list(sequence_partitions_empty([1], 3)) == \
-        [[[], [], [1]], [[], [1], []], [[1], [], []]]
-    assert list(sequence_partitions_empty([1, 2], 1)) == [[[1, 2]]]
-    assert list(sequence_partitions_empty([1, 2], 2)) == \
-        [[[], [1, 2]], [[1], [2]], [[1, 2], []]]
-    assert list(sequence_partitions_empty([1, 2], 3)) == [
-        [[], [], [1, 2]], [[], [1], [2]], [[], [1, 2], []],
-        [[1], [], [2]], [[1], [2], []], [[1, 2], [], []]
-    ]
-    assert list(sequence_partitions_empty([1, 2, 3], 1)) == [[[1, 2, 3]]]
-    assert list(sequence_partitions_empty([1, 2, 3], 2)) == \
-        [[[], [1, 2, 3]], [[1], [2, 3]], [[1, 2], [3]], [[1, 2, 3], []]]
-    assert list(sequence_partitions_empty([1, 2, 3], 3)) == [
-        [[], [], [1, 2, 3]], [[], [1], [2, 3]],
-        [[], [1, 2], [3]], [[], [1, 2, 3], []],
-        [[1], [], [2, 3]], [[1], [2], [3]],
-        [[1], [2, 3], []], [[1, 2], [], [3]],
-        [[1, 2], [3], []], [[1, 2, 3], [], []]
-    ]
-
-    # Exceptional cases
-    assert list(sequence_partitions([], 0)) == []
-    assert list(sequence_partitions([1], 0)) == []
-    assert list(sequence_partitions([1, 2], 0)) == []
-
-
-def test_signed_permutations():
-    ans = [(0, 1, 1), (0, -1, 1), (0, 1, -1), (0, -1, -1),
-    (1, 0, 1), (-1, 0, 1), (1, 0, -1), (-1, 0, -1),
-    (1, 1, 0), (-1, 1, 0), (1, -1, 0), (-1, -1, 0)]
-    assert list(signed_permutations((0, 1, 1))) == ans
-    assert list(signed_permutations((1, 0, 1))) == ans
-    assert list(signed_permutations((1, 1, 0))) == ans

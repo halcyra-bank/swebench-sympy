@@ -1,13 +1,9 @@
-"""
-.. deprecated:: 1.6
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 
-   sympy.utilities.randtest has been renamed to sympy.core.random.
-"""
-from __future__ import annotations
-from sympy.utilities.exceptions import sympy_deprecation_warning
+SymPyDeprecationWarning(
+    feature="Import sympy.utilities.randtest",
+    useinstead="Import from sympy.core.random",
+    issue=18095,
+    deprecated_since_version="1.6").warn()
 
-sympy_deprecation_warning("The sympy.utilities.randtest submodule is deprecated. Use sympy.core.random instead.",
-    deprecated_since_version="1.6",
-    active_deprecations_target="deprecated-sympy-utilities-submodules")
-
-from sympy.core.random import *  # noqa:F401,F403
+from sympy.core.random import *  # noqa:F401

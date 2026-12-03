@@ -1,15 +1,13 @@
 """Implementation of :class:`Ring` class. """
-from __future__ import annotations
 
 
-from sympy.polys.domains.domain import Domain, Er
+from sympy.polys.domains.domain import Domain
 from sympy.polys.polyerrors import ExactQuotientFailed, NotInvertible, NotReversible
 
 from sympy.utilities import public
 
-
 @public
-class Ring(Domain[Er]):
+class Ring(Domain):
     """Represents a ring domain. """
 
     is_Ring = True

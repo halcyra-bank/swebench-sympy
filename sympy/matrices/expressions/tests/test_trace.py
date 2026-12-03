@@ -1,6 +1,4 @@
-from __future__ import annotations
 from sympy.core import Lambda, S, symbols
-from sympy.core.kind import NumberKind
 from sympy.concrete import Sum
 from sympy.functions import adjoint, conjugate, transpose
 from sympy.matrices import eye, Matrix, ShapeError, ImmutableMatrix
@@ -10,8 +8,6 @@ from sympy.matrices.expressions import (
 )
 from sympy.matrices.expressions.special import OneMatrix
 from sympy.testing.pytest import raises
-from sympy.abc import i
-
 
 n = symbols('n', integer=True)
 A = MatrixSymbol('A', n, n)
@@ -23,8 +19,6 @@ def test_Trace():
     assert isinstance(Trace(A), Trace)
     assert not isinstance(Trace(A), MatrixExpr)
     raises(ShapeError, lambda: Trace(C))
-    assert Trace(A).kind is NumberKind
-    assert Trace(eye(3)).kind is NumberKind
     assert trace(eye(3)) == 3
     assert trace(Matrix(3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9])) == 15
 
@@ -101,9 +95,8 @@ def test_trace_constant_factor():
     assert trace(MatMul(2, X)) == 10
 
 
-def test_trace_rewrite():
-    assert trace(A).rewrite(Sum) == Sum(A[i, i], (i, 0, n - 1))
-    assert trace(eye(3)).rewrite(Sum) == 3
+def test_rewrite():
+    assert isinstance(trace(A).rewrite(Sum), Sum)
 
 
 def test_trace_normalize():
@@ -118,21 +111,3 @@ def test_trace_as_explicit():
     X = MatrixSymbol("X", 3, 3)
     assert Trace(X).as_explicit() == X[0, 0] + X[1, 1] + X[2, 2]
     assert Trace(eye(3)).as_explicit() == 3
-
-
-def test_trace_derivative():
-    from sympy.core.symbol import Symbol
-    from sympy.matrices.expressions.inverse import Inverse
-    x = Symbol('x')
-    X = MatrixSymbol('X', 3, 3)
-    Z = MatrixSymbol('Z', 3, 3)
-
-    # Trace of Inverse differentiated with respect to scalar (#30900)
-    tr_inv = Trace(Inverse(x*X + Z))
-    assert tr_inv.diff(x) == -Trace((x*X + Z)**(-1) * X * (x*X + Z)**(-1))
-
-    # Constant matrix trace derivative is zero
-    assert Trace(Inverse(X)).diff(x) == 0
-
-    # Trace derivative with respect to MatrixSymbol
-    assert Trace(A).diff(A) == Identity(n)

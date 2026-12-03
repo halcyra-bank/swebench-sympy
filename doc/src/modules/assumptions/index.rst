@@ -58,12 +58,12 @@ Contents
 ========
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   ask.rst
-   assume.rst
-   refine.rst
-   predicates.rst
+    ask.rst
+    assume.rst
+    refine.rst
+    predicates.rst
 
 
 Performance improvements

@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-from __future__ import annotations
 
 from sympy.core.function import (Derivative, Function)
 from sympy.core.numbers import oo

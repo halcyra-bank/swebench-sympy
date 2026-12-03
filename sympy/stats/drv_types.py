@@ -12,7 +12,6 @@ Skellam
 YuleSimon
 Zeta
 """
-from __future__ import annotations
 
 
 
@@ -24,7 +23,7 @@ from sympy.core.relational import Eq
 from sympy.core.singleton import S
 from sympy.core.symbol import Dummy
 from sympy.core.sympify import sympify
-from sympy.functions.combinatorial.factorials import (binomial, factorial, FallingFactorial)
+from sympy.functions.combinatorial.factorials import (binomial, factorial)
 from sympy.functions.elementary.exponential import (exp, log)
 from sympy.functions.elementary.integers import floor
 from sympy.functions.elementary.miscellaneous import sqrt
@@ -33,33 +32,8 @@ from sympy.functions.special.bessel import besseli
 from sympy.functions.special.beta_functions import beta
 from sympy.functions.special.hyper import hyper
 from sympy.functions.special.zeta_functions import (polylog, zeta)
-from sympy.polys.polyerrors import PolynomialError
-from sympy.polys.polytools import poly
 from sympy.stats.drv import SingleDiscreteDistribution, SingleDiscretePSpace
 from sympy.stats.rv import _value_check, is_random
-
-
-def _expectation_with_moment_limit(dist, expr, var, limit,
-                                   evaluate=True, **kwargs):
-    # Moments of order n >= limit diverge. The series of the MGF at zero can
-    # still give a finite (even negative) value for them, so return +/-oo by
-    # the sign of the leading coefficient, or leave the sum unevaluated when
-    # that sign is unknown.
-    if evaluate:
-        try:
-            p = poly(expr, var)
-        except PolynomialError:
-            pass
-        else:
-            if not p.is_zero and (limit <= p.degree()) is S.true:
-                lc = p.LC()
-                if lc.is_positive:
-                    return S.Infinity
-                if lc.is_negative:
-                    return S.NegativeInfinity
-                evaluate = False
-    return SingleDiscreteDistribution.expectation(
-        dist, expr, var, evaluate=evaluate, **kwargs)
 
 
 __all__ = ['FlorySchulz',
@@ -186,7 +160,8 @@ def FlorySchulz(name, a):
     Parameters
     ==========
 
-    a : A real number between 0 and 1
+    a
+        A real number between 0 and 1
 
     Returns
     =======
@@ -259,7 +234,7 @@ def Geometric(name, p):
     Parameters
     ==========
 
-    p : A probability between 0 and 1
+    p: A probability between 0 and 1
 
     Returns
     =======
@@ -290,7 +265,7 @@ def Geometric(name, p):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Geometric_distribution
-    .. [2] https://mathworld.wolfram.com/GeometricDistribution.html
+    .. [2] http://mathworld.wolfram.com/GeometricDistribution.html
 
     """
     return rv(name, GeometricDistribution, p)
@@ -345,8 +320,8 @@ def Hermite(name, a1, a2):
     Parameters
     ==========
 
-    a1 : A Positive number greater than equal to 0.
-    a2 : A Positive number greater than equal to 0.
+    a1: A Positive number greater than equal to 0.
+    a2: A Positive number greater than equal to 0.
 
     Returns
     =======
@@ -424,7 +399,7 @@ def Logarithmic(name, p):
     Parameters
     ==========
 
-    p : A value between 0 and 1
+    p: A value between 0 and 1
 
     Returns
     =======
@@ -443,19 +418,19 @@ def Logarithmic(name, p):
     >>> X = Logarithmic("x", p)
 
     >>> density(X)(z)
-    -(1/5)**z/(z*log(4/5))
+    -1/(5**z*z*log(4/5))
 
     >>> E(X)
-    -1/(8*log(2) - 4*log(5))
+    -1/(-4*log(5) + 8*log(2))
 
     >>> variance(X)
-    1/(64*log(2)**2 - 64*log(2)*log(5) + 16*log(5)**2) - 10/(64*log(2) - 32*log(5)) - 1/((4*log(2) - 2*log(5))*(8*log(2) - 4*log(5)))
+    -1/((-4*log(5) + 8*log(2))*(-2*log(5) + 4*log(2))) + 1/(-64*log(2)*log(5) + 64*log(2)**2 + 16*log(5)**2) - 10/(-32*log(5) + 64*log(2))
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Logarithmic_distribution
-    .. [2] https://mathworld.wolfram.com/LogarithmicDistribution.html
+    .. [2] http://mathworld.wolfram.com/LogarithmicDistribution.html
 
     """
     return rv(name, LogarithmicDistribution, p)
@@ -477,19 +452,19 @@ class NegativeBinomialDistribution(SingleDiscreteDistribution):
         r = self.r
         p = self.p
 
-        return binomial(k + r - 1, k) * (1 - p)**k * p**r
+        return binomial(k + r - 1, k) * (1 - p)**r * p**k
 
     def _characteristic_function(self, t):
         r = self.r
         p = self.p
 
-        return (p / (1 - (1 - p) * exp(I*t)))**r
+        return ((1 - p) / (1 - p * exp(I*t)))**r
 
     def _moment_generating_function(self, t):
         r = self.r
         p = self.p
 
-        return (p / (1 - (1 - p) * exp(t)))**r
+        return ((1 - p) / (1 - p * exp(t)))**r
 
 def NegativeBinomial(name, r, p):
     r"""
@@ -501,15 +476,13 @@ def NegativeBinomial(name, r, p):
     The density of the Negative Binomial distribution is given by
 
     .. math::
-        f(k) := \binom{k + r - 1}{k} (1 - p)^k p^r
+        f(k) := \binom{k + r - 1}{k} (1 - p)^r p^k
 
     Parameters
     ==========
 
-    r : A positive value
-        Number of successes until the experiment is stopped.
-    p : A value between 0 and 1
-        Probability of success.
+    r: A positive value
+    p: A value between 0 and 1
 
     Returns
     =======
@@ -523,25 +496,25 @@ def NegativeBinomial(name, r, p):
     >>> from sympy import Symbol, S
 
     >>> r = 5
-    >>> p = S.One / 3
+    >>> p = S.One / 5
     >>> z = Symbol("z")
 
     >>> X = NegativeBinomial("x", r, p)
 
     >>> density(X)(z)
-    (2/3)**z*binomial(z + 4, z)/243
+    1024*binomial(z + 4, z)/(3125*5**z)
 
     >>> E(X)
-    10
+    5/4
 
     >>> variance(X)
-    30
+    25/16
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Negative_binomial_distribution
-    .. [2] https://mathworld.wolfram.com/NegativeBinomialDistribution.html
+    .. [2] http://mathworld.wolfram.com/NegativeBinomialDistribution.html
 
     """
     return rv(name, NegativeBinomialDistribution, r, p)
@@ -568,18 +541,6 @@ class PoissonDistribution(SingleDiscreteDistribution):
     def _moment_generating_function(self, t):
         return exp(self.lamda * (exp(t) - 1))
 
-    def expectation(self, expr, var, evaluate=True, **kwargs):
-        if evaluate:
-            if expr == var:
-                return self.lamda
-            if (
-                isinstance(expr, FallingFactorial)
-                and expr.args[1].is_integer
-                and expr.args[1].is_positive
-                and expr.args[0] == var
-            ):
-                return self.lamda ** expr.args[1]
-        return super().expectation(expr, var, evaluate, **kwargs)
 
 def Poisson(name, lamda):
     r"""
@@ -596,7 +557,7 @@ def Poisson(name, lamda):
     Parameters
     ==========
 
-    lamda : Positive number, a rate
+    lamda: Positive number, a rate
 
     Returns
     =======
@@ -627,7 +588,7 @@ def Poisson(name, lamda):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Poisson_distribution
-    .. [2] https://mathworld.wolfram.com/PoissonDistribution.html
+    .. [2] http://mathworld.wolfram.com/PoissonDistribution.html
 
     """
     return rv(name, PoissonDistribution, lamda)
@@ -679,13 +640,13 @@ def Skellam(name, mu1, mu2):
     The density of the Skellam distribution is given by
 
     .. math::
-        f(k) := e^{-(\mu_1+\mu_2)}\left(\frac{\mu_1}{\mu_2}\right)^{k/2}I_k(2\sqrt{\mu_1\mu_2})
+        f(k) := e^{-(\mu_1+\mu_2)}(\frac{\mu_1}{\mu_2})^{k/2}I_k(2\sqrt{\mu_1\mu_2})
 
     Parameters
     ==========
 
-    mu1 : A non-negative value
-    mu2 : A non-negative value
+    mu1: A non-negative value
+    mu2: A non-negative value
 
     Returns
     =======
@@ -750,10 +711,6 @@ class YuleSimonDistribution(SingleDiscreteDistribution):
         rho = self.rho
         return rho * hyper((1, 1), (rho + 2,), exp(t)) * exp(t) / (rho + 1)
 
-    def expectation(self, expr, var, evaluate=True, **kwargs):
-        return _expectation_with_moment_limit(
-            self, expr, var, self.rho, evaluate, **kwargs)
-
 
 def YuleSimon(name, rho):
     r"""
@@ -770,7 +727,7 @@ def YuleSimon(name, rho):
     Parameters
     ==========
 
-    rho : A positive value
+    rho: A positive value
 
     Returns
     =======
@@ -827,10 +784,6 @@ class ZetaDistribution(SingleDiscreteDistribution):
     def _moment_generating_function(self, t):
         return polylog(self.s, exp(t)) / zeta(self.s)
 
-    def expectation(self, expr, var, evaluate=True, **kwargs):
-        return _expectation_with_moment_limit(
-            self, expr, var, self.s - 1, evaluate, **kwargs)
-
 
 def Zeta(name, s):
     r"""
@@ -847,7 +800,7 @@ def Zeta(name, s):
     Parameters
     ==========
 
-    s : A value greater than 1
+    s: A value greater than 1
 
     Returns
     =======
@@ -872,7 +825,7 @@ def Zeta(name, s):
     pi**4/(90*zeta(5))
 
     >>> variance(X)
-    zeta(3)/zeta(5) - pi**8/(8100*zeta(5)**2)
+    -pi**8/(8100*zeta(5)**2) + zeta(3)/zeta(5)
 
     References
     ==========

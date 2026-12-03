@@ -1,5 +1,3 @@
-.. _module-printing:
-
 ========
 Printing
 ========
@@ -123,20 +121,7 @@ Usage::
 
 .. autofunction:: sympy.printing.codeprinter::cxxcode
 
-.. _printing-llvm:
 
-LLVM JIT Code Printing
-----------------------
-
-The LLVM JIT module uses ``llvmlite`` to compile SymPy expressions into
-native functions for repeated numerical evaluation. Use
-:py:func:`sympy.printing.llvmjitcode.llvm_callable` to compile an expression;
-its documentation below includes examples for direct calls, integration
-callbacks, and expressions returned by
-:py:func:`sympy.simplify.cse_main.cse`.
-
-.. automodule:: sympy.printing.llvmjitcode
-   :members:
 
 RCodePrinter
 ------------
@@ -202,19 +187,19 @@ An example where line wrapping is required:
 
     >>> expr = sqrt(1-x**2).series(x,n=20).removeO()
     >>> print(fcode(expr))
-          -(715.0d0/65536.0d0)*x**18 - (429.0d0/32768.0d0)*x**16 - (33.0d0/
-         @ 2048.0d0)*x**14 - (21.0d0/1024.0d0)*x**12 - (7.0d0/256.0d0)*x**10
-         @ - (5.0d0/128.0d0)*x**8 - (1.0d0/16.0d0)*x**6 - (1.0d0/8.0d0)*x**4
-         @ - (1.0d0/2.0d0)*x**2 + 1
+        -715.0d0/65536.0d0*x**18 - 429.0d0/32768.0d0*x**16 - 33.0d0/
+        @ 2048.0d0*x**14 - 21.0d0/1024.0d0*x**12 - 7.0d0/256.0d0*x**10 -
+        @ 5.0d0/128.0d0*x**8 - 1.0d0/16.0d0*x**6 - 1.0d0/8.0d0*x**4 - 1.0d0
+        @ /2.0d0*x**2 + 1
 
 In case of line wrapping, it is handy to include the assignment so that lines
 are wrapped properly when the assignment part is added.
 
     >>> print(fcode(expr, assign_to="var"))
-          var = -(715.0d0/65536.0d0)*x**18 - (429.0d0/32768.0d0)*x**16 - (
-         @ 33.0d0/2048.0d0)*x**14 - (21.0d0/1024.0d0)*x**12 - (7.0d0/256.0d0
-         @ )*x**10 - (5.0d0/128.0d0)*x**8 - (1.0d0/16.0d0)*x**6 - (1.0d0/
-         @ 8.0d0)*x**4 - (1.0d0/2.0d0)*x**2 + 1
+          var = -715.0d0/65536.0d0*x**18 - 429.0d0/32768.0d0*x**16 - 33.0d0/
+         @ 2048.0d0*x**14 - 21.0d0/1024.0d0*x**12 - 7.0d0/256.0d0*x**10 -
+         @ 5.0d0/128.0d0*x**8 - 1.0d0/16.0d0*x**6 - 1.0d0/8.0d0*x**4 - 1.0d0
+         @ /2.0d0*x**2 + 1
 
 For piecewise functions, the ``assign_to`` option is mandatory:
 
@@ -262,11 +247,11 @@ function.
     >>> print(fcode(x - pi**2 - E))
           parameter (E = 2.7182818284590452d0)
           parameter (pi = 3.1415926535897932d0)
-          x - E - pi**2
+          x - pi**2 - E
     >>> print(fcode(x - pi**2 - E, precision=25))
           parameter (E = 2.718281828459045235360287d0)
           parameter (pi = 3.141592653589793238462643d0)
-          x - E - pi**2
+          x - pi**2 - E
     >>> print(fcode(N(x - pi**2, 25)))
           x - 9.869604401089358618834491d0
 
@@ -277,11 +262,10 @@ to introduce the names of user-defined functions in the Fortran expression.
           1 - mygamma(x)**2
 
 However, when the user_functions argument is not provided, ``fcode`` will
-by default raise an Exception, but if the user intends to provide a function
-with the same name, code can still be generated, by passing the option
-``strict=False``. The code then contains a comment informing the user of the issue:
+generate code which assumes that a function of the same name will be provided
+by the user.  A comment will be added to inform the user of the issue:
 
-    >>> print(fcode(1 - gamma(x)**2, strict=False))
+    >>> print(fcode(1 - gamma(x)**2))
     C     Not supported in Fortran:
     C     gamma
           1 - gamma(x)**2
@@ -304,20 +288,6 @@ translated in pure Fortran and (iii) a string of Fortran code. A few examples:
     (set(), set(), '      1 - sin(x)**2')
     >>> fcode(x - pi**2, human=False)
     ({(pi, '3.1415926535897932d0')}, set(), '      x - pi**2')
-
-SMT-Lib printing
----------------------------------
-
-.. module:: sympy.printing.smtlib
-
-.. autoclass:: sympy.printing.smtlib.SMTLibPrinter
-   :members:
-
-   .. autoattribute:: SMTLibPrinter.printmethod
-
-   .. autoattribute:: SMTLibPrinter._default_settings
-
-.. autofunction:: sympy.printing.smtlib.smtlib_code
 
 Mathematica code printing
 -------------------------
@@ -405,7 +375,7 @@ Rust code printing
 
    .. autoattribute:: RustCodePrinter.printmethod
 
-.. autofunction:: sympy.printing.codeprinter.rust_code
+.. autofunction:: sympy.printing.rust.rust_code
 
 Aesara Code printing
 --------------------
@@ -483,7 +453,7 @@ MathMLPrinter
 
 This class is responsible for MathML printing. See ``sympy.printing.mathml``.
 
-More info on mathml : https://www.w3.org/TR/MathML2
+More info on mathml : http://www.w3.org/TR/MathML2
 
 .. autoclass:: MathMLPrinterBase
    :members:
@@ -544,7 +514,7 @@ Example::
 but for SymPy we don’t actually use ``srepr()`` for ``__repr__`` because it’s
 is so verbose, it is unlikely that anyone would want it called by default.
 Another reason is that lists call repr on their elements, like ``print([a, b, c])``
-calls ``repr(a)``, ``repr(b)``, ``repr(c)``. So if we used srepr for ``__repr__`` any list with
+calls ``repr(a)``, ``repr(b)``, ``repr(c)``. So if we used srepr for `` __repr__`` any list with
 SymPy objects would include the srepr form, even if we used ``str()`` or ``print()``.
 
 

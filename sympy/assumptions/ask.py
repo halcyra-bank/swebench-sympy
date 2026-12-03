@@ -1,5 +1,4 @@
 """Module for querying SymPy objects about assumptions."""
-from __future__ import annotations
 
 from sympy.assumptions.assume import (global_assumptions, Predicate,
         AppliedPredicate)
@@ -8,8 +7,8 @@ from sympy.core import sympify
 from sympy.core.kind import BooleanKind
 from sympy.core.relational import Eq, Ne, Gt, Lt, Ge, Le
 from sympy.logic.inference import satisfiable
-from sympy.logic.boolalg import And
 from sympy.utilities.decorator import memoize_property
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 
 
 # Memoization is necessary for the properties of AssumptionKeys to
@@ -65,18 +64,13 @@ class AssumptionKeys:
 
     @memoize_property
     def transcendental(self):
-        from .handlers.sets import TranscendentalPredicate
+        from .predicates.sets import TranscendentalPredicate
         return TranscendentalPredicate()
 
     @memoize_property
     def integer(self):
         from .handlers.sets import IntegerPredicate
         return IntegerPredicate()
-
-    @memoize_property
-    def noninteger(self):
-        from .predicates.sets import NonIntegerPredicate
-        return NonIntegerPredicate()
 
     @memoize_property
     def rational(self):
@@ -353,55 +347,11 @@ def _extract_all_facts(assump, exprs):
                 else:
                     # If any of the literals doesn't have matching expr don't add the whole clause.
                     break
-            else:
-                # If any of the literals aren't unary predicate don't add the whole clause.
-                break
-
         else:
             if args:
                 facts.add(frozenset(args))
     return CNF(facts)
 
-def _normalize_applied_predicates(expr):
-    # Replace Q.gt(a,b) with Q.lt(b,a)
-    expr = expr.replace(
-        lambda e: hasattr(e, 'function') and e.function == Q.gt,
-        lambda e: Q.lt(e.arguments[1], e.arguments[0])
-    )
-    # Replace Q.ge(a,b) with Q.le(b,a)
-    expr = expr.replace(
-        lambda e: hasattr(e, 'function') and e.function == Q.ge,
-        lambda e: Q.le(e.arguments[1], e.arguments[0])
-    )
-    return expr
-
-def _normalize_relations(expr):
-    def _filter(e):
-        return isinstance(e, (Gt, Ge, Lt, Le, Eq, Ne))
-
-    def _replace(e):
-        a, b = e.args
-        if isinstance(e, Gt):
-            return Q.lt(b, a)
-        elif isinstance(e, Ge):
-            return Q.le(b, a)
-        elif isinstance(e, Lt):
-            return Q.lt(a, b)
-        elif isinstance(e, Le):
-            return Q.le(a, b)
-        elif isinstance(e, Eq):
-            return Q.eq(a, b)
-        elif isinstance(e, Ne):
-            return Q.ne(a, b)
-        return e
-
-    return expr.replace(_filter, _replace)
-
-
-def _normalize_expr(expr):
-    expr = _normalize_relations(expr)
-    expr = _normalize_applied_predicates(expr)
-    return expr
 
 def ask(proposition, assumptions=True, context=global_assumptions):
     """
@@ -413,7 +363,7 @@ def ask(proposition, assumptions=True, context=global_assumptions):
     This function evaluates the proposition to ``True`` or ``False`` if
     the truth value can be determined. If not, it returns ``None``.
 
-    It should be discerned from :func:`~.refine` which, when applied to a
+    It should be discerned from :func:`~.refine()` which, when applied to a
     proposition, simplifies the argument to symbolic ``Boolean`` instead of
     Python built-in ``True``, ``False`` or ``None``.
 
@@ -429,14 +379,14 @@ def ask(proposition, assumptions=True, context=global_assumptions):
     Parameters
     ==========
 
-    proposition : Boolean
+    proposition : Any boolean expression.
         Proposition which will be evaluated to boolean value. If this is
         not ``AppliedPredicate``, it will be wrapped by ``Q.is_true``.
 
-    assumptions : Boolean, optional
+    assumptions : Any boolean expression, optional.
         Local assumptions to evaluate the *proposition*.
 
-    context : AssumptionsContext, optional
+    context : AssumptionsContext, optional.
         Default assumptions to evaluate the *proposition*. By default,
         this is ``sympy.assumptions.global_assumptions`` variable.
 
@@ -494,10 +444,6 @@ def ask(proposition, assumptions=True, context=global_assumptions):
         be determined.
     """
     from sympy.assumptions.satask import satask
-    from sympy.assumptions.lra_satask import lra_satask
-    from sympy.logic.algorithms.lra_theory import UnhandledInput
-
-    assumptions = And(assumptions, *context)
 
     proposition = sympify(proposition)
     assumptions = sympify(assumptions)
@@ -508,17 +454,17 @@ def ask(proposition, assumptions=True, context=global_assumptions):
     if isinstance(assumptions, Predicate) or assumptions.kind is not BooleanKind:
         raise TypeError("assumptions must be a valid logical expression")
 
-    # Normalize both proposition and assumptions
-    proposition = _normalize_expr(proposition)
-    assumptions = _normalize_expr(assumptions)
-
+    binrelpreds = {Eq: Q.eq, Ne: Q.ne, Gt: Q.gt, Lt: Q.lt, Ge: Q.ge, Le: Q.le}
     if isinstance(proposition, AppliedPredicate):
         key, args = proposition.function, proposition.arguments
+    elif proposition.func in binrelpreds:
+        key, args = binrelpreds[type(proposition)], proposition.args
     else:
         key, args = Q.is_true, (proposition,)
 
     # convert local and global assumptions to CNF
     assump_cnf = CNF.from_prop(assumptions)
+    assump_cnf.extend(context)
 
     # extract the relevant facts from assumptions with respect to args
     local_facts = _extract_all_facts(assump_cnf, args)
@@ -531,7 +477,7 @@ def ask(proposition, assumptions=True, context=global_assumptions):
 
     # check the satisfiability of given assumptions
     if local_facts.clauses and satisfiable(enc_cnf) is False:
-        raise ValueError(f"inconsistent assumptions {assumptions}")
+        raise ValueError("inconsistent assumptions %s" % assumptions)
 
     # quick computation for single fact
     res = _ask_single_fact(key, local_facts)
@@ -544,21 +490,13 @@ def ask(proposition, assumptions=True, context=global_assumptions):
         return bool(res)
 
     # using satask (still costly)
-    res = satask(proposition, assumptions=assumptions)
-    if res is not None:
-        return res
-
-    try:
-        res = lra_satask(proposition, assumptions=assumptions)
-    except UnhandledInput:
-        return None
-
+    res = satask(proposition, assumptions=assumptions, context=context)
     return res
 
 
 def _ask_single_fact(key, local_facts):
     """
-    Determine whether the key is directly implied or refuted by any unit clause in local_facts.
+    Compute the truth value of single predicate using assumptions.
 
     Parameters
     ==========
@@ -607,58 +545,79 @@ def _ask_single_fact(key, local_facts):
     >>> _ask_single_fact(key, local_facts)
     False
     """
-    if not local_facts.clauses:
-        return None
+    if local_facts.clauses:
 
-    known_facts_dict = get_known_facts_dict()
-    get_facts = lambda k: known_facts_dict.get(k, (set(), set()))
+        known_facts_dict = get_known_facts_dict()
 
-    for clause in local_facts.clauses:
-        if len(clause) != 1:
-            continue
-        (f,) = clause
-        pred, negated = f.arg, f.is_Not
+        if len(local_facts.clauses) == 1:
+            cl, = local_facts.clauses
+            if len(cl) == 1:
+                f, = cl
+                prop_facts = known_facts_dict.get(key, None)
+                prop_req = prop_facts[0] if prop_facts is not None else set()
+                if f.is_Not and f.arg in prop_req:
+                    # the prerequisite of proposition is rejected
+                    return False
 
-        # Negative literal
-        key_req, _ = get_facts(key)
-        if negated and pred in key_req:
-            # If key implies pred and pred is false,
-            # then key must be false.
-            return False
+        for clause in local_facts.clauses:
+            if len(clause) == 1:
+                f, = clause
+                prop_facts = known_facts_dict.get(f.arg, None) if not f.is_Not else None
+                if prop_facts is None:
+                    continue
 
-        # Positive literal
-        if not negated:
-            req, rej = get_facts(pred)
-            if key in req:
-                # key is implied by pred
-                return True
-            if key in rej:
-                # ~key is implied by pred
-                return False
+                prop_req, prop_rej = prop_facts
+                if key in prop_req:
+                    # assumption implies the proposition
+                    return True
+                elif key in prop_rej:
+                    # proposition rejects the assumption
+                    return False
 
     return None
 
 
-def _ask_recursive(proposition, assumptions=True):
+def register_handler(key, handler):
     """
-    Answers query by relying only on recursive handlers and `_ask_single_fact`
-    and avoiding expensive SAT solver queries.
+    Register a handler in the ask system. key must be a string and handler a
+    class inheriting from AskHandler.
+
+    .. deprecated:: 1.8.
+        Use multipledispatch handler instead. See :obj:`~.Predicate`.
+
     """
-    if isinstance(proposition, AppliedPredicate):
-        key, args = proposition.function, proposition.arguments
+    SymPyDeprecationWarning(
+        feature="register_handler() function",
+        useinstead="multipledispatch handler of Predicate",
+        issue=20873,
+        deprecated_since_version="1.8"
+    ).warn()
+    if isinstance(key, Predicate):
+        key = key.name.name
+    Qkey = getattr(Q, key, None)
+    if Qkey is not None:
+        Qkey.add_handler(handler)
     else:
-        key, args = Q.is_true, (proposition,)
+        setattr(Q, key, Predicate(key, handlers=[handler]))
 
-    assump_cnf = CNF.from_prop(assumptions)
-    local_facts = _extract_all_facts(assump_cnf, args)
 
-    res = _ask_single_fact(key, local_facts)
-    if res is not None:
-        return res
+def remove_handler(key, handler):
+    """
+    Removes a handler from the ask system. Same syntax as register_handler
 
-    res = key(*args)._eval_ask(assumptions)
-    if res is not None:
-        return bool(res)
+    .. deprecated:: 1.8.
+        Use multipledispatch handler instead. See :obj:`~.Predicate`.
+
+    """
+    SymPyDeprecationWarning(
+        feature="remove_handler() function",
+        useinstead="multipledispatch handler of Predicate",
+        issue=20873,
+        deprecated_since_version="1.8"
+    ).warn()
+    if isinstance(key, Predicate):
+        key = key.name.name
+    getattr(Q, key).remove_handler(handler)
 
 
 from sympy.assumptions.ask_generated import (get_all_known_facts,

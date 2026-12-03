@@ -16,19 +16,18 @@ Ray3D
 Segment3D
 
 """
-from __future__ import annotations
 
 from sympy.core.containers import Tuple
 from sympy.core.evalf import N
 from sympy.core.expr import Expr
-from sympy.core.numbers import Rational, oo, Float
+from sympy.core.numbers import Rational, oo
 from sympy.core.relational import Eq
 from sympy.core.singleton import S
 from sympy.core.sorting import ordered
 from sympy.core.symbol import _symbol, Dummy, uniquely_named_symbol
 from sympy.core.sympify import sympify
 from sympy.functions.elementary.piecewise import Piecewise
-from sympy.functions.elementary.trigonometric import (_pi_coeff, acos, tan, atan2)
+from sympy.functions.elementary.trigonometric import (_pi_coeff as pi_coeff, acos, tan, atan2)
 from .entity import GeometryEntity, GeometrySet
 from .exceptions import GeometryError
 from .point import Point, Point3D
@@ -37,15 +36,13 @@ from sympy.logic.boolalg import And
 from sympy.matrices import Matrix
 from sympy.sets.sets import Intersection
 from sympy.simplify.simplify import simplify
-from sympy.solvers.solvers import solve
 from sympy.solvers.solveset import linear_coeffs
+from sympy.utilities.decorator import deprecated
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.utilities.misc import Undecidable, filldedent
 
 
 import random
-
-
-t, u = [Dummy('line_dummy') for i in range(2)]
 
 
 class LinearEntity(GeometrySet):
@@ -202,7 +199,7 @@ class LinearEntity(GeometrySet):
         >>> l1.smallest_angle_between(l2)
         acos(sqrt(2)/3)
         """
-        if not isinstance(l1, LinearEntity) or not isinstance(l2, LinearEntity):
+        if not isinstance(l1, LinearEntity) and not isinstance(l2, LinearEntity):
             raise TypeError('Must pass only LinearEntity objects')
 
         v1, v2 = l1.direction, l2.direction
@@ -223,6 +220,11 @@ class LinearEntity(GeometrySet):
 
         angle : angle in radians
 
+        See Also
+        ========
+
+        angle_between, is_perpendicular, Ray2D.closing_angle
+
         Examples
         ========
 
@@ -234,10 +236,9 @@ class LinearEntity(GeometrySet):
 
         See Also
         ========
-
-        angle_between, is_perpendicular, Ray2D.closing_angle
+        angle_between, Ray2D.closing_angle
         """
-        if not isinstance(l1, LinearEntity) or not isinstance(l2, LinearEntity):
+        if not isinstance(l1, LinearEntity) and not isinstance(l2, LinearEntity):
             raise TypeError('Must pass only LinearEntity objects')
 
         v1, v2 = l1.direction, l2.direction
@@ -306,8 +307,7 @@ class LinearEntity(GeometrySet):
         Parameters
         ==========
 
-        lines
-            A sequence of linear entities.
+        lines : a sequence of linear entities.
 
         Returns
         =======
@@ -368,7 +368,7 @@ class LinearEntity(GeometrySet):
         Examples
         ========
 
-        >>> from sympy import Line
+        >>> from sympy.geometry import Line
         >>> a, b = (1, 1), (1, 3)
         >>> Line(a, b).direction
         Point2D(0, 2)
@@ -530,37 +530,13 @@ class LinearEntity(GeometrySet):
                 coeff = m_rref[0, 2]
                 line_intersection = l1.direction*coeff + self.p1
 
-                # if both are lines, skip a containment check
+                # if we're both lines, we can skip a containment check
                 if isinstance(self, Line) and isinstance(other, Line):
                     return [line_intersection]
 
                 if ((isinstance(self, Line) or
                      self.contains(line_intersection)) and
                         other.contains(line_intersection)):
-                    return [line_intersection]
-                if not self.atoms(Float) and not other.atoms(Float):
-                    # if it can fail when there are no Floats then
-                    # maybe the following parametric check should be
-                    # done
-                    return []
-                # floats may fail exact containment so check that the
-                # arbitrary points, when  equal, both give a
-                # non-negative parameter when the arbitrary point
-                # coordinates are equated
-                tu = solve(self.arbitrary_point(t) - other.arbitrary_point(u),
-                    t, u, dict=True)[0]
-                def ok(p, l):
-                    if isinstance(l, Line):
-                        # p > -oo
-                        return True
-                    if isinstance(l, Ray):
-                        # p >= 0
-                        return p.is_nonnegative
-                    if isinstance(l, Segment):
-                        # 0 <= p <= 1
-                        return p.is_nonnegative and (1 - p).is_nonnegative
-                    raise ValueError("unexpected line type")
-                if ok(tu[t], self) and ok(tu[u], other):
                     return [line_intersection]
                 return []
             else:
@@ -614,7 +590,7 @@ class LinearEntity(GeometrySet):
         False
 
         """
-        if not isinstance(l1, LinearEntity) or not isinstance(l2, LinearEntity):
+        if not isinstance(l1, LinearEntity) and not isinstance(l2, LinearEntity):
             raise TypeError('Must pass only LinearEntity objects')
 
         return l1.direction.is_scalar_multiple(l2.direction)
@@ -662,7 +638,7 @@ class LinearEntity(GeometrySet):
         False
 
         """
-        if not isinstance(l1, LinearEntity) or not isinstance(l2, LinearEntity):
+        if not isinstance(l1, LinearEntity) and not isinstance(l2, LinearEntity):
             raise TypeError('Must pass only LinearEntity objects')
 
         return S.Zero.equals(l1.direction.dot(l2.direction))
@@ -807,20 +783,23 @@ class LinearEntity(GeometrySet):
         Examples
         ========
 
+        >>> from sympy import Point, Line
+        >>> p1, p2, p3 = Point(0, 0), Point(2, 3), Point(-2, 2)
+        >>> l1 = Line(p1, p2)
+        >>> l2 = l1.perpendicular_line(p3)
+        >>> p3 in l2
+        True
+        >>> l1.is_perpendicular(l2)
+        True
         >>> from sympy import Point3D, Line3D
         >>> p1, p2, p3 = Point3D(0, 0, 0), Point3D(2, 3, 4), Point3D(-2, 2, 0)
-        >>> L = Line3D(p1, p2)
-        >>> P = L.perpendicular_line(p3); P
-        Line3D(Point3D(-2, 2, 0), Point3D(4/29, 6/29, 8/29))
-        >>> L.is_perpendicular(P)
+        >>> l1 = Line3D(p1, p2)
+        >>> l2 = l1.perpendicular_line(p3)
+        >>> p3 in l2
+        True
+        >>> l1.is_perpendicular(l2)
         True
 
-        In 3D the, the first point used to define the line is the point
-        through which the perpendicular was required to pass; the
-        second point is (arbitrarily) contained in the given line:
-
-        >>> P.p2 in L
-        True
         """
         p = Point(p, dim=self.ambient_dimension)
         if p in self:
@@ -830,7 +809,7 @@ class LinearEntity(GeometrySet):
     def perpendicular_segment(self, p):
         """Create a perpendicular line segment from `p` to this line.
 
-        The endpoints of the segment are ``p`` and the closest point in
+        The enpoints of the segment are ``p`` and the closest point in
         the line containing self. (If self is not a line, the point might
         not be in self.)
 
@@ -987,8 +966,6 @@ class LinearEntity(GeometrySet):
                 return p1
             projected = other.__class__(p1, p2)
             projected = Intersection(self, projected)
-            if projected.is_empty:
-                return projected
             # if we happen to have intersected in only a point, return that
             if projected.is_FiniteSet and len(projected) == 1:
                 # projected is a set of size 1, so unpack it in `a`
@@ -1037,6 +1014,7 @@ class LinearEntity(GeometrySet):
             rng = random.Random(seed)
         else:
             rng = random
+        t = Dummy()
         pt = self.arbitrary_point(t)
         if isinstance(self, Ray):
             v = abs(rng.gauss(0, 1))
@@ -1065,7 +1043,7 @@ class LinearEntity(GeometrySet):
         Examples
         ========
 
-        >>> from sympy import Point3D, Line3D
+        >>> from sympy.geometry import Point3D, Line3D
         >>> r1 = Line3D(Point3D(0, 0, 0), Point3D(1, 0, 0))
         >>> r2 = Line3D(Point3D(0, 0, 0), Point3D(0, 1, 0))
         >>> r1.bisectors(r2)
@@ -1130,9 +1108,6 @@ class Line(LinearEntity):
     for `Line2D` and the `direction_ratio` argument is only relevant
     for `Line3D`.
 
-    The order of the points will define the direction of the line
-    which is used when calculating the angle between lines.
-
     See Also
     ========
 
@@ -1143,7 +1118,8 @@ class Line(LinearEntity):
     Examples
     ========
 
-    >>> from sympy import Line, Segment, Point, Eq
+    >>> from sympy import Point, Eq
+    >>> from sympy.geometry import Line, Segment
     >>> from sympy.abc import x, y, a, b
 
     >>> L = Line(Point(2,3), Point(3,5))
@@ -1304,6 +1280,10 @@ class Line(LinearEntity):
             return S.Zero
         return self.perpendicular_segment(other).length
 
+    @deprecated(useinstead="equals", issue=12860, deprecated_since_version="1.0")
+    def equal(self, other):
+        return self.equals(other)
+
     def equals(self, other):
         """Returns True if self and other are the same mathematical entities"""
         if not isinstance(other, Line):
@@ -1376,7 +1356,8 @@ class Ray(LinearEntity):
     Examples
     ========
 
-    >>> from sympy import Ray, Point, pi
+    >>> from sympy import Point, pi
+    >>> from sympy.geometry import Ray
     >>> r = Ray(Point(2, 3), Point(3, 5))
     >>> r
     Ray2D(Point2D(2, 3), Point2D(3, 5))
@@ -1608,7 +1589,8 @@ class Segment(LinearEntity):
     Examples
     ========
 
-    >>> from sympy import Point, Segment
+    >>> from sympy import Point
+    >>> from sympy.geometry import Segment
     >>> Segment((1, 0), (1, 1)) # tuples are interpreted as pts
     Segment2D(Point2D(1, 0), Point2D(1, 1))
     >>> s = Segment(Point(4, 3), Point(1, 1))
@@ -1929,25 +1911,17 @@ class LinearEntity2D(LinearEntity):
 
         >>> from sympy import Point, Line
         >>> p1, p2, p3 = Point(0, 0), Point(2, 3), Point(-2, 2)
-        >>> L = Line(p1, p2)
-        >>> P = L.perpendicular_line(p3); P
-        Line2D(Point2D(-2, 2), Point2D(-5, 4))
-        >>> L.is_perpendicular(P)
+        >>> l1 = Line(p1, p2)
+        >>> l2 = l1.perpendicular_line(p3)
+        >>> p3 in l2
+        True
+        >>> l1.is_perpendicular(l2)
         True
 
-        In 2D, the first point of the perpendicular line is the
-        point through which was required to pass; the second
-        point is arbitrarily chosen. To get a line that explicitly
-        uses a point in the line, create a line from the perpendicular
-        segment from the line to the point:
-
-        >>> Line(L.perpendicular_segment(p3))
-        Line2D(Point2D(-2, 2), Point2D(4/13, 6/13))
         """
         p = Point(p, dim=self.ambient_dimension)
         # any two lines in R^2 intersect, so blindly making
         # a line through p in an orthogonal direction will work
-        # and is faster than finding the projection point as in 3D
         return Line(p, p + self.direction.orthogonal_direction)
 
     @property
@@ -2006,7 +1980,8 @@ class Line2D(LinearEntity2D, Line):
     Examples
     ========
 
-    >>> from sympy import Line, Segment, Point
+    >>> from sympy import Point
+    >>> from sympy.geometry import Line, Segment
     >>> L = Line(Point(2,3), Point(3,5))
     >>> L
     Line2D(Point2D(2, 3), Point2D(3, 5))
@@ -2187,7 +2162,8 @@ class Ray2D(LinearEntity2D, Ray):
     Examples
     ========
 
-    >>> from sympy import Point, pi, Ray
+    >>> from sympy import Point, pi
+    >>> from sympy.geometry import Ray
     >>> r = Ray(Point(2, 3), Point(3, 5))
     >>> r
     Ray2D(Point2D(2, 3), Point2D(3, 5))
@@ -2219,8 +2195,7 @@ class Ray2D(LinearEntity2D, Ray):
                 raise ValueError('A Ray requires two distinct points.')
         elif angle is not None and pt is None:
             # we need to know if the angle is an odd multiple of pi/2
-            angle = sympify(angle)
-            c = _pi_coeff(angle)
+            c = pi_coeff(sympify(angle))
             p2 = None
             if c is not None:
                 if c.is_Rational:
@@ -2383,7 +2358,8 @@ class Segment2D(LinearEntity2D, Segment):
     Examples
     ========
 
-    >>> from sympy import Point, Segment
+    >>> from sympy import Point
+    >>> from sympy.geometry import Segment
     >>> Segment((1, 0), (1, 1)) # tuples are interpreted as pts
     Segment2D(Point2D(1, 0), Point2D(1, 1))
     >>> s = Segment(Point(4, 3), Point(1, 1)); s
@@ -2525,7 +2501,8 @@ class Line3D(LinearEntity3D, Line):
     Examples
     ========
 
-    >>> from sympy import Line3D, Point3D
+    >>> from sympy import Point3D
+    >>> from sympy.geometry import Line3D
     >>> L = Line3D(Point3D(2, 3, 4), Point3D(3, 5, 1))
     >>> L
     Line3D(Point3D(2, 3, 4), Point3D(3, 5, 1))
@@ -2550,7 +2527,7 @@ class Line3D(LinearEntity3D, Line):
 
         return LinearEntity3D.__new__(cls, p1, pt, **kwargs)
 
-    def equation(self, x='x', y='y', z='z'):
+    def equation(self, x='x', y='y', z='z', k=None):
         """Return the equations that define the line in 3D.
 
         Parameters
@@ -2579,7 +2556,14 @@ class Line3D(LinearEntity3D, Line):
         (-3*x + 4*y + 3, z)
         >>> solve(eq.subs(z, 0), (x, y, z))
         {x: 4*y/3 + 1}
+
         """
+        if k is not None:
+            SymPyDeprecationWarning(
+                feature="equation() no longer needs 'k'",
+                issue=13742,
+                deprecated_since_version="1.2").warn()
+        from sympy.solvers.solvers import solve
         x, y, z, k = [_symbol(i, real=True) for i in (x, y, z, 'k')]
         p1, p2 = self.points
         d1, d2, d3 = p1.direction_ratio(p2)
@@ -2588,84 +2572,10 @@ class Line3D(LinearEntity3D, Line):
         # eliminate k from equations by solving first eq with k for k
         for i, e in enumerate(eqs):
             if e.has(k):
-                kk = solve(e, k)[0]
+                kk = solve(eqs[i], k)[0]
                 eqs.pop(i)
                 break
         return Tuple(*[i.subs(k, kk).as_numer_denom()[0] for i in eqs])
-
-    def distance(self, other):
-        """
-        Finds the shortest distance between a line and another object.
-
-        Parameters
-        ==========
-
-        Point3D, Line3D, Plane, tuple, list
-
-        Returns
-        =======
-
-        distance
-
-        Notes
-        =====
-
-        This method accepts only 3D entities as it's parameter
-
-        Tuples and lists are converted to Point3D and therefore must be of
-        length 3, 2 or 1.
-
-        NotImplementedError is raised if `other` is not an instance of one
-        of the specified classes: Point3D, Line3D, or Plane.
-
-        Examples
-        ========
-
-        >>> from sympy.geometry import Line3D
-        >>> l1 = Line3D((0, 0, 0), (0, 0, 1))
-        >>> l2 = Line3D((0, 1, 0), (1, 1, 1))
-        >>> l1.distance(l2)
-        1
-
-        The computed distance may be symbolic, too:
-
-        >>> from sympy.abc import x, y
-        >>> l1 = Line3D((0, 0, 0), (0, 0, 1))
-        >>> l2 = Line3D((0, x, 0), (y, x, 1))
-        >>> l1.distance(l2)
-        Abs(x*y)/sqrt(y**2)
-
-        """
-
-        from .plane import Plane  # Avoid circular import
-
-        if isinstance(other, (tuple, list)):
-            try:
-                other = Point3D(other)
-            except ValueError:
-                pass
-
-        if isinstance(other, Point3D):
-            return super().distance(other)
-
-        if isinstance(other, Line3D):
-            if self == other:
-                return S.Zero
-            if self.is_parallel(other):
-                return super().distance(other.p1)
-
-            # Skew lines
-            self_direction = Matrix(self.direction_ratio)
-            other_direction = Matrix(other.direction_ratio)
-            normal = self_direction.cross(other_direction)
-            plane_through_self = Plane(p1=self.p1, normal_vector=normal)
-            return other.p1.distance(plane_through_self)
-
-        if isinstance(other, Plane):
-            return other.distance(self)
-
-        msg = f"{other} has type {type(other)}, which is unsupported"
-        raise NotImplementedError(msg)
 
 
 class Ray3D(LinearEntity3D, Ray):
@@ -2698,7 +2608,8 @@ class Ray3D(LinearEntity3D, Ray):
     Examples
     ========
 
-    >>> from sympy import Point3D, Ray3D
+    >>> from sympy import Point3D
+    >>> from sympy.geometry import Ray3D
     >>> r = Ray3D(Point3D(2, 3, 4), Point3D(3, 5, 0))
     >>> r
     Ray3D(Point3D(2, 3, 4), Point3D(3, 5, 0))
@@ -2855,7 +2766,8 @@ class Segment3D(LinearEntity3D, Segment):
     Examples
     ========
 
-    >>> from sympy import Point3D, Segment3D
+    >>> from sympy import Point3D
+    >>> from sympy.geometry import Segment3D
     >>> Segment3D((1, 0, 0), (1, 1, 1)) # tuples are interpreted as pts
     Segment3D(Point3D(1, 0, 0), Point3D(1, 1, 1))
     >>> s = Segment3D(Point3D(4, 3, 9), Point3D(1, 1, 7)); s

@@ -1,14 +1,10 @@
-from __future__ import annotations
-from math import prod
-
 from sympy.core import S, Integer
-from sympy.core.function import DefinedFunction
+from sympy.core.function import Function
 from sympy.core.logic import fuzzy_not
+from sympy.core.mul import prod
 from sympy.core.relational import Ne
 from sympy.core.sorting import default_sort_key
 from sympy.external.gmpy import SYMPY_INTS
-from sympy.functions.combinatorial.factorials import factorial
-from sympy.functions.elementary.piecewise import Piecewise
 from sympy.utilities.iterables import has_dups
 
 ###############################################################################
@@ -33,6 +29,7 @@ def Eijk(*args, **kwargs):
 
 def eval_levicivita(*args):
     """Evaluate Levi-Civita symbol."""
+    from sympy.functions.combinatorial.factorials import factorial
     n = len(args)
     return prod(
         prod(args[j] - args[i] for j in range(i + 1, n))
@@ -40,7 +37,7 @@ def eval_levicivita(*args):
     # converting factorial(i) to int is slightly faster
 
 
-class LeviCivita(DefinedFunction):
+class LeviCivita(Function):
     """
     Represent the Levi-Civita symbol.
 
@@ -84,11 +81,11 @@ class LeviCivita(DefinedFunction):
         if has_dups(args):
             return S.Zero
 
-    def doit(self, **hints):
+    def doit(self):
         return eval_levicivita(*self.args)
 
 
-class KroneckerDelta(DefinedFunction):
+class KroneckerDelta(Function):
     """
     The discrete, or Kronecker, delta function.
 
@@ -194,7 +191,7 @@ class KroneckerDelta(DefinedFunction):
         # to make KroneckerDelta canonical
         # following lines will check if inputs are in order
         # if not, will return KroneckerDelta with correct order
-        if default_sort_key(j) < default_sort_key(i):
+        if i != min(i, j, key=default_sort_key):
             if delta_range:
                 return cls(j, i, delta_range)
             else:
@@ -471,5 +468,6 @@ class KroneckerDelta(DefinedFunction):
         return self.args[0:2]
 
     def _eval_rewrite_as_Piecewise(self, *args, **kwargs):
+        from sympy.functions.elementary.piecewise import Piecewise
         i, j = args
         return Piecewise((0, Ne(i, j)), (1, True))

@@ -1,9 +1,9 @@
-===================
-System (Docstrings)
-===================
+===========================
+SymbolicSystem (Docstrings)
+===========================
 
-.. autoclass:: sympy.physics.mechanics.system.SymbolicSystem
-   :members:
+SymbolicSystem
+==============
 
-.. autoclass:: sympy.physics.mechanics.system.System
+.. automodule:: sympy.physics.mechanics.system
    :members:

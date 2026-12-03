@@ -1,20 +1,21 @@
-from __future__ import annotations
+from sympy.matrices.common import NonSquareMatrixError
 from .matexpr import MatrixExpr
 from .special import Identity
 from sympy.core import S
+from sympy.core.expr import ExprBuilder
 from sympy.core.cache import cacheit
+from sympy.core.power import Pow
 from sympy.core.sympify import _sympify
 from sympy.matrices import MatrixBase
-from sympy.matrices.exceptions import NonSquareMatrixError
 
 
 class MatPow(MatrixExpr):
-    def __new__(cls, base, exp, evaluate=False, **options) -> MatrixExpr: # type: ignore
+
+    def __new__(cls, base, exp, evaluate=False, **options):
         base = _sympify(base)
         if not base.is_Matrix:
             raise TypeError("MatPow base should be a matrix")
-
-        if base.is_square is False:
+        if not base.is_square:
             raise NonSquareMatrixError("Power of non-square matrix %s" % base)
 
         exp = _sympify(exp)
@@ -56,9 +57,9 @@ class MatPow(MatrixExpr):
                 return MatrixElement(self, i, j)
         return A[i, j]
 
-    def doit(self, **hints):
-        if hints.get('deep', True):
-            base, exp = (arg.doit(**hints) for arg in self.args)
+    def doit(self, **kwargs):
+        if kwargs.get('deep', True):
+            base, exp = [arg.doit(**kwargs) for arg in self.args]
         else:
             base, exp = self.args
 
@@ -78,7 +79,7 @@ class MatPow(MatrixExpr):
             return Identity(base.rows)
         if exp == S.NegativeOne:
             from sympy.matrices.expressions import Inverse
-            return Inverse(base).doit(**hints)
+            return Inverse(base).doit(**kwargs)
 
         eval_power = getattr(base, '_eval_power', None)
         if eval_power is not None:
@@ -88,34 +89,54 @@ class MatPow(MatrixExpr):
 
     def _eval_transpose(self):
         base, exp = self.args
-        return MatPow(base.transpose(), exp)
-
-    def _eval_adjoint(self):
-        base, exp = self.args
-        if exp.is_integer and exp.is_nonnegative:
-            return MatPow(base.adjoint(), exp)
-        return None
-
-    def _eval_conjugate(self):
-        base, exp = self.args
-        if exp.is_integer and exp.is_nonnegative:
-            return MatPow(base.conjugate(), exp)
-        return super()._eval_conjugate()
+        return MatPow(base.T, exp)
 
     def _eval_derivative(self, x):
-        assert not hasattr(x, "shape")
-        # dbase = self.base.diff(x)
-        dexp = self.exp.diff(x)
-        if dexp != 0:
-            return None
-        if self.exp.is_Integer:
-            if self.exp > 0:
-                from sympy import MatMul
-                return MatMul.fromiter(self.base for _ in range(self.exp))._eval_derivative(x)
-            elif self.exp == 0:
-                from .special import ZeroMatrix
-                return ZeroMatrix(*self.base.shape)
-        return None
+        return Pow._eval_derivative(self, x)
+
+    def _eval_derivative_matrix_lines(self, x):
+        from sympy.tensor.array.expressions.array_expressions import ArrayContraction
+        from ...tensor.array.expressions.array_expressions import ArrayTensorProduct
+        from .matmul import MatMul
+        from .inverse import Inverse
+        exp = self.exp
+        if self.base.shape == (1, 1) and not exp.has(x):
+            lr = self.base._eval_derivative_matrix_lines(x)
+            for i in lr:
+                subexpr = ExprBuilder(
+                    ArrayContraction,
+                    [
+                        ExprBuilder(
+                            ArrayTensorProduct,
+                            [
+                                Identity(1),
+                                i._lines[0],
+                                exp*self.base**(exp-1),
+                                i._lines[1],
+                                Identity(1),
+                            ]
+                        ),
+                        (0, 3, 4), (5, 7, 8)
+                    ],
+                    validator=ArrayContraction._validate
+                )
+                i._first_pointer_parent = subexpr.args[0].args
+                i._first_pointer_index = 0
+                i._second_pointer_parent = subexpr.args[0].args
+                i._second_pointer_index = 4
+                i._lines = [subexpr]
+            return lr
+        if (exp > 0) == True:
+            newexpr = MatMul.fromiter([self.base for i in range(exp)])
+        elif (exp == -1) == True:
+            return Inverse(self.base)._eval_derivative_matrix_lines(x)
+        elif (exp < 0) == True:
+            newexpr = MatMul.fromiter([Inverse(self.base) for i in range(-exp)])
+        elif (exp == 0) == True:
+            return self.doit()._eval_derivative_matrix_lines(x)
+        else:
+            raise NotImplementedError("cannot evaluate %s derived by %s" % (self, x))
+        return newexpr._eval_derivative_matrix_lines(x)
 
     def _eval_inverse(self):
         return MatPow(self.base, -self.exp)

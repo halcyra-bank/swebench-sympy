@@ -1,9 +1,7 @@
 """Euclidean algorithms, GCDs, LCMs and polynomial remainder sequences. """
 
-from __future__ import annotations
 
-from typing import overload, Literal, TYPE_CHECKING
-
+from sympy.ntheory import nextprime
 from sympy.polys.densearith import (
     dup_sub_mul,
     dup_neg, dmp_neg,
@@ -17,12 +15,9 @@ from sympy.polys.densearith import (
     dup_prem, dmp_prem,
     dup_mul_ground, dmp_mul_ground,
     dmp_mul_term,
-    dup_exquo_ground,
-    dmp_quo_ground,
-    dmp_exquo_ground,
+    dup_quo_ground, dmp_quo_ground,
     dup_max_norm, dmp_max_norm)
 from sympy.polys.densebasic import (
-    dup, dmp, _dup, _dmp,
     dup_strip, dmp_raise,
     dmp_zero, dmp_one, dmp_ground,
     dmp_one_p, dmp_zero_p,
@@ -50,12 +45,10 @@ from sympy.polys.polyerrors import (
     NotInvertible,
     DomainError)
 
-if TYPE_CHECKING:
-    from sympy.polys.domains.field import Field
-    from sympy.polys.domains.domain import Domain, Er, Ef
 
 
-def dup_half_gcdex(f: dup[Ef], g: dup[Ef], K: Field[Ef]) -> tuple[dup[Ef], dup[Ef]]:
+
+def dup_half_gcdex(f, g, K):
     """
     Half extended Euclidean algorithm in `F[x]`.
 
@@ -77,9 +70,6 @@ def dup_half_gcdex(f: dup[Ef], g: dup[Ef], K: Field[Ef]) -> tuple[dup[Ef], dup[E
     if not K.is_Field:
         raise DomainError("Cannot compute half extended GCD over %s" % K)
 
-    a: dup[Ef]
-    b: dup[Ef]
-
     a, b = [K.one], []
 
     while g:
@@ -87,7 +77,7 @@ def dup_half_gcdex(f: dup[Ef], g: dup[Ef], K: Field[Ef]) -> tuple[dup[Ef], dup[E
         f, g = g, r
         a, b = b, dup_sub_mul(a, q, b, K)
 
-    a = dup_exquo_ground(a, dup_LC(f, K), K)
+    a = dup_quo_ground(a, dup_LC(f, K), K)
     f = dup_monic(f, K)
 
     return a, f
@@ -110,7 +100,7 @@ def dmp_half_gcdex(f, g, u, K):
         raise MultivariatePolynomialError(f, g)
 
 
-def dup_gcdex(f: dup[Ef], g: dup[Ef], K: Field[Ef]) -> tuple[dup[Ef], dup[Ef], dup[Ef]]:
+def dup_gcdex(f, g, K):
     """
     Extended Euclidean algorithm in `F[x]`.
 
@@ -137,9 +127,7 @@ def dup_gcdex(f: dup[Ef], g: dup[Ef], K: Field[Ef]) -> tuple[dup[Ef], dup[Ef], d
     return s, t, h
 
 
-def dmp_gcdex(
-    f: dmp[Ef], g: dmp[Ef], u: int, K: Field[Ef]
-) -> tuple[dmp[Ef], dmp[Ef], dmp[Ef]]:
+def dmp_gcdex(f, g, u, K):
     """
     Extended Euclidean algorithm in `F[X]`.
 
@@ -156,7 +144,7 @@ def dmp_gcdex(
         raise MultivariatePolynomialError(f, g)
 
 
-def dup_invert(f: dup[Ef], g: dup[Ef], K: Field[Ef]) -> dup[Ef]:
+def dup_invert(f, g, K):
     """
     Compute multiplicative inverse of `f` modulo `g` in `F[x]`.
 
@@ -187,7 +175,7 @@ def dup_invert(f: dup[Ef], g: dup[Ef], K: Field[Ef]) -> dup[Ef]:
         raise NotInvertible("zero divisor")
 
 
-def dmp_invert(f: dmp[Ef], g: dmp[Ef], u: int, K: Field[Ef]) -> dmp[Ef]:
+def dmp_invert(f, g, u, K):
     """
     Compute multiplicative inverse of `f` modulo `g` in `F[X]`.
 
@@ -204,7 +192,7 @@ def dmp_invert(f: dmp[Ef], g: dmp[Ef], u: int, K: Field[Ef]) -> dmp[Ef]:
         raise MultivariatePolynomialError(f, g)
 
 
-def dup_euclidean_prs(f: dup[Ef], g: dup[Ef], K: Domain[Ef]) -> list[dup[Ef]]:
+def dup_euclidean_prs(f, g, K):
     """
     Euclidean polynomial remainder sequence (PRS) in `K[x]`.
 
@@ -244,7 +232,7 @@ def dup_euclidean_prs(f: dup[Ef], g: dup[Ef], K: Domain[Ef]) -> list[dup[Ef]]:
     return prs
 
 
-def dmp_euclidean_prs(f: dmp[Ef], g: dmp[Ef], u: int, K: Domain[Ef]) -> list[dmp[Ef]]:
+def dmp_euclidean_prs(f, g, u, K):
     """
     Euclidean polynomial remainder sequence (PRS) in `K[X]`.
 
@@ -301,7 +289,7 @@ def dup_primitive_prs(f, g, K):
     return prs
 
 
-def dmp_primitive_prs(f: dmp[Ef], g: dmp[Ef], u: int, K: Domain[Ef]) -> list[dmp[Ef]]:
+def dmp_primitive_prs(f, g, u, K):
     """
     Primitive polynomial remainder sequence (PRS) in `K[X]`.
 
@@ -318,7 +306,7 @@ def dmp_primitive_prs(f: dmp[Ef], g: dmp[Ef], u: int, K: Domain[Ef]) -> list[dmp
         raise MultivariatePolynomialError(f, g)
 
 
-def dup_inner_subresultants(f: dup[Er], g: dup[Er], K: Domain[Er]):
+def dup_inner_subresultants(f, g, K):
     """
     Subresultant PRS algorithm in `K[x]`.
 
@@ -383,7 +371,7 @@ def dup_inner_subresultants(f: dup[Er], g: dup[Er], K: Domain[Er]):
         b = -lc * c**d
 
         h = dup_prem(f, g, K)
-        h = dup_exquo_ground(h, b, K)
+        h = dup_quo_ground(h, b, K)
 
         lc = dup_LC(g, K)
 
@@ -497,12 +485,12 @@ def dmp_inner_subresultants(f, g, u, K):
 
     v = u - 1
     if dmp_zero_p(g, u):
-        return [f], [dmp_ground(K.one, v, K)]
+        return [f], [dmp_ground(K.one, v)]
 
     R = [f, g]
     d = n - m
 
-    b = dmp_pow(dmp_ground(-K.one, v, K), d + 1, v, K)
+    b = dmp_pow(dmp_ground(-K.one, v), d + 1, v, K)
 
     h = dmp_prem(f, g, u, K)
     h = dmp_mul_term(h, b, 0, u, K)
@@ -510,7 +498,7 @@ def dmp_inner_subresultants(f, g, u, K):
     lc = dmp_LC(g, K)
     c = dmp_pow(lc, d, v, K)
 
-    S = [dmp_ground(K.one, v, K), c]
+    S = [dmp_ground(K.one, v), c]
     c = dmp_neg(c, v, K)
 
     while not dmp_zero_p(h, u):
@@ -592,12 +580,12 @@ def dmp_prs_resultant(f, g, u, K):
         return dup_prs_resultant(f, g, K)
 
     if dmp_zero_p(f, u) or dmp_zero_p(g, u):
-        return (dmp_zero(u - 1, K), [])
+        return (dmp_zero(u - 1), [])
 
     R, S = dmp_inner_subresultants(f, g, u, K)
 
     if dmp_degree(R[-1], u) > 0:
-        return (dmp_zero(u - 1, K), R)
+        return (dmp_zero(u - 1), R)
 
     return S[-1], R
 
@@ -633,7 +621,7 @@ def dmp_zz_modular_resultant(f, g, p, u, K):
     B = n*M + m*N
 
     D, a = [K.one], -K.one
-    r = dmp_zero(v, K)
+    r = dmp_zero(v)
 
     while dup_degree(D) <= B:
         while True:
@@ -654,8 +642,8 @@ def dmp_zz_modular_resultant(f, g, p, u, K):
         e = dmp_eval(r, a, v, K)
 
         if not v:
-            R = dup_strip([R], K)
-            e = dup_strip([e], K)
+            R = dup_strip([R])
+            e = dup_strip([e])
         else:
             R = [R]
             e = [e]
@@ -702,7 +690,7 @@ def dmp_zz_collins_resultant(f, g, u, K):
     m = dmp_degree(g, u)
 
     if n < 0 or m < 0:
-        return dmp_zero(u - 1, K)
+        return dmp_zero(u - 1)
 
     A = dmp_max_norm(f, u, K)
     B = dmp_max_norm(g, u, K)
@@ -713,9 +701,7 @@ def dmp_zz_collins_resultant(f, g, u, K):
     v = u - 1
 
     B = K(2)*K.factorial(K(n + m))*A**m*B**n
-    r, p, P = dmp_zero(v, K), K.one, K.one
-
-    from sympy.ntheory import nextprime
+    r, p, P = dmp_zero(v), K.one, K.one
 
     while P <= B:
         p = K(nextprime(p))
@@ -762,7 +748,7 @@ def dmp_qq_collins_resultant(f, g, u, K0):
     m = dmp_degree(g, u)
 
     if n < 0 or m < 0:
-        return dmp_zero(u - 1, K0)
+        return dmp_zero(u - 1)
 
     K1 = K0.get_ring()
 
@@ -777,28 +763,10 @@ def dmp_qq_collins_resultant(f, g, u, K0):
 
     c = K0.convert(cf**m * cg**n, K1)
 
-    return dmp_exquo_ground(r, c, u - 1, K0)
+    return dmp_quo_ground(r, c, u - 1, K0)
 
 
-@overload
-def dmp_resultant(
-    f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er], includePRS: Literal[False] = ...
-) -> dmp[Er] | Er: ...
-
-
-@overload
-def dmp_resultant(
-    f: dmp[Er],
-    g: dmp[Er],
-    u: int,
-    K: Domain[Er],
-    includePRS: Literal[True],
-) -> tuple[dmp[Er] | Er, list[dmp[Er]]]: ...
-
-
-def dmp_resultant(
-    f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er], includePRS: bool = False
-) -> dmp[Er] | Er | tuple[dmp[Er] | Er, list[dmp[Er]]]:
+def dmp_resultant(f, g, u, K, includePRS=False):
     """
     Computes resultant of two polynomials in `K[X]`.
 
@@ -878,7 +846,7 @@ def dmp_discriminant(f, u, K):
     d, v = dmp_degree(f, u), u - 1
 
     if d <= 0:
-        return dmp_zero(v, K)
+        return dmp_zero(v)
     else:
         s = (-1)**((d*(d - 1)) // 2)
         c = dmp_LC(f, K)
@@ -929,14 +897,14 @@ def _dmp_rr_trivial_gcd(f, g, u, K):
         return tuple(dmp_zeros(3, u, K))
     elif zero_f:
         if K.is_nonnegative(dmp_ground_LC(g, u, K)):
-            return g, dmp_zero(u, K), dmp_one(u, K)
+            return g, dmp_zero(u), dmp_one(u, K)
         else:
-            return dmp_neg(g, u, K), dmp_zero(u, K), dmp_ground(-K.one, u, K)
+            return dmp_neg(g, u, K), dmp_zero(u), dmp_ground(-K.one, u)
     elif zero_g:
         if K.is_nonnegative(dmp_ground_LC(f, u, K)):
-            return f, dmp_one(u, K), dmp_zero(u, K)
+            return f, dmp_one(u, K), dmp_zero(u)
         else:
-            return dmp_neg(f, u, K), dmp_ground(-K.one, u, K), dmp_zero(u, K)
+            return dmp_neg(f, u, K), dmp_ground(-K.one, u), dmp_zero(u)
     elif if_contain_one:
         return dmp_one(u, K), f, g
     elif query('USE_SIMPLIFY_GCD'):
@@ -954,12 +922,12 @@ def _dmp_ff_trivial_gcd(f, g, u, K):
         return tuple(dmp_zeros(3, u, K))
     elif zero_f:
         return (dmp_ground_monic(g, u, K),
-                dmp_zero(u, K),
-                dmp_ground(dmp_ground_LC(g, u, K), u, K))
+                dmp_zero(u),
+                dmp_ground(dmp_ground_LC(g, u, K), u))
     elif zero_g:
         return (dmp_ground_monic(f, u, K),
-                dmp_ground(dmp_ground_LC(f, u, K), u, K),
-                dmp_zero(u, K))
+                dmp_ground(dmp_ground_LC(f, u, K), u),
+                dmp_zero(u))
     elif query('USE_SIMPLIFY_GCD'):
         return _dmp_simplify_gcd(f, g, u, K)
     else:
@@ -1099,13 +1067,11 @@ def dmp_rr_prs_gcd(f, g, u, K):
     h = dmp_subresultants(F, G, u, K)[-1]
     c, _, _ = dmp_rr_prs_gcd(fc, gc, u - 1, K)
 
+    if K.is_negative(dmp_ground_LC(h, u, K)):
+        h = dmp_neg(h, u, K)
+
     _, h = dmp_primitive(h, u, K)
     h = dmp_mul_term(h, c, 0, u, K)
-
-    unit = K.canonical_unit(dmp_ground_LC(h, u, K))
-
-    if unit != K.one:
-        h = dmp_mul_ground(h, unit, u, K)
 
     cff = dmp_quo(f, h, u, K)
     cfg = dmp_quo(g, h, u, K)
@@ -1230,7 +1196,7 @@ def dup_zz_heu_gcd(f, g, K):
 
     x = max(min(B, 99*K.sqrt(B)),
             2*min(f_norm // abs(dup_LC(f, K)),
-                  g_norm // abs(dup_LC(g, K))) + 4)
+                  g_norm // abs(dup_LC(g, K))) + 2)
 
     for i in range(0, HEU_GCD_MAX):
         ff = dup_eval(f, x, K)
@@ -1355,7 +1321,7 @@ def dmp_zz_heu_gcd(f, g, u, K):
 
     x = max(min(B, 99*K.sqrt(B)),
             2*min(f_norm // abs(dmp_ground_LC(f, u, K)),
-                  g_norm // abs(dmp_ground_LC(g, u, K))) + 4)
+                  g_norm // abs(dmp_ground_LC(g, u, K))) + 2)
 
     for i in range(0, HEU_GCD_MAX):
         ff = dmp_eval(f, x, u, K)
@@ -1520,19 +1486,7 @@ def dup_inner_gcd(f, g, K):
     (x - 1, x + 1, x - 2)
 
     """
-    # XXX: This used to check for K.is_Exact but leads to awkward results when
-    # the domain is something like RR[z] e.g.:
-    #
-    # >>> g, p, q = Poly(1, x).cancel(Poly(51.05*x*y - 1.0, x))
-    # >>> g
-    # 1.0
-    # >>> p
-    # Poly(17592186044421.0, x, domain='RR[y]')
-    # >>> q
-    # Poly(898081097567692.0*y*x - 17592186044421.0, x, domain='RR[y]'))
-    #
-    # Maybe it would be better to flatten into multivariate polynomials first.
-    if K.is_RR or K.is_CC:
+    if not K.is_Exact:
         try:
             exact = K.get_exact()
         except DomainError:
@@ -1684,9 +1638,6 @@ def dup_rr_lcm(f, g, K):
     x**3 - 2*x**2 - x + 2
 
     """
-    if not f or not g:
-        return dmp_zero(0, K)
-
     fc, f = dup_primitive(f, K)
     gc, g = dup_primitive(g, K)
 
@@ -1695,9 +1646,7 @@ def dup_rr_lcm(f, g, K):
     h = dup_quo(dup_mul(f, g, K),
                 dup_gcd(f, g, K), K)
 
-    u = K.canonical_unit(dup_LC(h, K))
-
-    return dup_mul_ground(h, c*u, K)
+    return dup_mul_ground(h, c, K)
 
 
 def dup_ff_lcm(f, g, K):
@@ -1717,9 +1666,6 @@ def dup_ff_lcm(f, g, K):
     x**3 + 7/2*x**2 + 3*x
 
     """
-    if not f or not g:
-        return dmp_zero(0, K)
-
     h = dup_quo(dup_mul(f, g, K),
                 dup_gcd(f, g, K), K)
 
@@ -1763,9 +1709,6 @@ def dmp_rr_lcm(f, g, u, K):
     x**3 + 2*x**2*y + x*y**2
 
     """
-    if dmp_zero_p(f, u) or dmp_zero_p(g, u):
-        return dmp_zero(u, K)
-
     fc, f = dmp_ground_primitive(f, u, K)
     gc, g = dmp_ground_primitive(g, u, K)
 
@@ -1794,9 +1737,6 @@ def dmp_ff_lcm(f, g, u, K):
     x**3 + 4*x**2*y + 4*x*y**2
 
     """
-    if dmp_zero_p(f, u) or dmp_zero_p(g, u):
-        return dmp_zero(u, K)
-
     h = dmp_quo(dmp_mul(f, g, u, K),
                 dmp_gcd(f, g, u, K), u, K)
 
@@ -1882,21 +1822,7 @@ def dmp_primitive(f, u, K):
         return cont, [ dmp_quo(c, cont, v, K) for c in f ]
 
 
-@overload
-def dup_cancel(
-    f: dup[Er], g: dup[Er], K: Domain[Er], include: Literal[True] = ...
-) -> tuple[dup[Er], dup[Er]]: ...
-
-
-@overload
-def dup_cancel(
-    f: dup[Er], g: dup[Er], K: Domain[Er], include: Literal[False]
-) -> tuple[Er, Er, dup[Er], dup[Er]]: ...
-
-
-def dup_cancel(
-    f: dup[Er], g: dup[Er], K: Domain[Er], include: bool = True
-) -> tuple[dup[Er], dup[Er]] | tuple[Er, Er, dup[Er], dup[Er]]:
+def dup_cancel(f, g, K, include=True):
     """
     Cancel common factors in a rational function `f/g`.
 
@@ -1910,29 +1836,10 @@ def dup_cancel(
     (2*x + 2, x - 1)
 
     """
-    if include:
-        F, G = dmp_cancel(_dmp(f), _dmp(g), 0, K, include=True)
-        return _dup(F), _dup(G)
-    else:
-        cf, cg, F, G = dmp_cancel(_dmp(f), _dmp(g), 0, K, include=False)
-        return cf, cg, _dup(F), _dup(G)
+    return dmp_cancel(f, g, 0, K, include=include)
 
 
-@overload
-def dmp_cancel(
-    f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er], include: Literal[True] = ...
-) -> tuple[dmp[Er], dmp[Er]]: ...
-
-
-@overload
-def dmp_cancel(
-    f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er], include: Literal[False]
-) -> tuple[Er, Er, dmp[Er], dmp[Er]]: ...
-
-
-def dmp_cancel(
-    f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er], include: bool = True
-) -> tuple[dmp[Er], dmp[Er]] | tuple[Er, Er, dmp[Er], dmp[Er]]:
+def dmp_cancel(f, g, u, K, include=True):
     """
     Cancel common factors in a rational function `f/g`.
 

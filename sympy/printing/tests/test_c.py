@@ -1,6 +1,5 @@
-from __future__ import annotations
 from sympy.core import (
-    S, pi, oo, Symbol, symbols, Rational, Integer, Float, Function, Mod, GoldenRatio, EulerGamma, Catalan,
+    S, pi, oo, symbols, Rational, Integer, Float, Mod, GoldenRatio, EulerGamma, Catalan,
     Lambda, Dummy, nan, Mul, Pow, UnevaluatedExpr
 )
 from sympy.core.relational import (Eq, Ge, Gt, Le, Lt, Ne)
@@ -12,15 +11,14 @@ from sympy.functions import (
 from sympy.sets import Range
 from sympy.logic import ITE, Implies, Equivalent
 from sympy.codegen import For, aug_assign, Assignment
-from sympy.testing.pytest import raises, XFAIL
-from sympy.printing.codeprinter import PrintMethodNotImplementedError
+from sympy.testing.pytest import raises, XFAIL, warns_deprecated_sympy
 from sympy.printing.c import C89CodePrinter, C99CodePrinter, get_math_macros
 from sympy.codegen.ast import (
     AddAugmentedAssignment, Element, Type, FloatType, Declaration, Pointer, Variable, value_const, pointer_const,
     While, Scope, Print, FunctionPrototype, FunctionDefinition, FunctionCall, Return,
-    real, float32, float64, float80, float128, intc, Comment, CodeBlock, stderr, QuotedString
+    real, float32, float64, float80, float128, intc, Comment, CodeBlock
 )
-from sympy.codegen.cfunctions import expm1, log1p, exp2, log2, fma, log10, Cbrt, hypot, Sqrt, isnan, isinf
+from sympy.codegen.cfunctions import expm1, log1p, exp2, log2, fma, log10, Cbrt, hypot, Sqrt
 from sympy.codegen.cnodes import restrict
 from sympy.utilities.lambdify import implemented_function
 from sympy.tensor import IndexedBase, Idx
@@ -50,7 +48,7 @@ def test_ccode_Pow():
     assert ccode(x**(y**3)) == "pow(x, pow(y, 3))"
     g = implemented_function('g', Lambda(x, 2*x))
     assert ccode(1/(g(x)*3.5)**(x - y**x)/(x**2 + y)) == \
-        'pow(3.5*2*x, pow(y, x) - x)/(pow(x, 2) + y)'
+        "pow(3.5*2*x, -x + pow(y, x))/(pow(x, 2) + y)"
     assert ccode(x**-1.0) == '1.0/x'
     assert ccode(x**Rational(2, 3)) == 'pow(x, 2.0/3.0)'
     assert ccode(x**Rational(2, 3), type_aliases={real: float80}) == 'powl(x, 2.0L/3.0L)'
@@ -90,6 +88,7 @@ def test_ccode_constants_mathh():
     assert ccode(oo) == "INFINITY"
     assert ccode(-oo, standard='c99') == "-INFINITY"
     assert ccode(pi, type_aliases={real: float80}) == "M_PIl"
+
 
 
 def test_ccode_constants_other():
@@ -141,13 +140,12 @@ def test_ccode_inline_function():
 
 def test_ccode_exceptions():
     assert ccode(gamma(x), standard='C99') == "tgamma(x)"
-    with raises(PrintMethodNotImplementedError):
-        ccode(gamma(x), standard='C89')
-    with raises(PrintMethodNotImplementedError):
-        ccode(gamma(x), standard='C89', allow_unknown_functions=False)
-
-    ccode(gamma(x), standard='C89', allow_unknown_functions=True)
-
+    gamma_c89 = ccode(gamma(x), standard='C89')
+    assert 'not supported in c' in gamma_c89.lower()
+    gamma_c89 = ccode(gamma(x), standard='C89', allow_unknown_functions=False)
+    assert 'not supported in c' in gamma_c89.lower()
+    gamma_c89 = ccode(gamma(x), standard='C89', allow_unknown_functions=True)
+    assert 'not supported in c' not in gamma_c89.lower()
 
 
 def test_ccode_functions2():
@@ -164,14 +162,11 @@ def test_ccode_functions2():
     assert ccode(Mod(-3, -7, evaluate=False)) == '(-3) % (-7)'
     assert ccode(-Mod(3, 7, evaluate=False)) == '-(3 % 7)'
     assert ccode(r*Mod(p1, p2)) == 'r*(p1 % p2)'
-    assert ccode(-r*Mod(p1, p2)) == '-r*(p1 % p2)'
-    assert ccode(-2*Mod(p1, p2)) == '-2*(p1 % p2)'
-    assert ccode(-p1/Mod(p1, p2)) == '-p1/(p1 % p2)'
     assert ccode(Mod(p1, p2)**s) == 'pow(p1 % p2, s)'
     n = symbols('n', integer=True, negative=True)
     assert ccode(Mod(-n, p2)) == '(-n) % p2'
-    assert ccode(fibonacci(n)) == '((1.0/5.0)*pow(2, -n)*sqrt(5)*(pow(sqrt(5) + 1, n) - pow(1 - sqrt(5), n)))'
-    assert ccode(lucas(n)) == '(pow(2, -n)*(pow(1 - sqrt(5), n) + pow(sqrt(5) + 1, n)))'
+    assert ccode(fibonacci(n)) == '(1.0/5.0)*pow(2, -n)*sqrt(5)*(-pow(1 - sqrt(5), n) + pow(1 + sqrt(5), n))'
+    assert ccode(lucas(n)) == 'pow(2, -n)*(pow(1 - sqrt(5), n) + pow(1 + sqrt(5), n))'
 
 
 def test_ccode_user_functions():
@@ -184,15 +179,6 @@ def test_ccode_user_functions():
     assert ccode(ceiling(x), user_functions=custom_functions) == "ceil(x)"
     assert ccode(Abs(x), user_functions=custom_functions) == "fabs(x)"
     assert ccode(Abs(n), user_functions=custom_functions) == "abs(n)"
-
-    expr = Symbol('a')
-    muladd = Function('muladd')
-    for i in range(0, 100):
-        # the large number of terms acts as a regression test for gh-23839
-        expr = muladd(Rational(1, 2), Symbol(f'a{i}'), expr)
-    out = ccode(expr, user_functions={'muladd':'muladd'})
-    assert 'a99' in out
-    assert out.count('muladd') == 100
 
 
 def test_ccode_boolean():
@@ -269,12 +255,12 @@ def test_ccode_sinc():
     from sympy.functions.elementary.trigonometric import sinc
     expr = sinc(x)
     assert ccode(expr) == (
-            "(((x != 0) ? (\n"
+            "((x != 0) ? (\n"
             "   sin(x)/x\n"
             ")\n"
             ": (\n"
             "   1\n"
-            ")))")
+            "))")
 
 
 def test_ccode_Piecewise_deep():
@@ -574,11 +560,7 @@ def test_Matrix_printing():
 
 def test_sparse_matrix():
     # gh-15791
-    with raises(PrintMethodNotImplementedError):
-        ccode(SparseMatrix([[1, 2, 3]]))
-
-    assert 'Not supported in C' in C89CodePrinter({'strict': False}).doprint(SparseMatrix([[1, 2, 3]]))
-
+    assert 'Not supported in C' in ccode(SparseMatrix([[1, 2, 3]]))
 
 
 def test_ccode_reserved_words():
@@ -629,7 +611,6 @@ def test_C89CodePrinter():
     assert c89printer.standard == 'C89'
     assert 'void' in c89printer.reserved_words
     assert 'template' not in c89printer.reserved_words
-    assert c89printer.doprint(log10(x)) == 'log10(x)'
 
 
 def test_C99CodePrinter():
@@ -653,16 +634,16 @@ def test_C99CodePrinter():
 
 @XFAIL
 def test_C99CodePrinter__precision_f80():
-    f80_printer = C99CodePrinter({"type_aliases": {real: float80}})
-    assert f80_printer.doprint(sin(x + Float('2.1'))) == 'sinl(x + 2.1L)'
+    f80_printer = C99CodePrinter(dict(type_aliases={real: float80}))
+    assert f80_printer.doprint(sin(x+Float('2.1'))) == 'sinl(x + 2.1L)'
 
 
 def test_C99CodePrinter__precision():
     n = symbols('n', integer=True)
     p = symbols('p', integer=True, positive=True)
-    f32_printer = C99CodePrinter({"type_aliases": {real: float32}})
-    f64_printer = C99CodePrinter({"type_aliases": {real: float64}})
-    f80_printer = C99CodePrinter({"type_aliases": {real: float80}})
+    f32_printer = C99CodePrinter(dict(type_aliases={real: float32}))
+    f64_printer = C99CodePrinter(dict(type_aliases={real: float64}))
+    f80_printer = C99CodePrinter(dict(type_aliases={real: float80}))
     assert f32_printer.doprint(sin(x+2.1)) == 'sinf(x + 2.1F)'
     assert f64_printer.doprint(sin(x+2.1)) == 'sin(x + 2.1000000000000001)'
     assert f80_printer.doprint(sin(x+Float('2.0'))) == 'sinl(x + 2.0L)'
@@ -678,8 +659,8 @@ def test_C99CodePrinter__precision():
         check(expm1(x*4.0), 'expm1{s}(4.0{S}*x)')
         check(Mod(p, 2), 'p % 2')
         check(Mod(2*p + 3, 3*p + 5, evaluate=False), '(2*p + 3) % (3*p + 5)')
-        check(Mod(x + 2.0, 3.0), 'fmod{s}(x + 2.0{S}, 3.0{S})')
-        check(Mod(x, 2.0*x + 3.0), 'fmod{s}(x, 2.0{S}*x + 3.0{S})')
+        check(Mod(x + 2.0, 3.0), 'fmod{s}(1.0{S}*x + 2.0{S}, 3.0{S})')
+        check(Mod(x, 2.0*x + 3.0), 'fmod{s}(1.0{S}*x, 2.0{S}*x + 3.0{S})')
         check(log(x/2), 'log{s}((1.0{S}/2.0{S})*x)')
         check(log10(3*x/2), 'log10{s}((3.0{S}/2.0{S})*x)')
         check(log2(x*8.0), 'log2{s}(8.0{S}*x)')
@@ -710,8 +691,8 @@ def test_C99CodePrinter__precision():
         check(gamma(x), 'tgamma{s}(x)')
         check(loggamma(x), 'lgamma{s}(x)')
 
-        check(ceiling(x + 2.), "ceil{s}(x) + 2")
-        check(floor(x + 2.), "floor{s}(x) + 2")
+        check(ceiling(x + 2.), "ceil{s}(x + 2.0{S})")
+        check(floor(x + 2.), "floor{s}(x + 2.0{S})")
         check(fma(x, y, -z), 'fma{s}(x, y, -z)')
         check(Max(x, 8.0, x**4.0), 'fmax{s}(8.0{S}, fmax{s}(x, pow{s}(x, 4.0{S})))')
         check(Min(x, 2.0), 'fmin{s}(2.0{S}, x)')
@@ -758,18 +739,18 @@ def test_ccode_Declaration():
 def test_C99CodePrinter_custom_type():
     # We will look at __float128 (new in glibc 2.26)
     f128 = FloatType('_Float128', float128.nbits, float128.nmant, float128.nexp)
-    p128 = C99CodePrinter({
-        "type_aliases": {real: f128},
-        "type_literal_suffixes": {f128: 'Q'},
-        "type_func_suffixes": {f128: 'f128'},
-        "type_math_macro_suffixes": {
+    p128 = C99CodePrinter(dict(
+        type_aliases={real: f128},
+        type_literal_suffixes={f128: 'Q'},
+        type_func_suffixes={f128: 'f128'},
+        type_math_macro_suffixes={
             real: 'f128',
             f128: 'f128'
         },
-        "type_macros": {
+        type_macros={
             f128: ('__STDC_WANT_IEC_60559_TYPES_EXT__',)
         }
-    })
+    ))
     assert p128.doprint(x) == 'x'
     assert not p128.headers
     assert not p128.libraries
@@ -833,10 +814,7 @@ def test_ccode_Type():
 
 
 def test_ccode_codegen_ast():
-    # Note that C only allows comments of the form /* ... */, double forward
-    # slash is not standard C, and some C compilers will grind to a halt upon
-    # encountering them.
-    assert ccode(Comment("this is a comment")) == "/* this is a comment */"  # not //
+    assert ccode(Comment("this is a comment")) == "// this is a comment"
     assert ccode(While(abs(x) > 1, [aug_assign(x, '-', 1)])) == (
         'while (fabs(x) > 1) {\n'
         '   x -= 1;\n'
@@ -859,17 +837,21 @@ def test_ccode_codegen_ast():
     block = CodeBlock(
         x,
         Print([x, y], "%d %d"),
-        Print([QuotedString('hello'), y], "%s %d", file=stderr),
         FunctionCall('pwer', [x]),
         Return(x),
     )
     assert ccode(block) == '\n'.join([
         'x;',
         'printf("%d %d", x, y);',
-        'fprintf(stderr, "%s %d", "hello", y);',
         'pwer(x);',
         'return x;',
     ])
+
+def test_ccode_submodule():
+    # Test the compatibility sympy.printing.ccode module imports
+    with warns_deprecated_sympy():
+        import sympy.printing.ccode # noqa:F401
+
 
 def test_ccode_UnevaluatedExpr():
     assert ccode(UnevaluatedExpr(y * x) + z) == "z + x*y"
@@ -886,7 +868,3 @@ def test_ccode_UnevaluatedExpr():
 def test_ccode_array_like_containers():
     assert ccode([2,3,4]) == "{2, 3, 4}"
     assert ccode((2,3,4)) == "{2, 3, 4}"
-
-def test_ccode__isinf_isnan():
-    assert ccode(isinf(x)) == 'isinf(x)'
-    assert ccode(isnan(x)) == 'isnan(x)'

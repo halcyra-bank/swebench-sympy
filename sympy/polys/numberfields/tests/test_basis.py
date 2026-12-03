@@ -1,9 +1,7 @@
-from __future__ import annotations
-from sympy.abc import x
+from sympy.abc import theta, x
 from sympy.core import S
-from sympy.core.numbers import AlgebraicNumber, pi
+from sympy.core.numbers import AlgebraicNumber
 from sympy.functions.elementary.miscellaneous import sqrt
-from sympy.functions.elementary.trigonometric import cos
 from sympy.polys import Poly, cyclotomic_poly
 from sympy.polys.domains import QQ
 from sympy.polys.matrices import DomainMatrix, DM
@@ -12,9 +10,10 @@ from sympy.testing.pytest import raises
 
 
 def test_round_two():
-    # Poly must be irreducible, and over ZZ or QQ:
+    # Poly must be monic, irreducible, and over ZZ:
+    raises(ValueError, lambda: round_two(Poly(3 * x ** 2 + 1)))
     raises(ValueError, lambda: round_two(Poly(x ** 2 - 1)))
-    raises(ValueError, lambda: round_two(Poly(x ** 2 + sqrt(2))))
+    raises(ValueError, lambda: round_two(Poly(x ** 2 + QQ(1, 2))))
 
     # Test on many fields:
     cases = (
@@ -60,13 +59,9 @@ def test_round_two():
         (x**3 + 9 * x**2 + 6 * x - 8, DM([(1, 0, 0), (0, (1, 2), (1, 2)), (0, 0, 1)], QQ).transpose(), 3969),
         # F = 2^2 * 3^2 * 7
         (x**3 + 15 * x**2 - 9 * x + 13, DM([((1, 6), (1, 3), (1, 6)), (0, 1, 0), (0, 0, 1)], QQ).transpose(), -5292),
-        # Polynomial need not be monic
-        (5*x**3 + 5*x**2 - 10 * x + 40, DM([[1, 0, 0], [0, 1, 0], [0, (1, 2), (1, 2)]], QQ).transpose(), -503),
-        # Polynomial can have non-integer rational coeffs
-        (QQ(5, 3)*x**3 + QQ(5, 3)*x**2 - QQ(10, 3)*x + QQ(40, 3), DM([[1, 0, 0], [0, 1, 0], [0, (1, 2), (1, 2)]], QQ).transpose(), -503),
     )
     for f, B_exp, d_exp in cases:
-        K = QQ.alg_field_from_poly(f)
+        K = QQ.algebraic_field((f, theta))
         B = K.maximal_order().QQ_matrix
         d = K.discriminant()
         assert d == d_exp
@@ -83,12 +78,5 @@ def test_AlgebraicField_integral_basis():
     B2 = k.integral_basis(fmt='alg')
     assert B0 == [k([1]), k([S.Half, S.Half])]
     assert B1 == [1, S.Half + alpha/2]
-    assert B2 == [k.ext.field_element([1]),
-                  k.ext.field_element([S.Half, S.Half])]
-
-
-def test_round_two_hnf_modulus_issue_30613():
-    K = QQ.algebraic_field(sqrt(2), sqrt(5))
-    assert K.discriminant() == 2**6 * 5**2
-    K = QQ.algebraic_field(sqrt(2), 2*cos(2*pi/7))
-    assert K.discriminant() == 2**9 * 7**4
+    assert B2 == [alpha.field_element([1]),
+                  alpha.field_element([S.Half, S.Half])]

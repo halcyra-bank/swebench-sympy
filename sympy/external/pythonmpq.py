@@ -29,12 +29,13 @@ case we do not bother implementing e.g. __mod__ so that we can be sure we
 are not using it when gmpy2 is installed either.
 """
 
-from __future__ import annotations
+
 import operator
 from math import gcd
 from decimal import Decimal
 from fractions import Fraction
 import sys
+from typing import Tuple as tTuple, Type
 
 
 # Used for __hash__
@@ -118,12 +119,6 @@ class PythonMPQ:
         """Convert to float (approximately)"""
         return self.numerator / self.denominator
 
-    def __floor__(self):
-        return self.numerator // self.denominator
-
-    def __ceil__(self):
-        return -((-self.numerator) // self.denominator)
-
     def __bool__(self):
         """True/False if nonzero/zero"""
         return bool(self.numerator)
@@ -138,16 +133,37 @@ class PythonMPQ:
         else:
             return NotImplemented
 
-    def __hash__(self):
-        """hash - same as mpq/Fraction"""
-        try:
-            dinv = pow(self.denominator, -1, _PyHASH_MODULUS)
-        except ValueError:
-            hash_ = _PyHASH_INF
-        else:
-            hash_ = hash(hash(abs(self.numerator)) * dinv)
-        result = hash_ if self.numerator >= 0 else -hash_
-        return -2 if result == -1 else result
+    # The hashing algorithm for Fraction changed in Python 3.8
+
+    if sys.version_info >= (3, 8):
+        #
+        # Hash for Python 3.8 onwards
+        #
+        def __hash__(self):
+            """hash - same as mpq/Fraction"""
+            try:
+                dinv = pow(self.denominator, -1, _PyHASH_MODULUS)
+            except ValueError:
+                hash_ = _PyHASH_INF
+            else:
+                hash_ = hash(hash(abs(self.numerator)) * dinv)
+            result = hash_ if self.numerator >= 0 else -hash_
+            return -2 if result == -1 else result
+
+    else:
+        #
+        # Hash for Python < 3.7
+        #
+        def __hash__(self):
+            """hash - same as mpq/Fraction"""
+            # This is from fractions.py in the stdlib.
+            dinv = pow(self.denominator, _PyHASH_MODULUS - 2, _PyHASH_MODULUS)
+            if not dinv:
+                hash_ = _PyHASH_INF
+            else:
+                hash_ = abs(self.numerator) * dinv % _PyHASH_MODULUS
+            result = hash_ if self >= 0 else -hash_
+            return -2 if result == -1 else result
 
     def __reduce__(self):
         """Deconstruct for pickling"""
@@ -336,7 +352,7 @@ class PythonMPQ:
         else:
             return NotImplemented
 
-    _compatible_types: tuple[type, ...] = ()
+    _compatible_types: tTuple[Type, ...] = ()
 
 #
 # These are the types that PythonMPQ will interoperate with for operations

@@ -1,5 +1,4 @@
 """Implementation of :class:`PythonRationalField` class. """
-from __future__ import annotations
 
 
 from sympy.polys.domains.groundtypes import PythonInteger, PythonRational, SymPyRational
@@ -15,9 +14,9 @@ class PythonRationalField(RationalField):
     installed. Elements are instances of :ref:`MPQ`.
     """
 
-    dtype = PythonRational # type: ignore
-    zero = dtype(0) # type: ignore
-    one = dtype(1) # type: ignore
+    dtype = PythonRational
+    zero = dtype(0)
+    one = dtype(1)
     alias = 'QQ_python'
 
     def __init__(self):

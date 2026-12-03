@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.add import Add
 from sympy.core.containers import Tuple
 from sympy.core.expr import Expr
@@ -167,7 +166,7 @@ class Tr(Expr):
         expr_kind = expr.kind
         return expr_kind.element_kind
 
-    def doit(self, **hints):
+    def doit(self, **kwargs):
         """ Perform the trace operation.
 
         #TODO: Current version ignores the indices set for partial trace.

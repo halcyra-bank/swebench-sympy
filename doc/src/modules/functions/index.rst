@@ -19,7 +19,7 @@ Contents
 ========
 
 .. toctree::
-   :titlesonly:
+   :maxdepth: 2
 
    elementary.rst
    combinatorial.rst

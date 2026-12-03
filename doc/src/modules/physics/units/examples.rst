@@ -1,6 +1,6 @@
-=============
-More examples
-=============
+========
+Examples
+========
 
 In the following sections we give few examples of what can be done with this
 module.
@@ -38,9 +38,9 @@ should be :math:`L^3 M^{-1} T^{-2}`.
     >>> F
     Dimension(acceleration*mass)
     >>> dimsys_SI.get_dimensional_dependencies(F)
-    {Dimension(length): 1, Dimension(mass, M): 1, Dimension(time): -2}
+    {'length': 1, 'mass': 1, 'time': -2}
     >>> dimsys_SI.get_dimensional_dependencies(force)
-    {Dimension(length): 1, Dimension(mass): 1, Dimension(time): -2}
+    {'length': 1, 'mass': 1, 'time': -2}
 
     Dimensions cannot compared directly, even if in the SI convention they are
     the same:

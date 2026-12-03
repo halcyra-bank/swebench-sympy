@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.singleton import S
 from sympy.sets.sets import Set
 from sympy.calculus.singularities import singularities
@@ -7,10 +6,9 @@ from sympy.core.function import Lambda, FunctionClass, diff, expand_mul
 from sympy.core.numbers import Float, oo
 from sympy.core.symbol import Dummy, symbols, Wild
 from sympy.functions.elementary.exponential import exp, log
-from sympy.functions.elementary.trigonometric import sin, cos
 from sympy.functions.elementary.miscellaneous import Min, Max
 from sympy.logic.boolalg import true
-from sympy.multipledispatch import Dispatcher
+from sympy.multipledispatch import dispatch
 from sympy.sets import (imageset, Interval, FiniteSet, Union, ImageSet,
     Intersection, Range, Complement)
 from sympy.sets.sets import EmptySet, is_function_invertible_in_set
@@ -22,19 +20,17 @@ _x, _y = symbols("x y")
 
 FunctionUnion = (FunctionClass, Lambda)
 
-_set_function = Dispatcher('_set_function')
 
-
-@_set_function.register(FunctionClass, Set)
-def _(f, x):
+@dispatch(FunctionClass, Set)  # type: ignore # noqa:F811
+def _set_function(f, x): # noqa:F811
     return None
 
-@_set_function.register(FunctionUnion, FiniteSet)
-def _(f, x):
+@dispatch(FunctionUnion, FiniteSet)  # type: ignore # noqa:F811
+def _set_function(f, x): # noqa:F811
     return FiniteSet(*map(f, x))
 
-@_set_function.register(Lambda, Interval)
-def _(f, x):
+@dispatch(Lambda, Interval)  # type: ignore # noqa:F811
+def _set_function(f, x): # noqa:F811
     from sympy.solvers.solveset import solveset
     from sympy.series import limit
     # TODO: handle functions with infinitely many solutions (eg, sin, tan)
@@ -75,11 +71,7 @@ def _(f, x):
 
     try:
         from sympy.polys.polyutils import _nsort
-        sing = singularities(expr, var, x)
-        # Do not try to enumerate infinitely many or unresolved singularities.
-        if not sing.is_finite_set:
-            return
-        sing = list(sing)
+        sing = list(singularities(expr, var, x))
         if len(sing) > 1:
             sing = _nsort(sing)
     except NotImplementedError:
@@ -95,32 +87,30 @@ def _(f, x):
         _end = f(x.end)
 
     if len(sing) == 0:
-        soln_expr = solveset(diff(expr, var), var, x)
+        soln_expr = solveset(diff(expr, var), var)
         if not (isinstance(soln_expr, FiniteSet)
                 or soln_expr is S.EmptySet):
             return
         solns = list(soln_expr)
 
-        critical_values = [f(i) for i in solns if i.is_real and i in x]
-        start, end = Min(_start, _end, *critical_values), Max(
-            _start, _end, *critical_values)
+        extr = [_start, _end] + [f(i) for i in solns
+                                 if i.is_real and i in x]
+        start, end = Min(*extr), Max(*extr)
 
-        # A bound is open only when it is not attained at any included
-        # endpoint or interior critical point.
-        attained = list(critical_values)
-        if not x.left_open:
-            attained.append(_start)
-        if not x.right_open:
-            attained.append(_end)
-        left_open = all(start != value for value in attained)
-        right_open = all(end != value for value in attained)
-
-        if start == end and start in (S.Infinity, S.NegativeInfinity):
-            return FiniteSet(start)
-
-        if (start is S.NegativeInfinity and end is S.Infinity
-                and expr.has(S.Infinity, S.NegativeInfinity)):
-            return None
+        left_open, right_open = False, False
+        if _start <= _end:
+            # the minimum or maximum value can occur simultaneously
+            # on both the edge of the interval and in some interior
+            # point
+            if start == _start and start not in solns:
+                left_open = x.left_open
+            if end == _end and end not in solns:
+                right_open = x.right_open
+        else:
+            if start == _end and start not in solns:
+                left_open = x.right_open
+            if end == _start and end not in solns:
+                right_open = x.left_open
 
         return Interval(start, end, left_open, right_open)
     else:
@@ -130,38 +120,36 @@ def _(f, x):
                     for i in range(0, len(sing) - 1)]) + \
             imageset(f, Interval(sing[-1], x.end, True, x.right_open))
 
-@_set_function.register(FunctionClass, Interval)
-def _(f, x):
+@dispatch(FunctionClass, Interval)  # type: ignore # noqa:F811
+def _set_function(f, x): # noqa:F811
     if f == exp:
         return Interval(exp(x.start), exp(x.end), x.left_open, x.right_open)
     elif f == log:
         return Interval(log(x.start), log(x.end), x.left_open, x.right_open)
-    elif f in (sin, cos):
-        return imageset(f, x)
     return ImageSet(Lambda(_x, f(_x)), x)
 
-@_set_function.register(FunctionUnion, Union)
-def _(f, x):
+@dispatch(FunctionUnion, Union)  # type: ignore # noqa:F811
+def _set_function(f, x): # noqa:F811
     return Union(*(imageset(f, arg) for arg in x.args))
 
-@_set_function.register(FunctionUnion, Intersection)
-def _(f, x):
+@dispatch(FunctionUnion, Intersection)  # type: ignore # noqa:F811
+def _set_function(f, x): # noqa:F811
     # If the function is invertible, intersect the maps of the sets.
     if is_function_invertible_in_set(f, x):
         return Intersection(*(imageset(f, arg) for arg in x.args))
     else:
         return ImageSet(Lambda(_x, f(_x)), x)
 
-@_set_function.register(FunctionUnion, EmptySet)
-def _(f, x):
+@dispatch(FunctionUnion, EmptySet)  # type: ignore # noqa:F811
+def _set_function(f, x): # noqa:F811
     return x
 
-@_set_function.register(FunctionUnion, Set)
-def _(f, x):
+@dispatch(FunctionUnion, Set)  # type: ignore # noqa:F811
+def _set_function(f, x): # noqa:F811
     return ImageSet(Lambda(_x, f(_x)), x)
 
-@_set_function.register(FunctionUnion, Range)
-def _(f, self):
+@dispatch(FunctionUnion, Range)  # type: ignore # noqa:F811
+def _set_function(f, self): # noqa:F811
     if not self:
         return S.EmptySet
     if not isinstance(f.expr, Expr):
@@ -184,8 +172,8 @@ def _(f, self):
     if F != expr:
         return imageset(x, F, Range(self.size))
 
-@_set_function.register(FunctionUnion, Integers)
-def _(f, self):
+@dispatch(FunctionUnion, Integers)  # type: ignore # noqa:F811
+def _set_function(f, self): # noqa:F811
     expr = f.expr
     if not isinstance(expr, Expr):
         return
@@ -237,8 +225,8 @@ def _(f, self):
         return ImageSet(Lambda(n, expr), S.Integers)
 
 
-@_set_function.register(FunctionUnion, Naturals)
-def _(f, self):
+@dispatch(FunctionUnion, Naturals)  # type: ignore # noqa:F811
+def _set_function(f, self): # noqa:F811
     expr = f.expr
     if not isinstance(expr, Expr):
         return
@@ -264,8 +252,8 @@ def _(f, self):
             return Range(c, -oo, step)
 
 
-@_set_function.register(FunctionUnion, Reals)
-def _(f, self):
+@dispatch(FunctionUnion, Reals)  # type: ignore # noqa:F811
+def _set_function(f, self): # noqa:F811
     expr = f.expr
     if not isinstance(expr, Expr):
         return

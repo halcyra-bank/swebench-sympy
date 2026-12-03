@@ -1,20 +1,22 @@
-from __future__ import annotations
 from sympy.core import S
-from sympy.core.expr import Expr
-from sympy.core.function import DefinedFunction, ArgumentIndexError
-from sympy.core.symbol import Dummy, uniquely_named_symbol
-from sympy.external.mpmath import local_workprec
+from sympy.core.function import Function, ArgumentIndexError
+from sympy.core.symbol import Dummy
 from sympy.functions.special.gamma_functions import gamma, digamma
-from sympy.functions.combinatorial.numbers import catalan
 from sympy.functions.elementary.complexes import conjugate
 
+# See mpmath #569 and SymPy #20569
+def betainc_mpmath_fix(a, b, x1, x2, reg=0):
+    from mpmath import betainc, mpf
+    if x1 == x2:
+        return mpf(0)
+    else:
+        return betainc(a, b, x1, x2, reg)
 
 ###############################################################################
 ############################ COMPLETE BETA  FUNCTION ##########################
 ###############################################################################
 
-
-class beta(DefinedFunction):
+class beta(Function):
     r"""
     The beta integral is called the Eulerian integral of the first kind by
     Legendre:
@@ -43,9 +45,9 @@ class beta(DefinedFunction):
     Central Beta function. It satisfies properties like:
 
     .. math::
-        \mathrm{B}(x) = 2^{1 - 2x}\mathrm{B}(x, \frac{1}{2}) \\
-        \mathrm{B}(x) = 2^{1 - 2x} cos(\pi x) \mathrm{B}(\frac{1}{2} - x, x) \\
-        \mathrm{B}(x) = \int_{0}^{1} \frac{t^x}{(1 + t)^{2x}} dt \\
+        \mathrm{B}(x) = 2^{1 - 2x}\mathrm{B}(x, \frac{1}{2})
+        \mathrm{B}(x) = 2^{1 - 2x} cos(\pi x) \mathrm{B}(\frac{1}{2} - x, x)
+        \mathrm{B}(x) = \int_{0}^{1} \frac{t^x}{(1 + t)^{2x}} dt
         \mathrm{B}(x) = \frac{2}{x} \prod_{n = 1}^{\infty} \frac{n(n + 2x)}{(n + x)^2}
 
     Examples
@@ -97,8 +99,8 @@ class beta(DefinedFunction):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Beta_function
-    .. [2] https://mathworld.wolfram.com/BetaFunction.html
-    .. [3] https://dlmf.nist.gov/5.12
+    .. [2] http://mathworld.wolfram.com/BetaFunction.html
+    .. [3] http://dlmf.nist.gov/5.12
 
     """
     unbranched = True
@@ -118,32 +120,10 @@ class beta(DefinedFunction):
     def eval(cls, x, y=None):
         if y is None:
             return beta(x, x)
-        if x.is_Number and y.is_Number:
-            return beta(x, y, evaluate=False).doit()
-
-    def doit(self, **hints):
-        x = xold = self.args[0]
-        # Deal with unevaluated single argument beta
-        single_argument = len(self.args) == 1
-        y = yold = self.args[0] if single_argument else self.args[1]
-        if hints.get('deep', True):
-            x = x.doit(**hints)
-            y = y.doit(**hints)
-        if y.is_zero or x.is_zero:
-            return S.ComplexInfinity
         if y is S.One:
             return 1/x
         if x is S.One:
             return 1/y
-        if y == x + 1:
-            return 1/(x*y*catalan(x))
-        s = x + y
-        if (s.is_integer and s.is_negative and x.is_integer is False and
-            y.is_integer is False):
-            return S.Zero
-        if x == xold and y == yold and not single_argument:
-            return self
-        return beta(x, y)
 
     def _eval_expand_func(self, **hints):
         x, y = self.args
@@ -160,14 +140,14 @@ class beta(DefinedFunction):
 
     def _eval_rewrite_as_Integral(self, x, y, **kwargs):
         from sympy.integrals.integrals import Integral
-        t = Dummy(uniquely_named_symbol('t', [x, y]).name)
+        t = Dummy('t')
         return Integral(t**(x - 1)*(1 - t)**(y - 1), (t, 0, 1))
 
 ###############################################################################
 ########################## INCOMPLETE BETA FUNCTION ###########################
 ###############################################################################
 
-class betainc(DefinedFunction):
+class betainc(Function):
     r"""
     The Generalized Incomplete Beta function is defined as
 
@@ -222,7 +202,7 @@ class betainc(DefinedFunction):
 
     >>> from sympy import hyper
     >>> betainc(a, b, x1, x2).rewrite(hyper)
-    (x2**a*hyper((a, 1 - b), (a + 1,), x2) - x1**a*hyper((a, 1 - b), (a + 1,), x1))/a
+    (-x1**a*hyper((a, 1 - b), (a + 1,), x1) + x2**a*hyper((a, 1 - b), (a + 1,), x2))/a
 
     See Also
     ========
@@ -253,14 +233,8 @@ class betainc(DefinedFunction):
         else:
             raise ArgumentIndexError(self, argindex)
 
-    def _eval_evalf(self, prec):
-        a, b, x1, x2 = [a._to_mpmath(prec) for a in self.args]
-        with local_workprec(prec) as ctx:
-            res = ctx.betainc(a, b, x1, x2, 0)
-            # Workaround for bug in mpmath < 1.4
-            if isinstance(res, int):
-                res = ctx.mpf(res)
-        return Expr._from_mpmath(res, prec)
+    def _eval_mpmath(self):
+        return betainc_mpmath_fix, self.args
 
     def _eval_is_real(self):
         if all(arg.is_real for arg in self.args):
@@ -271,7 +245,7 @@ class betainc(DefinedFunction):
 
     def _eval_rewrite_as_Integral(self, a, b, x1, x2, **kwargs):
         from sympy.integrals.integrals import Integral
-        t = Dummy(uniquely_named_symbol('t', [a, b, x1, x2]).name)
+        t = Dummy('t')
         return Integral(t**(a - 1)*(1 - t)**(b - 1), (t, x1, x2))
 
     def _eval_rewrite_as_hyper(self, a, b, x1, x2, **kwargs):
@@ -282,7 +256,7 @@ class betainc(DefinedFunction):
 #################### REGULARIZED INCOMPLETE BETA FUNCTION #####################
 ###############################################################################
 
-class betainc_regularized(DefinedFunction):
+class betainc_regularized(Function):
     r"""
     The Generalized Regularized Incomplete Beta function is given by
 
@@ -335,7 +309,7 @@ class betainc_regularized(DefinedFunction):
 
     >>> from sympy import hyper
     >>> betainc_regularized(a, b, x1, x2).rewrite(hyper)
-    (x2**a*hyper((a, 1 - b), (a + 1,), x2) - x1**a*hyper((a, 1 - b), (a + 1,), x1))/(a*beta(a, b))
+    (-x1**a*hyper((a, 1 - b), (a + 1,), x1) + x2**a*hyper((a, 1 - b), (a + 1,), x2))/(a*beta(a, b))
 
     See Also
     ========
@@ -356,16 +330,10 @@ class betainc_regularized(DefinedFunction):
     unbranched = True
 
     def __new__(cls, a, b, x1, x2):
-        return super().__new__(cls, a, b, x1, x2)
+        return Function.__new__(cls, a, b, x1, x2)
 
-    def _eval_evalf(self, prec):
-        a, b, x1, x2 = [a._to_mpmath(prec) for a in self.args]
-        with local_workprec(prec) as ctx:
-            res = ctx.betainc(a, b, x1, x2, 1)
-            # Workaround for bug in mpmath < 1.4
-            if isinstance(res, int):
-                res = ctx.mpf(res)
-        return Expr._from_mpmath(res, prec)
+    def _eval_mpmath(self):
+        return betainc_mpmath_fix, (*self.args, S(1))
 
     def fdiff(self, argindex):
         a, b, x1, x2 = self.args
@@ -387,7 +355,7 @@ class betainc_regularized(DefinedFunction):
 
     def _eval_rewrite_as_Integral(self, a, b, x1, x2, **kwargs):
         from sympy.integrals.integrals import Integral
-        t = Dummy(uniquely_named_symbol('t', [a, b, x1, x2]).name)
+        t = Dummy('t')
         integrand = t**(a - 1)*(1 - t)**(b - 1)
         expr = Integral(integrand, (t, x1, x2))
         return expr / Integral(integrand, (t, 0, 1))

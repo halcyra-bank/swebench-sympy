@@ -1,9 +1,7 @@
-from __future__ import annotations
 from sympy.assumptions.ask import (Q, ask)
 from sympy.core.add import Add
 from sympy.core.containers import Tuple
 from sympy.core.function import (Derivative, Function, diff)
-from sympy.core.mod import Mod
 from sympy.core.mul import Mul
 from sympy.core import (GoldenRatio, TribonacciConstant)
 from sympy.core.numbers import (E, Float, I, Rational, oo, pi)
@@ -15,16 +13,15 @@ from sympy.functions.combinatorial.factorials import binomial
 from sympy.functions.elementary.complexes import (Abs, arg, conjugate, im, re)
 from sympy.functions.elementary.exponential import (LambertW, exp, log)
 from sympy.functions.elementary.hyperbolic import (atanh, cosh, sinh, tanh)
-from sympy.functions.elementary.integers import floor
-from sympy.functions.elementary.miscellaneous import (cbrt, root, sqrt, Max, Min)
+from sympy.functions.elementary.miscellaneous import (cbrt, root, sqrt)
 from sympy.functions.elementary.piecewise import Piecewise
 from sympy.functions.elementary.trigonometric import (acos, asin, atan, atan2, cos, sec, sin, tan)
 from sympy.functions.special.error_functions import (erf, erfc, erfcinv, erfinv)
 from sympy.integrals.integrals import Integral
 from sympy.logic.boolalg import (And, Or)
 from sympy.matrices.dense import Matrix
-from sympy.matrices import MatrixSymbol, SparseMatrix
-from sympy.polys.polytools import Poly, groebner
+from sympy.matrices import SparseMatrix
+from sympy.polys.polytools import Poly
 from sympy.printing.str import sstr
 from sympy.simplify.radsimp import denom
 from sympy.solvers.solvers import (nsolve, solve, solve_linear)
@@ -34,7 +31,7 @@ from sympy.solvers import solve_linear_system, solve_linear_system_LU, \
     solve_undetermined_coeffs
 from sympy.solvers.bivariate import _filtered_gens, _solve_lambert, _lambert
 from sympy.solvers.solvers import _invert, unrad, checksol, posify, _ispow, \
-    det_quick, det_perm, det_minor, _simple_dens, denoms, _tsolve
+    det_quick, det_perm, det_minor, _simple_dens, denoms
 
 from sympy.physics.units import cm
 from sympy.polys.rootoftools import CRootOf
@@ -54,8 +51,8 @@ def test_swap_back():
     fx, gx = f(x), g(x)
     assert solve([fx + y - 2, fx - gx - 5], fx, y, gx) == \
         {fx: gx + 5, y: -gx - 3}
-    assert solve(fx + gx*x - 2, [fx, gx], dict=True) == [{fx: 2, gx: 0}]
-    assert solve(fx + gx**2*x - y, [fx, gx], dict=True) == [{fx: y, gx: 0}]
+    assert solve(fx + gx*x - 2, [fx, gx], dict=True)[0] == {fx: 2, gx: 0}
+    assert solve(fx + gx**2*x - y, [fx, gx], dict=True) == [{fx: y - gx**2*x}]
     assert solve([f(1) - 2, x + 2], dict=True) == [{x: -2, f(1): 2}]
 
 
@@ -117,15 +114,6 @@ def test_guess_transcendental():
     assert guess_solve_strategy(a*x**b - y, x)  # == GS_TRANSCENDENTAL
 
 
-def test_solve_rejects_nonfinite_denominator():
-    # 7870: x = 0 is outside the domain of 1/log(x)
-    assert solve(x/log(x), x) == []
-    assert solve(x**2/log(x)**2, x) == []
-    # a solution that does not singularize any denominator is kept
-    assert solve(x/(x - 2), x) == [0]
-
-
-@slow
 def test_solve_args():
     # equation container, issue 5113
     ans = {x: -3, y: 1}
@@ -141,16 +129,8 @@ def test_solve_args():
     assert solve(42) == solve(42, x) == []
     assert solve([1, 2]) == []
     assert solve([sqrt(2)],[x]) == []
-    # duplicate symbols raises
-    raises(ValueError, lambda: solve((x - 3, y + 2), x, y, x))
-    raises(ValueError, lambda: solve(x, x, x))
-    # no error in exclude
-    assert solve(x, x, exclude=[y, y]) == [0]
-    # duplicate symbols raises
-    raises(ValueError, lambda: solve((x - 3, y + 2), x, y, x))
-    raises(ValueError, lambda: solve(x, x, x))
-    # no error in exclude
-    assert solve(x, x, exclude=[y, y]) == [0]
+    # duplicate symbols removed
+    assert solve((x - 3, y + 2), x, y, x) == {x: 3, y: -2}
     # unordered symbols
     # only 1
     assert solve(y - 3, {y}) == [3]
@@ -165,22 +145,21 @@ def test_solve_args():
     assert solve(x + y - 3) == [{x: 3 - y}]
     # multiple symbols might represent an undetermined coefficients system
     assert solve(a + b*x - 2, [a, b]) == {a: 2, b: 0}
-    assert solve((a + b)*x + b - c, [a, b]) == {a: -c, b: c}
-    eq = a*x**2 + b*x + c - ((x - h)**2 + 4*p*k)/4/p
-    # - check that flags are obeyed
-    sol = solve(eq, [h, p, k], exclude=[a, b, c])
-    assert sol == {h: -b/(2*a), k: (4*a*c - b**2)/(4*a), p: 1/(4*a)}
-    assert solve(eq, [h, p, k], dict=True) == [sol]
-    assert solve(eq, [h, p, k], set=True) == \
-        ([h, p, k], {(-b/(2*a), 1/(4*a), (4*a*c - b**2)/(4*a))})
-    # issue 23889 - polysys not simplified
-    assert solve(eq, [h, p, k], exclude=[a, b, c], simplify=False) == \
-        {h: -b/(2*a), k: (4*a*c - b**2)/(4*a), p: 1/(4*a)}
-    # but this only happens when system has a single solution
     args = (a + b)*x - b**2 + 2, a, b
-    assert solve(*args) == [((b**2 - b*x - 2)/x, b)]
-    # and if the system has a solution; the following doesn't so
-    # an algebraic solution is returned
+    assert solve(*args) == \
+        [(-sqrt(2), sqrt(2)), (sqrt(2), -sqrt(2))]
+    assert solve(*args, set=True) == \
+        ([a, b], {(-sqrt(2), sqrt(2)), (sqrt(2), -sqrt(2))})
+    assert solve(*args, dict=True) == \
+        [{b: sqrt(2), a: -sqrt(2)}, {b: -sqrt(2), a: sqrt(2)}]
+    eq = a*x**2 + b*x + c - ((x - h)**2 + 4*p*k)/4/p
+    flags = dict(dict=True)
+    assert solve(eq, [h, p, k], exclude=[a, b, c], **flags) == \
+        [{k: c - b**2/(4*a), h: -b/(2*a), p: 1/(4*a)}]
+    flags.update(dict(simplify=False))
+    assert solve(eq, [h, p, k], exclude=[a, b, c], **flags) == \
+        [{k: (4*a*c - b**2)/(4*a), h: -b/(2*a), p: 1/(4*a)}]
+    # failing undetermined system
     assert solve(a*x + b**2/(x + 4) - 3*x - 4/x, a, b, dict=True) == \
         [{a: (-b**2*x + 3*x**3 + 12*x**2 + 4*x + 16)/(x**2*(x + 4))}]
     # failed single equation
@@ -189,30 +168,23 @@ def test_solve_args():
         NotImplementedError, lambda: solve(exp(x) + sin(x) + exp(y) + sin(y)))
     # failed system
     # --  when no symbols given, 1 fails
-    assert solve([y, exp(x) + x]) == [{x: -LambertW(1), y: 0}]
+    assert solve([y, exp(x) + x]) == {x: -LambertW(1), y: 0}
     #     both fail
     assert solve(
-        (exp(x) - x, exp(y) - y)) == [{x: -LambertW(-1), y: -LambertW(-1)}]
+        (exp(x) - x, exp(y) - y)) == {x: -LambertW(-1), y: -LambertW(-1)}
     # --  when symbols given
-    assert solve([y, exp(x) + x], x, y) == [(-LambertW(1), 0)]
+    assert solve([y, exp(x) + x], x, y) == {y: 0, x: -LambertW(1)}
     # symbol is a number
     assert solve(x**2 - pi, pi) == [x**2]
     # no equations
     assert solve([], [x]) == []
-    # nonlinear system
-    assert solve((x**2 - 4, y - 2), x, y) == [(-2, 2), (2, 2)]
-    assert solve((x**2 - 4, y - 2), y, x) == [(2, -2), (2, 2)]
-    assert solve((x**2 - 4 + z, y - 2 - z), a, z, y, x, set=True
-        ) == ([a, z, y, x], {
-        (a, z, z + 2, -sqrt(4 - z)),
-        (a, z, z + 2, sqrt(4 - z))})
     # overdetermined system
     # - nonlinear
     assert solve([(x + y)**2 - 4, x + y - 2]) == [{x: -y + 2}]
     # - linear
     assert solve((x + y - 2, 2*x + 2*y - 4)) == {x: -y + 2}
     # When one or more args are Boolean
-    assert solve(Eq(x**2, 0.0)) == [0.0]  # issue 19048
+    assert solve(Eq(x**2, 0.0)) == [0]  # issue 19048
     assert solve([True, Eq(x, 0)], [x], dict=True) == [{x: 0}]
     assert solve([Eq(x, x), Eq(x, 0), Eq(x, x+1)], [x], dict=True) == []
     assert not solve([Eq(x, x+1), x < 2], x)
@@ -220,14 +192,6 @@ def test_solve_args():
     assert solve([Eq(x, x), Eq(x, x+1)], x) == []
     assert solve(True, x) == []
     assert solve([x - 1, False], [x], set=True) == ([], set())
-    assert solve([-y*(x + y - 1)/2, (y - 1)/x/y + 1/y],
-        set=True, check=False) == ([x, y], {(1 - y, y), (x, 0)})
-    # ordering should be canonical, fastest to order by keys instead
-    # of by size
-    assert list(solve((y - 1, x - sqrt(3)*z)).keys()) == [x, y]
-    # as set always returns as symbols, set even if no solution
-    assert solve([x - 1, x], (y, x), set=True) == ([y, x], set())
-    assert solve([x - 1, x], {y, x}, set=True) == ([x, y], set())
 
 
 def test_solve_polynomial1():
@@ -249,7 +213,7 @@ def test_solve_polynomial1():
             y: (a11*b2 - a21*b1)/(a11*a22 - a12*a21),
         }
 
-    solution = {x: S.Zero, y: S.Zero}
+    solution = {y: S.Zero, x: S.Zero}
 
     assert solve((x - y, x + y), x, y ) == solution
     assert solve((x - y, x + y), (x, y)) == solution
@@ -339,6 +303,7 @@ def test_quintics_2():
         CRootOf(x**5 - 6*x**3 - 6*x**2 + x - 6, 3),
         CRootOf(x**5 - 6*x**3 - 6*x**2 + x - 6, 4)]
 
+
 def test_quintics_3():
     y = x**5 + x**3 - 2**Rational(1, 3)
     assert solve(y) == solve(-y) == []
@@ -358,7 +323,6 @@ def test_solve_rational():
 def test_solve_conjugate():
     """Test solve for simple conjugate functions"""
     assert solve(conjugate(x) -3 + I) == [3 + I]
-
 
 def test_solve_nonlinear():
     assert solve(x**2 - y**2, x, y, dict=True) == [{x: -y}, {x: y}]
@@ -387,14 +351,6 @@ def test_issue_21004():
     assert solve(f_diff, x) == []
 
 
-def test_issue_24650():
-    x = symbols('x')
-    r = solve(Eq(Piecewise((x, Eq(x, 0) | (x > 1))), 0))
-    assert r == [0]
-    r = checksol(Eq(Piecewise((x, Eq(x, 0) | (x > 1))), 0), x, sol=0)
-    assert r is True
-
-
 def test_linear_system():
     x, y, z, t, n = symbols('x, y, z, t, n')
 
@@ -410,7 +366,7 @@ def test_linear_system():
                 [-1, 0, 1, 0, 0]])
 
     assert solve_linear_system(M, x, y, z, t) == \
-        {x: t*(-n-1)/n, y: 0, z: t*(-n-1)/n}
+        {x: t*(-n-1)/n, z: t*(-n-1)/n, y: 0}
 
     assert solve([x + y + z + t, -z - t], x, y, z, t) == {x: -y, z: -t}
 
@@ -432,7 +388,6 @@ def test_linear_system_function():
         a(0, 0), a(0, 1), a(1, 0), a(1, 1)) == {a(1, 0): -a(1, 1), a(0, 0): -a(0, 1)}
 
 
-@slow
 def test_linear_system_symbols_doesnt_hang_1():
 
     def _mk_eqs(wy):
@@ -444,7 +399,7 @@ def test_linear_system_symbols_doesnt_hang_1():
         y1s = symbols('y1_:{}'.format(wy), real=True)
         c = symbols('c_:{}'.format(order+1), real=True)
 
-        expr = sum(coeff*x**o for o, coeff in enumerate(c))
+        expr = sum([coeff*x**o for o, coeff in enumerate(c)])
         eqs = []
         for i in range(wy):
             eqs.append(expr.diff(x, i).subs({x: x0}) - y0s[i])
@@ -568,36 +523,31 @@ def test_solve_transcendental():
 
     eq = 2*(3*x + 4)**5 - 6*7**(3*x + 9)
     result = solve(eq, x)
-    _r0 = Rational(1, 5)
-    _r1 = Rational(1, 3)
-    _r2 = Rational(7, 20)
-    _r3 = Rational(1, 2)
-    _r4 = Rational(7, 5)
     x0 = -log(2401)
-    x1 = 3**_r0
-    x2 = log(7**(_r2*x1))
-    x3 = 5**_r3
-    x4 = -x3
-    x5 = 2**_r3
-    x6 = x5*(x4 - 5)**_r3
-    x7 = _r1/log(7)
-    x8 = x5*(x3 - 5)**_r3
-    x9 = x3 + 1
-    ans = [
-        x7*(x0 - 5*LambertW(x2*(x4 - x6 + 1))),
-        x7*(x0 - 5*LambertW(x2*(x4 + x6 + 1))),
-        x7*(x0 - 5*LambertW(x2*(-x8 + x9))),
-        x7*(x0 - 5*LambertW(x2*(x8 + x9))),
-        x7*(x0 - 5*LambertW(-log(7**(_r4*x1))))]
+    x1 = 3**Rational(1, 5)
+    x2 = log(7**(7*x1/20))
+    x3 = sqrt(2)
+    x4 = sqrt(5)
+    x5 = x3*sqrt(x4 - 5)
+    x6 = x4 + 1
+    x7 = 1/(3*log(7))
+    x8 = -x4
+    x9 = x3*sqrt(x8 - 5)
+    x10 = x8 + 1
+    ans = [x7*(x0 - 5*LambertW(x2*(-x5 + x6))),
+           x7*(x0 - 5*LambertW(x2*(x5 + x6))),
+           x7*(x0 - 5*LambertW(x2*(x10 - x9))),
+           x7*(x0 - 5*LambertW(x2*(x10 + x9))),
+           x7*(x0 - 5*LambertW(-log(7**(7*x1/5))))]
     assert result == ans, result
     # it works if expanded, too
     assert solve(eq.expand(), x) == result
 
     assert solve(z*cos(x) - y, x) == [-acos(y/z) + 2*pi, acos(y/z)]
     assert solve(z*cos(2*x) - y, x) == [-acos(y/z)/2 + pi, acos(y/z)/2]
-    assert set(solve(z*cos(sin(x)) - y, x)) == {
+    assert solve(z*cos(sin(x)) - y, x) == [
         pi - asin(acos(y/z)), asin(acos(y/z) - 2*pi) + pi,
-        -asin(acos(y/z) - 2*pi), asin(acos(y/z))}
+        -asin(acos(y/z) - 2*pi), asin(acos(y/z))]
 
     assert solve(z*cos(x), x) == [pi/2, pi*Rational(3, 2)]
 
@@ -653,18 +603,6 @@ def test_solve_transcendental():
     # issue 15325
     assert solve(y**(1/x) - z, x) == [log(y)/log(z)]
 
-    # issue 25685 (basic trig identities should give simple solutions)
-    for yi in [cos(2*x),sin(2*x),cos(x - pi/3)]:
-        sol = solve([cos(x) - S(3)/5, yi - y])
-        assert (sol[0][y] + sol[1][y]).is_Rational, (yi,sol)
-    # don't allow massive expansion
-    assert solve(cos(1000*x) - S.Half) == [pi/3000, pi/600]
-    assert solve(cos(x - 1000*y) - 1, x) == [1000*y, 1000*y + 2*pi]
-    assert solve(cos(x + y + z) - 1, x) == [-y - z, -y - z + 2*pi]
-
-    # issue 26008
-    assert solve(sin(x + pi/6)) == [-pi/6, 5*pi/6]
-
 
 def test_solve_for_functions_derivatives():
     t = Symbol('t')
@@ -710,7 +648,7 @@ def test_solve_for_functions_derivatives():
     f = Function('f')
     soln = solve([f(x).diff(x) + f(x).diff(x, 2) - 1, f(x).diff(x) - f(x).diff(x, 2)],
             f(x).diff(x), f(x).diff(x, 2))
-    assert soln == { f(x).diff(x, 2): S(1)/2, f(x).diff(x): S(1)/2 }
+    assert soln == { f(x).diff(x, 2): 1/2, f(x).diff(x): 1/2 }
 
     soln = solve([f(x).diff(x, 2) + f(x).diff(x, 3) - 1, 1 - f(x).diff(x, 2) -
             f(x).diff(x, 3), 1 - f(x).diff(x,3)], f(x).diff(x, 2), f(x).diff(x, 3))
@@ -724,8 +662,7 @@ def test_issue_3725():
     assert solve(e, f(x).diff(x)) in [[(2 - x)/f(x)], [-((x - 2)/f(x))]]
 
 
-def test_solve_Matrix():
-    # https://github.com/sympy/sympy/issues/3870
+def test_issue_3870():
     a, b, c, d = symbols('a b c d')
     A = Matrix(2, 2, [a, b, c, d])
     B = Matrix(2, 2, [0, 2, -3, 0])
@@ -742,16 +679,6 @@ def test_solve_Matrix():
     assert solve([Eq(A*B, B*A)], [a, b, c, d]) == {a: d, b: Rational(-2, 3)*c}
     assert solve([Eq(A*C, C*A)], [a, b, c, d]) == {a: d - c, b: Rational(2, 3)*c}
     assert solve([Eq(A*B, B*A), Eq(A*C, C*A)], [a, b, c, d]) == {a: d, b: 0, c: 0}
-
-    # https://github.com/sympy/sympy/issues/27854
-    m, n = symbols("m n")
-    A = MatrixSymbol("A", m, n)
-    x = MatrixSymbol("x", n, 1)
-    b = MatrixSymbol('b', m, 1)
-    r = A * x - b
-    f = r.T * r
-    grad_f = f.diff(x)
-    raises(ValueError, lambda: solve(grad_f, x))
 
 
 def test_solve_linear():
@@ -780,49 +707,19 @@ def test_solve_linear():
     assert solve_linear(eq) == (0, 1)
     eq = cos(x)**2 + sin(x)**2  # = 1
     assert solve_linear(eq) == (0, 1)
-    assert solve_linear(5) == (0, 1)
-    assert solve_linear(0) == (0, 1)
     raises(ValueError, lambda: solve_linear(Eq(x, 3), 3))
 
 
 def test_solve_undetermined_coeffs():
-    assert solve_undetermined_coeffs(
-        a*x**2 + b*x**2 + b*x + 2*c*x + c + 1, [a, b, c], x
-        ) == {a: -2, b: 2, c: -1}
-    # Test that rational functions work
-    assert solve_undetermined_coeffs(a/x + b/(x + 1)
-        - (2*x + 1)/(x**2 + x), [a, b], x) == {a: 1, b: 1}
-    # Test cancellation in rational functions
-    assert solve_undetermined_coeffs(
-        ((c + 1)*a*x**2 + (c + 1)*b*x**2 +
-        (c + 1)*b*x + (c + 1)*2*c*x + (c + 1)**2)/(c + 1),
-        [a, b, c], x) == \
+    assert solve_undetermined_coeffs(a*x**2 + b*x**2 + b*x + 2*c*x + c + 1, [a, b, c], x) == \
         {a: -2, b: 2, c: -1}
-    # multivariate
-    X, Y, Z = y, x**y, y*x**y
-    eq = a*X + b*Y + c*Z - X - 2*Y - 3*Z
-    coeffs = a, b, c
-    syms = x, y
-    assert solve_undetermined_coeffs(eq, coeffs) == {
-        a: 1, b: 2, c: 3}
-    assert solve_undetermined_coeffs(eq, coeffs, syms) == {
-        a: 1, b: 2, c: 3}
-    assert solve_undetermined_coeffs(eq, coeffs, *syms) == {
-        a: 1, b: 2, c: 3}
-    # check output format
-    assert solve_undetermined_coeffs(a*x + a - 2, [a]) == []
-    assert solve_undetermined_coeffs(a**2*x - 4*x, [a]) == [
-        {a: -2}, {a: 2}]
-    assert solve_undetermined_coeffs(0, [a]) == []
-    assert solve_undetermined_coeffs(0, [a], dict=True) == []
-    assert solve_undetermined_coeffs(0, [a], set=True) == ([], {})
-    assert solve_undetermined_coeffs(1, [a]) == []
-    abeq = a*x - 2*x + b - 3
-    s = {b, a}
-    assert solve_undetermined_coeffs(abeq, s, x) == {a: 2, b: 3}
-    assert solve_undetermined_coeffs(abeq, s, x, set=True) == ([a, b], {(2, 3)})
-    assert solve_undetermined_coeffs(sin(a*x) - sin(2*x), (a,)) is None
-    assert solve_undetermined_coeffs(a*x + b*x - 2*x, (a, b)) == {a: 2 - b}
+    # Test that rational functions work
+    assert solve_undetermined_coeffs(a/x + b/(x + 1) - (2*x + 1)/(x**2 + x), [a, b], x) == \
+        {a: 1, b: 1}
+    # Test cancellation in rational functions
+    assert solve_undetermined_coeffs(((c + 1)*a*x**2 + (c + 1)*b*x**2 +
+    (c + 1)*b*x + (c + 1)*2*c*x + (c + 1)**2)/(c + 1), [a, b, c], x) == \
+        {a: -2, b: 2, c: -1}
 
 
 def test_solve_inequalities():
@@ -943,7 +840,7 @@ def test_issue_5197():
     assert solve([x + 5*y - 2, -3*x + 6*y - 15], x, y) == []
                  # not {x: -3, y: 1} b/c x is positive
     # The solution following should not contain (-sqrt(2), sqrt(2))
-    assert solve([(x + y), 2 - y**2], x, y) == [(sqrt(2), -sqrt(2))]
+    assert solve((x + y)*n - y**2 + 2, x, y) == [(sqrt(2), -sqrt(2))]
     y = Symbol('y', positive=True)
     # The solution following should not contain {y: -x*exp(x/2)}
     assert solve(x**2 - y**2/exp(x), y, x, dict=True) == [{y: x*exp(x/2)}]
@@ -1063,48 +960,6 @@ def _test_issue_5335_float():
 def test_issue_5767():
     assert set(solve([x**2 + y + 4], [x])) == \
         {(-sqrt(-y - 4),), (sqrt(-y - 4),)}
-
-
-def _make_example_24609():
-    D, R, H, B_g, V, D_c = symbols("D, R, H, B_g, V, D_c", real=True, positive=True)
-    Sigma_f, Sigma_a, nu = symbols("Sigma_f, Sigma_a, nu", real=True, positive=True)
-    x = symbols("x", real=True, positive=True)
-    eq = (
-        2**(S(2)/3)*pi**(S(2)/3)*D_c*(S(231361)/10000 + pi**2/x**2)
-        /(6*V**(S(2)/3)*x**(S(1)/3))
-      - 2**(S(2)/3)*pi**(S(8)/3)*D_c/(2*V**(S(2)/3)*x**(S(7)/3))
-    )
-    expected = 100*sqrt(2)*pi/481
-    return eq, expected, x
-
-
-def test_issue_24609():
-    # https://github.com/sympy/sympy/issues/24609
-    eq, expected, x = _make_example_24609()
-    assert solve(eq, x, simplify=True) == [expected]
-    [solapprox] = solve(eq.n(), x)
-    assert abs(solapprox - expected.n()) < 1e-14
-
-
-@XFAIL
-def test_issue_24609_xfail():
-    #
-    # This returns 5 solutions when it should be 1 (with x positive).
-    # Simplification reveals all solutions to be equivalent. It is expected
-    # that solve without simplify=True returns duplicate solutions in some
-    # cases but the core of this equation is a simple quadratic that can easily
-    # be solved without introducing any redundant solutions:
-    #
-    #     >>> print(factor_terms(eq.as_numer_denom()[0]))
-    #     2**(2/3)*pi**(2/3)*D_c*V**(2/3)*x**(7/3)*(231361*x**2 - 20000*pi**2)
-    #
-    eq, expected, x = _make_example_24609()
-    assert len(solve(eq, x)) == [expected]
-    #
-    # We do not want to pass this test just by using simplify so if the above
-    # passes then uncomment the additional test below:
-    #
-    # assert len(solve(eq, x, simplify=False)) == 1
 
 
 def test_polysys():
@@ -1318,7 +1173,7 @@ def test_unrad1():
     assert check(unrad(S('(x+y)**(2*y/3) + (x+y)**(1/3) + 1'), x),
         (s**(2*y) + s + 1, [s, s**3 - x - y]))
     # should _Q be so lenient?
-    assert unrad(x**(S.Half/y) + y, x) == (y**2 - x**(1/y), [])
+    assert unrad(x**(S.Half/y) + y, x) == (x**(1/y) - y**2, [])
 
     # This tests two things: that if full unrad is attempted and fails
     # the solution should still be found; also it tests that the use of
@@ -1421,11 +1276,6 @@ def test_unrad1():
     # make sure numerators which are already polynomial are rejected
     assert unrad((x/(x + 1) + 3)**(-2), x) is None
 
-    # https://github.com/sympy/sympy/issues/23707
-    eq = sqrt(x - y)*exp(t*sqrt(x - y)) - exp(t*sqrt(x - y))
-    assert solve(eq, y) == [x - 1]
-    assert unrad(eq) is None
-
 
 @slow
 def test_unrad_slow():
@@ -1460,15 +1310,6 @@ def test_checksol():
     assert checksol([x - 1, x**2 - 1], x, 1) is True
     assert checksol([x - 1, x**2 - 2], x, 1) is False
     assert checksol(Poly(x**2 - 1), x, 1) is True
-    assert checksol(0, {}) is True
-    assert checksol([1e-10, x - 2], x, 2) is False
-    assert checksol([0.5, 0, x], x, 0) is False
-    assert checksol(y, x, 2) is False
-    assert checksol(x+1e-10, x, 0, numerical=True) is True
-    assert checksol(x+1e-10, x, 0, numerical=False) is False
-    assert checksol(exp(92*x), {x: log(sqrt(2)/2)}) is False
-    assert checksol(exp(92*x), {x: log(sqrt(2)/2) + I*pi}) is False
-    assert checksol(1/x**5, x, 1000) is False
     raises(ValueError, lambda: checksol(x, 1))
     raises(ValueError, lambda: checksol([], x, 1))
 
@@ -1535,8 +1376,7 @@ def test_issue_5849():
 
     v = I1, I4, Q2, Q4, dI1, dI4, dQ2, dQ4
     assert solve(e, *v, manual=True, check=False, dict=True) == ans
-    assert solve(e, *v, manual=True, check=False) == [
-        tuple([a.get(i, i) for i in v]) for a in ans]
+    assert solve(e, *v, manual=True, check=False) == ans[0]
     assert solve(e, *v, manual=True) == []
     assert solve(e, *v) == []
 
@@ -1592,11 +1432,10 @@ def test_issue_21882():
     answer = [
         {a: 0, f: 0, b: 0, d: 0, c: 0, g: 0},
         {a: 0, f: -d, b: 0, k: S(5)/6, c: 0, g: 0},
-        {a: -2*c, f: 0, b: c, d: 0, k: S(13)/18, g: 0}]
-    # but not {a: 0, f: 0, b: 0, k: S(3)/2, c: 0, d: 0, g: 0}
-    # since this is already covered by the first solution
-    got = solve(equations, unknowns, dict=True)
-    assert got == answer, (got,answer)
+        {a: -2*c, f: 0, b: c, d: 0, k: S(13)/18, g: 0},
+    ]
+
+    assert solve(equations, unknowns, dict=True) == answer
 
 
 def test_issue_5901():
@@ -1613,15 +1452,14 @@ def test_issue_5901():
     assert solve([f(x) - 3*f(x).diff(x)], f(x)) == \
         {f(x): 3*D}
     assert solve([f(x) - 3*f(x).diff(x), f(x)**2 - y + 4], f(x), y) == \
-        [(3*D, 9*D**2 + 4)]
+        [{f(x): 3*D, y: 9*D**2 + 4}]
     assert solve(-f(a)**2*g(a)**2 + f(a)**2*h(a)**2 + g(a).diff(a),
                 h(a), g(a), set=True) == \
-        ([h(a), g(a)], {
-        (-sqrt(f(a)**2*g(a)**2 - G)/f(a), g(a)),
-        (sqrt(f(a)**2*g(a)**2 - G)/f(a), g(a))}), solve(-f(a)**2*g(a)**2 + f(a)**2*h(a)**2 + g(a).diff(a),
-                h(a), g(a), set=True)
-    args = [[f(x).diff(x, 2)*(f(x) + g(x)), 2 - g(x)**2], f(x), g(x)]
-    assert solve(*args, set=True)[1] == \
+        ([g(a)], {
+        (-sqrt(h(a)**2*f(a)**2 + G)/f(a),),
+        (sqrt(h(a)**2*f(a)**2+ G)/f(a),)})
+    args = [f(x).diff(x, 2)*(f(x) + g(x)) - g(x)**2 + 2, f(x), g(x)]
+    assert set(solve(*args)) == \
         {(-sqrt(2), sqrt(2)), (sqrt(2), -sqrt(2))}
     eqs = [f(x)**2 + g(x) - 2*f(x).diff(x), g(x)**2 - 4]
     assert solve(eqs, f(x), g(x), set=True) == \
@@ -1766,49 +1604,15 @@ def test_high_order_roots():
     assert set(solve(s)) == set(Poly(s*4, domain='ZZ').all_roots())
 
 
-@slow
 def test_minsolve_linear_system():
-    pqt = {"quick": True, "particular": True}
-    pqf = {"quick": False, "particular": True}
-    assert solve([x + y - 5, 2*x - y - 1], **pqt) == {x: 2, y: 3}
-    assert solve([x + y - 5, 2*x - y - 1], **pqf) == {x: 2, y: 3}
     def count(dic):
         return len([x for x in dic.values() if x == 0])
-    assert count(solve([x + y + z, y + z + a + t], **pqt)) == 3
-    assert count(solve([x + y + z, y + z + a + t], **pqf)) == 3
-    assert count(solve([x + y + z, y + z + a], **pqt)) == 1
-    assert count(solve([x + y + z, y + z + a], **pqf)) == 2
-    # issue 22718
-    A = Matrix([
-        [ 1,  1,  1,  0,  1,  1,  0,  1,  0,  0,  1,  1,  1,  0],
-        [ 1,  1,  0,  1,  1,  0,  1,  0,  1,  0, -1, -1,  0,  0],
-        [-1, -1,  0,  0, -1,  0,  0,  0,  0,  0,  1,  1,  0,  1],
-        [ 1,  0,  1,  1,  0,  1,  1,  0,  0,  1, -1,  0, -1,  0],
-        [-1,  0, -1,  0,  0, -1,  0,  0,  0,  0,  1,  0,  1,  1],
-        [-1,  0,  0, -1,  0,  0, -1,  0,  0,  0, -1,  0,  0, -1],
-        [ 0,  1,  1,  1,  0,  0,  0,  1,  1,  1,  0, -1, -1,  0],
-        [ 0, -1, -1,  0,  0,  0,  0, -1,  0,  0,  0,  1,  1,  1],
-        [ 0, -1,  0, -1,  0,  0,  0,  0, -1,  0,  0, -1,  0, -1],
-        [ 0,  0, -1, -1,  0,  0,  0,  0,  0, -1,  0,  0, -1, -1],
-        [ 0,  0,  0,  0,  1,  1,  1,  1,  1,  1,  0,  0,  0,  0],
-        [ 0,  0,  0,  0, -1, -1,  0, -1,  0,  0,  0,  0,  0,  0]])
-    v = Matrix(symbols("v:14", integer=True))
-    B = Matrix([[2], [-2], [0], [0], [0], [0], [0], [0], [0],
-        [0], [0], [0]])
-    eqs = A@v-B
-    assert solve(eqs) == []
-    assert solve(eqs, particular=True) == []  # assumption violated
-    assert all(v for v in solve([x + y + z, y + z + a]).values())
-    for _q in (True, False):
-        assert not all(v for v in solve(
-            [x + y + z, y + z + a], quick=_q,
-            particular=True).values())
-        # raise error if quick used w/o particular=True
-        raises(ValueError, lambda: solve([x + 1], quick=_q))
-        raises(ValueError, lambda: solve([x + 1], quick=_q, particular=False))
-    # and give a good error message if someone tries to use
-    # particular with a single equation
-    raises(ValueError, lambda: solve(x + 1, particular=True))
+    assert count(solve([x + y + z, y + z + a + t], particular=True, quick=True)) \
+        == 3
+    assert count(solve([x + y + z, y + z + a + t], particular=True, quick=False)) \
+        == 3
+    assert count(solve([x + y + z, y + z + a], particular=True, quick=True)) == 1
+    assert count(solve([x + y + z, y + z + a], particular=True, quick=False)) == 2
 
 
 def test_real_roots():
@@ -1840,10 +1644,8 @@ def test_issue_6605():
     # while the first one passed, this one failed
     x = symbols('x', real=True)
     assert solve(5**(x/2) - 2**(x/3)) == [0]
-    b = sqrt(log(5**log(64)))/log(5)
+    b = sqrt(6)*sqrt(log(2))/sqrt(log(5))
     assert solve(5**(x/2) - 2**(3/x)) == [-b, b]
-    assert solve((S(1)/8)**(1/x)*5**(x/2) - 1, x) == [-b, b]
-    assert _tsolve(2**x/4**(x/2) - 1, x) is None
 
 
 def test__ispow():
@@ -1872,7 +1674,7 @@ def test_issue_6792():
          CRootOf(x**6 - x + 1, 4), CRootOf(x**6 - x + 1, 5)]
 
 
-def test_issues_6819_6820_6821_6248_8692_25777_25779():
+def test_issues_6819_6820_6821_6248_8692():
     # issue 6821
     x, y = symbols('x y', real=True)
     assert solve(abs(x + 3) - 2*abs(x - 3)) == [1, 9]
@@ -1881,25 +1683,14 @@ def test_issues_6819_6820_6821_6248_8692_25777_25779():
 
     # issue 8692
     assert solve(Eq(Abs(x + 1) + Abs(x**2 - 7), 9), x) == [
-        sqrt(61)/2 - S(1)/2, S(1)/2 - sqrt(69)/2]
+        Rational(-1, 2) + sqrt(61)/2, -sqrt(69)/2 + S.Half]
+
     # issue 7145
     assert solve(2*abs(x) - abs(x - 1)) == [-1, Rational(1, 3)]
 
-    # 25777
-    assert solve(abs(x**3 + x + 2)/(x + 1)) == []
-
-    # 25779
-    assert solve(abs(x)) == [0]
-    assert solve(Eq(abs(x**2 - 2*x), 4), x) == [
-        1 - sqrt(5), 1 + sqrt(5)]
-    nn = symbols('nn', nonnegative=True)
-    assert solve(abs(sqrt(nn))) == [0]
-    nz = symbols('nz', nonzero=True)
-    assert solve(Eq(Abs(4 + 1 / (4*nz)), 0)) == [-Rational(1, 16)]
-
     x = symbols('x')
     assert solve([re(x) - 1, im(x) - 2], x) == [
-        {x: 1 + 2*I, re(x): 1, im(x): 2}]
+        {re(x): 1, x: 1 + 2*I, im(x): 2}]
 
     # check for 'dict' handling of solution
     eq = sqrt(re(x)**2 + im(x)**2) - 3
@@ -1930,14 +1721,6 @@ def test_issues_6819_6820_6821_6248_8692_25777_25779():
 
     x = symbols('x')
     assert solve(2**x + 4**x) == [I*pi/log(2)]
-
-
-def test_issue_17638():
-
-    assert solve(((2-exp(2*x))*exp(x))/(exp(2*x)+2)**2 > 0, x) == (-oo < x) & (x < log(2)/2)
-    assert solve(((2-exp(2*x)+2)*exp(x+2))/(exp(x)+2)**2 > 0, x) == (-oo < x) & (x < log(4)/2)
-    assert solve((exp(x)+2+x**2)*exp(2*x+2)/(exp(x)+2)**2 > 0, x) == (-oo < x) & (x < oo)
-
 
 
 def test_issue_14607():
@@ -2000,10 +1783,10 @@ def test_lambert_bivariate():
     # tests passing current implementation
     assert solve((x**2 + x)*exp(x**2 + x) - 1) == [
         Rational(-1, 2) + sqrt(1 + 4*LambertW(1))/2,
-        Rational(-1, 2) - sqrt(1 + 4*LambertW(1))/2][::-1]
+        Rational(-1, 2) - sqrt(1 + 4*LambertW(1))/2]
     assert solve((x**2 + x)*exp((x**2 + x)*2) - 1) == [
         Rational(-1, 2) + sqrt(1 + 2*LambertW(2))/2,
-        Rational(-1, 2) - sqrt(1 + 2*LambertW(2))/2][::-1]
+        Rational(-1, 2) - sqrt(1 + 2*LambertW(2))/2]
     assert solve(a/x + exp(x/2), x) == [2*LambertW(-a/2)]
     assert solve((a/x + exp(x/2)).diff(x), x) == \
             [4*LambertW(-sqrt(2)*sqrt(a)/4), 4*LambertW(sqrt(2)*sqrt(a)/4)]
@@ -2021,7 +1804,7 @@ def test_lambert_bivariate():
     assert solve(5*x - 1 + 3*exp(2 - 7*x), x) == \
         [Rational(1, 5) + LambertW(-21*exp(Rational(3, 5))/5)/7]
     assert solve((log(x) + x).subs(x, x**2 + 1)) == [
-        -sqrt(LambertW(1) - 1), sqrt(LambertW(1) - 1)]
+        -I*sqrt(-LambertW(1) + 1), sqrt(-1 + LambertW(1))]
     # check collection
     ax = a**(3*x + 5)
     ans = solve(3*log(ax) + b*log(ax) + ax, x)
@@ -2056,11 +1839,14 @@ def test_lambert_bivariate():
         exp(-z + LambertW(2*z**4*exp(2*z))/2)/z]
     # cases when p != S.One
     # issue 4271
-    assert solve((a/x + exp(x/2)).diff(x, 2), x) == [
-        6*LambertW(-a**(S(1)/3)/3),
-        6*LambertW(a**(S(1)/3)*(1 - sqrt(3)*I)/6),
-        6*LambertW(a**(S(1)/3)*(1 + sqrt(3)*I)/6),
-    ]
+    ans = solve((a/x + exp(x/2)).diff(x, 2), x)
+    x0 = (-a)**Rational(1, 3)
+    x1 = sqrt(3)*I
+    x2 = x0/6
+    assert ans == [
+        6*LambertW(x0/3),
+        6*LambertW(x2*(-x1 - 1)),
+        6*LambertW(x2*(x1 - 1))]
     assert solve((1/x + exp(x/2)).diff(x, 2), x) == \
                 [6*LambertW(Rational(-1, 3)), 6*LambertW(Rational(1, 6) - sqrt(3)*I/6), \
                 6*LambertW(Rational(1, 6) + sqrt(3)*I/6), 6*LambertW(Rational(-1, 3), -1)]
@@ -2070,27 +1856,14 @@ def test_lambert_bivariate():
     assert solve((x**3)**(x/2) + pi/2, x) == [
         exp(LambertW(-2*log(2)/3 + 2*log(pi)/3 + I*pi*Rational(2, 3)))]
 
-    # issue 23253
-    assert solve((1/log(sqrt(x) + 2)**2 - 1/x)) == [
-        (LambertW(-exp(-2), -1) + 2)**2]
-    assert solve((1/log(1/sqrt(x) + 2)**2 - x)) == [
-        (LambertW(-exp(-2), -1) + 2)**-2]
-    assert solve((1/log(x**2 + 2)**2 - x**-4)) == [
-        -I*sqrt(LambertW(-exp(-2)) + 2),
-        sqrt(-LambertW(-exp(-2)) - 2),
-        -sqrt(LambertW(exp(2)) - 2),
-        sqrt(LambertW(exp(2)) - 2),
-        -sqrt(-LambertW(-exp(-2), -1) - 2),
-        sqrt(-LambertW(-exp(-2), -1) - 2)]
-
 
 def test_rewrite_trig():
     assert solve(sin(x) + tan(x)) == [0, -pi, pi, 2*pi]
-    assert set(solve(sin(x) + sec(x))) == {
+    assert solve(sin(x) + sec(x)) == [
         -2*atan(Rational(-1, 2) + sqrt(2)*sqrt(1 - sqrt(3)*I)/2 + sqrt(3)*I/2),
         2*atan(S.Half - sqrt(2)*sqrt(1 + sqrt(3)*I)/2 + sqrt(3)*I/2), 2*atan(S.Half
         + sqrt(2)*sqrt(1 + sqrt(3)*I)/2 + sqrt(3)*I/2), 2*atan(S.Half -
-        sqrt(3)*I/2 + sqrt(2)*sqrt(1 - sqrt(3)*I)/2)}
+        sqrt(3)*I/2 + sqrt(2)*sqrt(1 - sqrt(3)*I)/2)]
     assert solve(sinh(x) + tanh(x)) == [0, I*pi]
 
     # issue 6157
@@ -2111,11 +1884,11 @@ def test_rewrite_trigh():
 def test_uselogcombine():
     eq = z - log(x) + log(y/(x*(-1 + y**2/x**2)))
     assert solve(eq, x, force=True) == [-sqrt(y*(y - exp(z))), sqrt(y*(y - exp(z)))]
-    assert set(solve(log(x + 3) + log(1 + 3/x) - 3)) in [
-        {-3 + sqrt(-12 + exp(3))*exp(Rational(3, 2))/2 + exp(3)/2,
-        -sqrt(-12 + exp(3))*exp(Rational(3, 2))/2 - 3 + exp(3)/2},
-        {-3 + sqrt(-36 + (-exp(3) + 6)**2)/2 + exp(3)/2,
-        -3 - sqrt(-36 + (-exp(3) + 6)**2)/2 + exp(3)/2},
+    assert solve(log(x + 3) + log(1 + 3/x) - 3) in [
+        [-3 + sqrt(-12 + exp(3))*exp(Rational(3, 2))/2 + exp(3)/2,
+        -sqrt(-12 + exp(3))*exp(Rational(3, 2))/2 - 3 + exp(3)/2],
+        [-3 + sqrt(-36 + (-exp(3) + 6)**2)/2 + exp(3)/2,
+        -3 - sqrt(-36 + (-exp(3) + 6)**2)/2 + exp(3)/2],
         ]
     assert solve(log(exp(2*x) + 1) + log(-tanh(x) + 1) - log(2)) == []
 
@@ -2155,7 +1928,7 @@ def test_issue_5114_6611():
     ans = solve(list(eqs), list(v), simplify=False)
     # If time is taken to simplify then then 2617 below becomes
     # 1168 and the time is about 50 seconds instead of 2.
-    assert sum(s.count_ops() for s in ans.values()) <= 3270
+    assert sum([s.count_ops() for s in ans.values()]) <= 3270
 
 
 def test_det_quick():
@@ -2227,7 +2000,6 @@ def test_nsolve():
     raises(ValueError, lambda: nsolve(x, (-1, 1), method='bisect'))
     raises(TypeError, lambda: nsolve((x - y + 3,x + y,z - y),(x,y,z),(-50,50)))
     raises(TypeError, lambda: nsolve((x + y, x - y), (0, 1)))
-    raises(TypeError, lambda: nsolve(x < 0.5, x, 1))
 
 
 @slow
@@ -2281,7 +2053,7 @@ def test_issue_8828():
     v = x, y, z
 
     f1 = (x - x1)**2 + (y - y1)**2 - (r1 - z)**2
-    f2 = (x - x2)**2 + (y - y2)**2 - z**2
+    f2 = (x2 - x)**2 + (y2 - y)**2 - z**2
     f3 = (x - x3)**2 + (y - y3)**2 - (r3 - z)**2
     F = f1,f2,f3
 
@@ -2298,12 +2070,20 @@ def test_issue_8828():
     assert p == q == r
 
 
+@slow
 def test_issue_2840_8155():
-    # with parameter-free solutions (i.e. no `n`), we want to avoid
-    # excessive periodic solutions
-    assert solve(sin(3*x) + sin(6*x)) == [0, -2*pi/9, 2*pi/9]
-    assert solve(sin(300*x) + sin(600*x)) == [0, -pi/450, pi/450]
-    assert solve(2*sin(x) - 2*sin(2*x)) == [0, -pi/3, pi/3]
+    assert solve(sin(3*x) + sin(6*x)) == [
+        0, pi*Rational(-5, 3), pi*Rational(-4, 3), -pi, pi*Rational(-2, 3),
+        pi*Rational(-4, 9), -pi/3, pi*Rational(-2, 9), pi*Rational(2, 9),
+        pi/3, pi*Rational(4, 9), pi*Rational(2, 3), pi, pi*Rational(4, 3),
+        pi*Rational(14, 9), pi*Rational(5, 3), pi*Rational(16, 9), 2*pi,
+        -2*I*log(-(-1)**Rational(1, 9)), -2*I*log(-(-1)**Rational(2, 9)),
+        -2*I*log(-sin(pi/18) - I*cos(pi/18)),
+        -2*I*log(-sin(pi/18) + I*cos(pi/18)),
+        -2*I*log(sin(pi/18) - I*cos(pi/18)),
+        -2*I*log(sin(pi/18) + I*cos(pi/18))]
+    assert solve(2*sin(x) - 2*sin(2*x)) == [
+        0, pi*Rational(-5, 3), -pi, -pi/3, pi/3, pi, pi*Rational(5, 3)]
 
 
 def test_issue_9567():
@@ -2331,23 +2111,27 @@ def test_issue_12114():
     a, b, c, d, e, f, g = symbols('a,b,c,d,e,f,g')
     terms = [1 + a*b + d*e, 1 + a*c + d*f, 1 + b*c + e*f,
              g - a**2 - d**2, g - b**2 - e**2, g - c**2 - f**2]
-    sol = solve(terms, [a, b, c, d, e, f, g], dict=True)
-    s = sqrt(-f**2 - 1)
-    s2 = sqrt(2 - f**2)
-    s3 = sqrt(6 - 3*f**2)
-    s4 = sqrt(3)*f
-    s5 = sqrt(3)*s2
-    assert sol == [
-        {a: -s, b: -s, c: -s, d: f, e: f, g: -1},
-        {a: s, b: s, c: s, d: f, e: f, g: -1},
-        {a: -s4/2 - s2/2, b: s4/2 - s2/2, c: s2,
-            d: -f/2 + s3/2, e: -f/2 - s5/2, g: 2},
-        {a: -s4/2 + s2/2, b: s4/2 + s2/2, c: -s2,
-            d: -f/2 - s3/2, e: -f/2 + s5/2, g: 2},
-        {a: s4/2 - s2/2, b: -s4/2 - s2/2, c: s2,
-            d: -f/2 - s3/2, e: -f/2 + s5/2, g: 2},
-        {a: s4/2 + s2/2, b: -s4/2 + s2/2, c: -s2,
-            d: -f/2 + s3/2, e: -f/2 - s5/2, g: 2}]
+    s = solve(terms, [a, b, c, d, e, f, g], dict=True)
+    assert s == [{a: -sqrt(-f**2 - 1), b: -sqrt(-f**2 - 1),
+                  c: -sqrt(-f**2 - 1), d: f, e: f, g: -1},
+                 {a: sqrt(-f**2 - 1), b: sqrt(-f**2 - 1),
+                  c: sqrt(-f**2 - 1), d: f, e: f, g: -1},
+                 {a: -sqrt(3)*f/2 - sqrt(-f**2 + 2)/2,
+                  b: sqrt(3)*f/2 - sqrt(-f**2 + 2)/2, c: sqrt(-f**2 + 2),
+                  d: -f/2 + sqrt(-3*f**2 + 6)/2,
+                  e: -f/2 - sqrt(3)*sqrt(-f**2 + 2)/2, g: 2},
+                 {a: -sqrt(3)*f/2 + sqrt(-f**2 + 2)/2,
+                  b: sqrt(3)*f/2 + sqrt(-f**2 + 2)/2, c: -sqrt(-f**2 + 2),
+                  d: -f/2 - sqrt(-3*f**2 + 6)/2,
+                  e: -f/2 + sqrt(3)*sqrt(-f**2 + 2)/2, g: 2},
+                 {a: sqrt(3)*f/2 - sqrt(-f**2 + 2)/2,
+                  b: -sqrt(3)*f/2 - sqrt(-f**2 + 2)/2, c: sqrt(-f**2 + 2),
+                  d: -f/2 - sqrt(-3*f**2 + 6)/2,
+                  e: -f/2 + sqrt(3)*sqrt(-f**2 + 2)/2, g: 2},
+                 {a: sqrt(3)*f/2 + sqrt(-f**2 + 2)/2,
+                  b: -sqrt(3)*f/2 + sqrt(-f**2 + 2)/2, c: -sqrt(-f**2 + 2),
+                  d: -f/2 + sqrt(-3*f**2 + 6)/2,
+                  e: -f/2 - sqrt(3)*sqrt(-f**2 + 2)/2, g: 2}]
 
 
 def test_inf():
@@ -2565,17 +2349,14 @@ def test_issue_19113_19102():
     t = S(1)/3
     solve(cos(x)**5-sin(x)**5)
     assert solve(4*cos(x)**3 - 2*sin(x)**3) == [
-        atan(2**(t)), atan(2**t*(sqrt(3)*I - 1)/2),
+        atan(2**(t)), -atan(2**(t)*(1 - sqrt(3)*I)/2),
         -atan(2**(t)*(1 + sqrt(3)*I)/2)]
     h = S.Half
-    got = solve(cos(x)**2 + sin(x))
-    expect = [
+    assert solve(cos(x)**2 + sin(x)) == [
         2*atan(-h + sqrt(5)/2 + sqrt(2)*sqrt(1 - sqrt(5))/2),
-        -2*atan(-sqrt(2)*sqrt(1 + sqrt(5))/2 + h + sqrt(5)/2),
         -2*atan(h + sqrt(5)/2 + sqrt(2)*sqrt(1 + sqrt(5))/2),
         -2*atan(-sqrt(5)/2 + h + sqrt(2)*sqrt(1 - sqrt(5))/2),
-        ]
-    assert all(i.equals(j) for i, j in zip(got, expect))
+        -2*atan(-sqrt(2)*sqrt(1 + sqrt(5))/2 + h + sqrt(5)/2)]
     assert solve(3*cos(x) - sin(x)) == [atan(3)]
 
 
@@ -2590,7 +2371,6 @@ def test_issue_19509():
         d + a - sqrt(-b - c),
         d + a + sqrt(-b - c)]
 
-
 def test_issue_20747():
     THT, HT, DBH, dib, c0, c1, c2, c3, c4  = symbols('THT HT DBH dib c0 c1 c2 c3 c4')
     f = DBH*c3 + THT*c4 + c2
@@ -2598,23 +2378,8 @@ def test_issue_20747():
     eq = dib - DBH*(c0 - f*log(rhs))
     term = ((1 - exp((DBH*c0 - dib)/(DBH*(DBH*c3 + THT*c4 + c2))))
             / (1 - exp(c0/(DBH*c3 + THT*c4 + c2))))
-    sol = THT*term**(1/c1) - term**(1/c1) + 1
-    got = solve(eq, HT)
-    assert len(got) == 1
-    assert got[0].equals(sol)
-
-
-def test_issue_27001():
-    assert solve((x, x**2), (x, y, z), dict=True) == [{x: 0}]
-    s = a1, a2, a3, a4, a5 = symbols('a1:6')
-    eqs = [8*a1**4*a2 + 4*a1**2*a2**3 - 8*a1**2*a2*a4 + a2**5/2 - 2*a2**3*a4 +
-        8*a2*a3**2 + 2*a2*a4**2 + 8*a2*a5, 12*a1**4 + 6*a1**2*a2**2 -
-        8*a1**2*a4 + 3*a2**4/4 - 2*a2**2*a4 + 4*a3**2 + a4**2 + 4*a5, 16*a1**3
-        + 4*a1*a2**2 - 8*a1*a4, -8*a1**2*a2 - 2*a2**3 + 4*a2*a4]
-    sol = [{a4: 2*a1**2 + a2**2/2, a5: -a3**2}, {a1: 0, a2: 0, a5: -a3**2 - a4**2/4}]
-    assert solve(eqs, s, dict=True) == sol
-    assert (g:=solve(groebner(eqs, s), dict=True)) == sol, g
-
+    sol = [THT*term**(1/c1) - term**(1/c1) + 1]
+    assert solve(eq, HT) == sol
 
 def test_issue_20902():
     f = (t / ((1 + t) ** 2))
@@ -2627,12 +2392,13 @@ def test_issue_20902():
 def test_issue_21034():
     a = symbols('a', real=True)
     system = [x - cosh(cos(4)), y - sinh(cos(a)), z - tanh(x)]
-    # constants inside hyperbolic functions should not be rewritten in terms of exp
-    assert solve(system, x, y, z) == [(cosh(cos(4)), sinh(cos(a)), tanh(cosh(cos(4))))]
-    # but if the variable of interest is present in a hyperbolic function,
-    # then it should be rewritten in terms of exp and solved further
+    assert solve(system, x, y, z) == {x: cosh(cos(4)), z: tanh(cosh(cos(4))),
+        y: sinh(cos(a))}
+    #Constants inside hyperbolic functions should not be rewritten in terms of exp
     newsystem = [(exp(x) - exp(-x)) - tanh(x)*(exp(x) + exp(-x)) + x - 5]
     assert solve(newsystem, x) == {x: 5}
+    #If the variable of interest is present in hyperbolic function, only then
+    # it shouuld be rewritten in terms of exp and solved further
 
 
 def test_issue_4886():
@@ -2660,131 +2426,10 @@ def test_issue_21852():
 def test_issue_21942():
     eq = -d + (a*c**(1 - e) + b**(1 - e)*(1 - a))**(1/(1 - e))
     sol = solve(eq, c, simplify=False, check=False)
-    assert sol == [((a*b**(1 - e) - b**(1 - e) +
-        d**(1 - e))/a)**(1/(1 - e))]
+    assert sol == [(b/b**e - b/(a*b**e) + d**(1 - e)/a)**(1/(1 - e))]
 
 
 def test_solver_flags():
     root = solve(x**5 + x**2 - x - 1, cubics=False)
     rad = solve(x**5 + x**2 - x - 1, cubics=True)
     assert root != rad
-
-
-def test_issue_22768():
-    eq = 2*x**3 - 16*(y - 1)**6*z**3
-    assert solve(eq.expand(), x, simplify=False
-        ) == [2*z*(y - 1)**2, z*(-1 + sqrt(3)*I)*(y - 1)**2,
-        -z*(1 + sqrt(3)*I)*(y - 1)**2]
-
-
-def test_issue_22717():
-    assert solve((-y**2 + log(y**2/x) + 2, -2*x*y + 2*x/y)) == [
-        {y: -1, x: E}, {y: 1, x: E}]
-
-
-def test_issue_25176():
-    eq = (x - 5)**-8 - 3
-    sol = solve(eq)
-    assert not any(eq.subs(x, i) for i in sol)
-
-
-def test_issue_10169():
-    eq = S(-8*a - x**5*(a + b + c + e) - x**4*(4*a - 2**Rational(3,4)*c + 4*c +
-        d + 2**Rational(3,4)*e + 4*e + k) - x**3*(-4*2**Rational(3,4)*c + sqrt(2)*c -
-        2**Rational(3,4)*d + 4*d + sqrt(2)*e + 4*2**Rational(3,4)*e + 2**Rational(3,4)*k + 4*k) -
-        x**2*(4*sqrt(2)*c - 4*2**Rational(3,4)*d + sqrt(2)*d + 4*sqrt(2)*e +
-        sqrt(2)*k + 4*2**Rational(3,4)*k) - x*(2*a + 2*b + 4*sqrt(2)*d +
-        4*sqrt(2)*k) + 5)
-    assert solve_undetermined_coeffs(eq, [a, b, c, d, e, k], x) == {
-        a: Rational(5,8),
-        b: Rational(-5,1032),
-        c: Rational(-40,129) - 5*2**Rational(3,4)/129 + 5*2**Rational(1,4)/1032,
-        d: -20*2**Rational(3,4)/129 - 10*sqrt(2)/129 - 5*2**Rational(1,4)/258,
-        e: Rational(-40,129) - 5*2**Rational(1,4)/1032 + 5*2**Rational(3,4)/129,
-        k: -10*sqrt(2)/129 + 5*2**Rational(1,4)/258 + 20*2**Rational(3,4)/129
-    }
-
-
-def test_solve_undetermined_coeffs_issue_23927():
-    A, B, r, phi = symbols('A, B, r, phi')
-    e = Eq(A*sin(t) + B*cos(t), r*sin(t - phi))
-    eq = (e.lhs - e.rhs).expand(trig=True)
-    soln = solve_undetermined_coeffs(eq, (r, phi), t)
-    assert soln == [{
-        phi: 2*atan((A - sqrt(A**2 + B**2))/B),
-        r: (-A**2 + A*sqrt(A**2 + B**2) - B**2)/(A - sqrt(A**2 + B**2))
-        }, {
-        phi: 2*atan((A + sqrt(A**2 + B**2))/B),
-        r: (A**2 + A*sqrt(A**2 + B**2) + B**2)/(A + sqrt(A**2 + B**2))/-1
-        }]
-
-
-def test_issue_24368():
-    # Ideally these would produce a solution, but for now just check that they
-    # don't fail with a RuntimeError
-    raises(NotImplementedError, lambda: solve(Mod(x**2, 49), x))
-    s2 = Symbol('s2', integer=True, positive=True)
-    f = floor(s2/2 - S(1)/2)
-    raises(NotImplementedError, lambda: solve((Mod(f**2/(f + 1) + 2*f/(f + 1) + 1/(f + 1), 1))*f + Mod(f**2/(f + 1) + 2*f/(f + 1) + 1/(f + 1), 1), s2))
-
-
-def test_solve_Piecewise():
-    assert [S(10)/3] == solve(3*Piecewise(
-        (S.NaN, x <= 0),
-        (20*x - 3*(x - 6)**2/2 - 176, (x >= 0) & (x >= 2) & (x>= 4) & (x >= 6) & (x < 10)),
-        (100 - 26*x, (x >= 0) & (x >= 2) & (x >= 4) & (x < 10)),
-        (16*x - 3*(x - 6)**2/2 - 176, (x >= 2) & (x >= 4) & (x >= 6) & (x < 10)),
-        (100 - 30*x, (x >= 2) & (x >= 4) & (x < 10)),
-        (30*x - 3*(x - 6)**2/2 - 196, (x>= 0) & (x >= 4) & (x >= 6) & (x < 10)),
-        (80 - 16*x, (x >= 0) & (x >= 4) & (x < 10)),
-        (26*x - 3*(x - 6)**2/2 - 196, (x >= 4) & (x >= 6) & (x < 10)),
-        (80 - 20*x, (x >= 4) & (x < 10)),
-        (40*x - 3*(x - 6)**2/2 - 256, (x >= 0) & (x >= 2) & (x >= 6) & (x < 10)),
-        (20 - 6*x, (x >= 0) & (x >= 2) & (x < 10)),
-        (36*x - 3*(x - 6)**2/2 - 256, (x >= 2) & (x >= 6) & (x < 10)),
-        (20 - 10*x, (x >= 2) & (x < 10)),
-        (50*x - 3*(x - 6)**2/2 - 276, (x >= 0) & (x >= 6) & (x < 10)),
-        (4*x, (x >= 0) & (x < 10)),
-        (46*x - 3*(x - 6)**2/2 - 276, (x >= 6) & (x < 10)),
-        (0, x < 10),  # this will simplify away
-        (S.NaN,True)))
-
-
-def test_solve_maxmin():
-    variables = (x, y)
-    system = [Eq(y, Max(x, -x)), Eq(y, 1)]
-    assert solve(system, variables) == [(-1, 1), (1, 1)]
-    system = [Eq(y, Min(x, -x)), Eq(y, 2*x+3)]
-    assert solve(system, variables) == [(-3, -3)]
-    system = [Eq(y, Max(x ** 2, x)), Eq(y, 10 * x + 17)]
-    assert solve(system, variables) == [(5 - sqrt(42), 67 - 10*sqrt(42)), (5 + sqrt(42), 10*sqrt(42) + 67)]
-    system = [Eq(y, Max(3*x, -(S(1)/3)*x)), Eq(y, -(x**2)+10)]
-    assert solve(system, variables) == [(-3, 1), (2, 6)]
-
-
-def test_issue_27062():
-    # solve(x*log(x)) should not return 0 because log(0) is not finite
-    assert solve(x*log(x), x) == [1]
-    assert solve(x*log(x), x, check=False) == [0, 1]
-    assert solve(x*(x - 1)*log(x), x) == [1]
-    assert solve(x*log(x - 1), x) == [0, 2]
-    pw = Piecewise((x - 1, x > 0), (S.Infinity, True))
-    assert solve((x - 2)*pw, x) == [1, 2]
-
-
-def test_issue_26503():
-    from sympy.integrals import integrate
-    a, b = symbols('a b')
-    assert checksol(b**x*log(a) - b**x*log(b), {b: 0**(1/x)}) is False
-    assert solve([b**x*log(a) - b**x*log(b)], exclude=(x,)) == [{a: b}]
-    assert integrate((a**x)/(b**x), x) == Piecewise((a**x/(b**x*log(a) - b**x*log(b)), Ne(a, b)), (x, True))
-    pw = Piecewise((x - 1, x > 0), (S.NaN, True))
-    assert checksol(pw, x, 1) is True
-
-
-def test_issue_26504_solve_empty_symbols():
-    assert solve([log(2) + log(3)]) == []
-    assert solve([log(2) + log(3)], exclude=(x,)) == []
-    assert solve([log(2) + log(3) - log(6)]) == {}
-    assert solve([x - 1, cos(1)**2 + sin(1)**2 - 1], x) == {x: 1}
-    assert solve([x - 1, cos(1)**2 + sin(1)**2 - 2], x) == []

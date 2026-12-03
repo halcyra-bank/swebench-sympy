@@ -1,5 +1,6 @@
 import sympy.physics.mechanics as _me
 import sympy as _sm
+import math as m
 import numpy as _np
 
 q1, q2, u1, u2 = _me.dynamicsymbols('q1 q2 u1 u2')

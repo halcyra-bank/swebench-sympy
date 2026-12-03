@@ -1,31 +1,23 @@
-from __future__ import annotations
-from sympy import Not
 from sympy.codegen import Assignment
 from sympy.codegen.ast import none
-from sympy.codegen.cfunctions import expm1, log1p, log2
+from sympy.codegen.cfunctions import expm1, log1p
 from sympy.codegen.scipy_nodes import cosm1
 from sympy.codegen.matrix_nodes import MatrixSolve
 from sympy.core import Expr, Mod, symbols, Eq, Le, Gt, zoo, oo, Rational, Pow
-from sympy.core.function import Derivative
 from sympy.core.numbers import pi
 from sympy.core.singleton import S
-from sympy.functions import acos, conjugate, KroneckerDelta, Piecewise, sign, sqrt, Min, Max, cot, acsch, asec, coth, sec, log, sin, cos, tan, asin, atan, sinh, cosh, tanh, asinh, acosh, atanh
-from sympy.functions.elementary.trigonometric import atan2
+from sympy.functions import acos, KroneckerDelta, Piecewise, sign, sqrt
 from sympy.logic import And, Or
 from sympy.matrices import SparseMatrix, MatrixSymbol, Identity
-from sympy.printing.codeprinter import PrintMethodNotImplementedError
 from sympy.printing.pycode import (
-    MpmathPrinter, CmathPrinter, PythonCodePrinter, pycode, SymPyPrinter
+    MpmathPrinter, PythonCodePrinter, pycode, SymPyPrinter
 )
-from sympy.printing.tensorflow import TensorflowPrinter
 from sympy.printing.numpy import NumPyPrinter, SciPyPrinter
 from sympy.testing.pytest import raises, skip
-from sympy.tensor import IndexedBase, Idx
-from sympy.tensor.array.expressions.array_expressions import ArraySymbol, ArrayDiagonal, ArrayContraction, ZeroArray, OneArray
+from sympy.tensor import IndexedBase
 from sympy.external import import_module
 from sympy.functions.special.gamma_functions import loggamma
-from sympy.utilities.lambdify import lambdify
-
+from sympy.parsing.latex import parse_latex
 
 
 x, y, z = symbols('x y z')
@@ -41,15 +33,8 @@ def test_PythonCodePrinter():
     assert prntr.doprint(Mod(x, 2)) == 'x % 2'
     assert prntr.doprint(-Mod(x, y)) == '-(x % y)'
     assert prntr.doprint(Mod(-x, y)) == '(-x) % y'
-    assert prntr.doprint(-2*Mod(x, 3)) == '-2*(x % 3)'
-    assert prntr.doprint(-x*Mod(x, y)) == '-x*(x % y)'
-    assert prntr.doprint(-x/Mod(x, 3)) == '-x/(x % 3)'
-    assert prntr.doprint(Mod(x, 1/y)) == 'x % (1/y)'
-    assert prntr.doprint(Mod(1, 1/x)) == '1 % (1/x)'
     assert prntr.doprint(And(x, y)) == 'x and y'
     assert prntr.doprint(Or(x, y)) == 'x or y'
-    assert prntr.doprint(1/(x+y)) == '1/(x + y)'
-    assert prntr.doprint(Not(x)) == 'not x'
     assert not prntr.module_imports
 
     assert prntr.doprint(pi) == 'math.pi'
@@ -60,11 +45,6 @@ def test_PythonCodePrinter():
     assert prntr.module_imports == {'math': {'pi', 'sqrt'}}
 
     assert prntr.doprint(acos(x)) == 'math.acos(x)'
-    assert prntr.doprint(cot(x)) == '(1/math.tan(x))'
-    assert prntr.doprint(coth(x)) == '((math.exp(-x) + math.exp(x))/(math.exp(x) - math.exp(-x)))'
-    assert prntr.doprint(asec(x)) == '(math.acos(1/x))'
-    assert prntr.doprint(acsch(x)) == '(math.log(math.sqrt(1 + x**(-2)) + 1/x))'
-
     assert prntr.doprint(Assignment(x, 2)) == 'x = 2'
     assert prntr.doprint(Piecewise((1, Eq(x, 0)),
                         (2, x>6))) == '((1) if (x == 0) else (2) if (x > 6) else None)'
@@ -78,64 +58,18 @@ def test_PythonCodePrinter():
     assert prntr.doprint((2,3)) == "(2, 3)"
     assert prntr.doprint([2,3]) == "[2, 3]"
 
-    assert prntr.doprint(Min(x, y)) == "min(x, y)"
-    assert prntr.doprint(Max(x, y)) == "max(x, y)"
-    assert prntr.doprint(conjugate(x)) == "(x).conjugate()"
-
-def test_PythonCodePrinter_print_Indexed():
-    from sympy import Symbol
-
-    class CustomIndex(Symbol):
-        def __str__(self):
-            return f"not_printed_recursively({self.name})"
-
-    class CustomIndexed(IndexedBase):
-        def __str__(self):
-            return f"not_printed_recursively({self.name})"
-
-    class CustomPrinter(PythonCodePrinter):
-        def _print_CustomIndexed(self, expr):
-            return f"printed_recursively({expr.name})"
-        def _print_CustomIndex(self, expr):
-            return f"printed_recursively({expr.name})"
-
-    printer = CustomPrinter()
-    assert (printer.doprint(CustomIndexed('foo')[CustomIndex("a"), CustomIndex("b")]) ==
-            "printed_recursively(foo)[printed_recursively(a), printed_recursively(b)]")
-
 
 def test_PythonCodePrinter_standard():
-    prntr = PythonCodePrinter()
+    import sys
+    prntr = PythonCodePrinter({'standard':None})
 
-    assert prntr.standard == 'python3'
+    python_version = sys.version_info.major
+    if python_version == 2:
+        assert prntr.standard == 'python2'
+    if python_version == 3:
+        assert prntr.standard == 'python3'
 
     raises(ValueError, lambda: PythonCodePrinter({'standard':'python4'}))
-
-
-def test_CmathPrinter():
-    p = CmathPrinter()
-    assert p.doprint(S(2.5)) == '2.50000000000000'
-    assert p.doprint(S(-2.5)) == '-2.50000000000000'
-
-    assert p.doprint(sqrt(x)) == 'cmath.sqrt(x)'
-    assert p.doprint(log(x)) == 'cmath.log(x)'
-
-    assert p.doprint(sin(x)) == 'cmath.sin(x)'
-    assert p.doprint(cos(x)) == 'cmath.cos(x)'
-    assert p.doprint(tan(x)) == 'cmath.tan(x)'
-
-    assert p.doprint(asin(x)) == 'cmath.asin(x)'
-    assert p.doprint(acos(x)) == 'cmath.acos(x)'
-    assert p.doprint(atan(x)) == 'cmath.atan(x)'
-
-    assert p.doprint(sinh(x)) == 'cmath.sinh(x)'
-    assert p.doprint(cosh(x)) == 'cmath.cosh(x)'
-    assert p.doprint(tanh(x)) == 'cmath.tanh(x)'
-
-    assert p.doprint(asinh(x)) == 'cmath.asinh(x)'
-    assert p.doprint(acosh(x)) == 'cmath.acosh(x)'
-    assert p.doprint(atanh(x)) == 'cmath.atanh(x)'
-
 
 def test_MpmathPrinter():
     p = MpmathPrinter()
@@ -150,8 +84,6 @@ def test_MpmathPrinter():
     assert p.doprint(S.Infinity) == 'mpmath.inf'
     assert p.doprint(S.NegativeInfinity) == 'mpmath.ninf'
     assert p.doprint(loggamma(x)) == 'mpmath.loggamma(x)'
-    assert p.doprint(log2(x)**2) == '(mpmath.log(x)/mpmath.log(2))**2'
-    assert p.doprint(1/log2(x)) == '1/(mpmath.log(x)/mpmath.log(2))'
 
 
 def test_NumPyPrinter():
@@ -185,7 +117,6 @@ def test_NumPyPrinter():
     assert p.doprint(HadamardProduct(A, B)) == "numpy.multiply(A, B)"
     assert p.doprint(KroneckerProduct(A, B)) == "numpy.kron(A, B)"
     assert p.doprint(Adjoint(A)) == "numpy.conjugate(numpy.transpose(A))"
-    assert p.doprint(conjugate(x)) == "numpy.conjugate(x)"
     assert p.doprint(DiagonalOf(A)) == "numpy.reshape(numpy.diag(A), (-1, 1))"
     assert p.doprint(DiagMatrix(C)) == "numpy.diagflat(C)"
     assert p.doprint(DiagonalMatrix(D)) == "numpy.multiply(D, numpy.eye(3, 4))"
@@ -201,11 +132,8 @@ def test_NumPyPrinter():
     assert p.doprint(S.Pi) == 'numpy.pi'
     assert p.doprint(S.EulerGamma) == 'numpy.euler_gamma'
     assert p.doprint(S.NaN) == 'numpy.nan'
-    assert p.doprint(S.Infinity) == 'numpy.inf'
-    assert p.doprint(S.NegativeInfinity) == '-numpy.inf'
-
-    # Function rewriting operator precedence fix
-    assert p.doprint(sec(x)**2) == '(numpy.cos(x)**(-1.0))**2'
+    assert p.doprint(S.Infinity) == 'numpy.PINF'
+    assert p.doprint(S.NegativeInfinity) == 'numpy.NINF'
 
 
 def test_issue_18770():
@@ -236,7 +164,7 @@ def test_SciPyPrinter():
     assert not any(m.startswith('scipy') for m in p.module_imports)
     smat = SparseMatrix(2, 5, {(0, 1): 3})
     assert p.doprint(smat) == \
-        'scipy.sparse.coo_array(([3], ([0], [1])), shape=(2, 5))'
+        'scipy.sparse.coo_matrix(([3], ([0], [1])), shape=(2, 5))'
     assert 'scipy.sparse' in p.module_imports
 
     assert p.doprint(S.GoldenRatio) == 'scipy.constants.golden_ratio'
@@ -251,23 +179,14 @@ def test_pycode_reserved_words():
     assert py_str in ('else_ + if_', 'if_ + else_')
 
 
-def test_pycode_async_keywords():
-    for name in ['async', 'await']:
-        symbol = symbols(name)
-        code = pycode(symbol + 1)
-        assert code == name + '_ + 1'
-        assert eval(code, {name + '_': 2}) == 3
-        assert pycode(symbol, reserved_word_suffix='_symbol') == name + '_symbol'
-        raises(ValueError, lambda: pycode(symbol, error_on_reserved=True))
-        assert NumPyPrinter().doprint(symbol + 1) == code
-
-
 def test_issue_20762():
+    antlr4 = import_module("antlr4")
+    if not antlr4:
+        skip('antlr not installed.')
     # Make sure pycode removes curly braces from subscripted variables
-    a_b, b, a_11 = symbols('a_{b} b a_{11}')
-    expr = a_b*b
+    expr = parse_latex(r'a_b \cdot b')
     assert pycode(expr) == 'a_b*b'
-    expr = a_11*b
+    expr = parse_latex(r'a_{11} \cdot b')
     assert pycode(expr) == 'a_11*b'
 
 
@@ -275,6 +194,10 @@ def test_sqrt():
     prntr = PythonCodePrinter()
     assert prntr._print_Pow(sqrt(x), rational=False) == 'math.sqrt(x)'
     assert prntr._print_Pow(1/sqrt(x), rational=False) == '1/math.sqrt(x)'
+
+    prntr = PythonCodePrinter({'standard' : 'python2'})
+    assert prntr._print_Pow(sqrt(x), rational=True) == 'x**(1./2.)'
+    assert prntr._print_Pow(1/sqrt(x), rational=True) == 'x**(-1./2.)'
 
     prntr = PythonCodePrinter({'standard' : 'python3'})
     assert prntr._print_Pow(sqrt(x), rational=True) == 'x**(1/2)'
@@ -302,6 +225,7 @@ def test_frac():
     from sympy.functions.elementary.integers import frac
 
     expr = frac(x)
+
     prntr = NumPyPrinter()
     assert prntr.doprint(expr) == 'numpy.mod(x, 1)'
 
@@ -309,11 +233,7 @@ def test_frac():
     assert prntr.doprint(expr) == 'numpy.mod(x, 1)'
 
     prntr = PythonCodePrinter()
-    assert prntr.doprint(expr) == '(x % 1)'
-    assert prntr.doprint(2*expr) == '2*(x % 1)'
-    assert prntr.doprint(-expr) == '-(x % 1)'
-    assert prntr.doprint(expr**2) == '(x % 1)**2'
-    assert prntr.doprint(x*expr) == 'x*(x % 1)'
+    assert prntr.doprint(expr) == 'x % 1'
 
     prntr = MpmathPrinter()
     assert prntr.doprint(expr) == 'mpmath.frac(x)'
@@ -343,9 +263,8 @@ def test_codegen_ast_nodes():
 def test_issue_14283():
     prntr = PythonCodePrinter()
 
-    assert prntr.doprint(zoo) == "math.nan"
+    assert prntr.doprint(zoo) == "float('nan')"
     assert prntr.doprint(-oo) == "float('-inf')"
-
 
 def test_NumPyPrinter_print_seq():
     n = NumPyPrinter()
@@ -364,13 +283,13 @@ def test_issue_16535_16536():
     assert prntr.doprint(expr1) == 'scipy.special.gamma(a)*scipy.special.gammainc(a, x)'
     assert prntr.doprint(expr2) == 'scipy.special.gamma(a)*scipy.special.gammaincc(a, x)'
 
-    p_numpy = NumPyPrinter()
-    p_pycode = PythonCodePrinter({'strict': False})
+    prntr = NumPyPrinter()
+    assert "Not supported" in prntr.doprint(expr1)
+    assert "Not supported" in prntr.doprint(expr2)
 
-    for expr in [expr1, expr2]:
-        with raises(NotImplementedError):
-            p_numpy.doprint(expr1)
-        assert "Not supported" in p_pycode.doprint(expr)
+    prntr = PythonCodePrinter()
+    assert "Not supported" in prntr.doprint(expr1)
+    assert "Not supported" in prntr.doprint(expr2)
 
 
 def test_Integral():
@@ -383,7 +302,7 @@ def test_Integral():
     evaluateat = Integral(x**2, (x, 1))
 
     prntr = SciPyPrinter()
-    assert prntr.doprint(single) == 'scipy.integrate.quad(lambda x: numpy.exp(-x), 0, numpy.inf)[0]'
+    assert prntr.doprint(single) == 'scipy.integrate.quad(lambda x: numpy.exp(-x), 0, numpy.PINF)[0]'
     assert prntr.doprint(double) == 'scipy.integrate.nquad(lambda x, y: x**2*numpy.exp(x*y), ((-z, z), (0, z)))[0]'
     raises(NotImplementedError, lambda: prntr.doprint(indefinite))
     raises(NotImplementedError, lambda: prntr.doprint(evaluateat))
@@ -405,17 +324,17 @@ def test_fresnel_integrals():
     assert prntr.doprint(expr1) == 'scipy.special.fresnel(x)[1]'
     assert prntr.doprint(expr2) == 'scipy.special.fresnel(x)[0]'
 
-    p_numpy = NumPyPrinter()
-    p_pycode = PythonCodePrinter()
-    p_mpmath = MpmathPrinter()
-    for expr in [expr1, expr2]:
-        with raises(NotImplementedError):
-            p_numpy.doprint(expr)
-        with raises(NotImplementedError):
-            p_pycode.doprint(expr)
+    prntr = NumPyPrinter()
+    assert "Not supported" in prntr.doprint(expr1)
+    assert "Not supported" in prntr.doprint(expr2)
 
-    assert p_mpmath.doprint(expr1) == 'mpmath.fresnelc(x)'
-    assert p_mpmath.doprint(expr2) == 'mpmath.fresnels(x)'
+    prntr = PythonCodePrinter()
+    assert "Not supported" in prntr.doprint(expr1)
+    assert "Not supported" in prntr.doprint(expr2)
+
+    prntr = MpmathPrinter()
+    assert prntr.doprint(expr1) == 'mpmath.fresnelc(x)'
+    assert prntr.doprint(expr2) == 'mpmath.fresnels(x)'
 
 
 def test_beta():
@@ -427,13 +346,13 @@ def test_beta():
     assert prntr.doprint(expr) == 'scipy.special.beta(x, y)'
 
     prntr = NumPyPrinter()
-    assert prntr.doprint(expr) == '(math.gamma(x)*math.gamma(y)/math.gamma(x + y))'
+    assert prntr.doprint(expr) == 'math.gamma(x)*math.gamma(y)/math.gamma(x + y)'
 
     prntr = PythonCodePrinter()
-    assert prntr.doprint(expr) == '(math.gamma(x)*math.gamma(y)/math.gamma(x + y))'
+    assert prntr.doprint(expr) == 'math.gamma(x)*math.gamma(y)/math.gamma(x + y)'
 
     prntr = PythonCodePrinter({'allow_unknown_functions': True})
-    assert prntr.doprint(expr) == '(math.gamma(x)*math.gamma(y)/math.gamma(x + y))'
+    assert prntr.doprint(expr) == 'math.gamma(x)*math.gamma(y)/math.gamma(x + y)'
 
     prntr = MpmathPrinter()
     assert prntr.doprint(expr) ==  'mpmath.beta(x, y)'
@@ -448,11 +367,11 @@ def test_airy():
     assert prntr.doprint(expr1) == 'scipy.special.airy(x)[0]'
     assert prntr.doprint(expr2) == 'scipy.special.airy(x)[2]'
 
-    prntr = NumPyPrinter({'strict': False})
+    prntr = NumPyPrinter()
     assert "Not supported" in prntr.doprint(expr1)
     assert "Not supported" in prntr.doprint(expr2)
 
-    prntr = PythonCodePrinter({'strict': False})
+    prntr = PythonCodePrinter()
     assert "Not supported" in prntr.doprint(expr1)
     assert "Not supported" in prntr.doprint(expr2)
 
@@ -466,11 +385,11 @@ def test_airy_prime():
     assert prntr.doprint(expr1) == 'scipy.special.airy(x)[1]'
     assert prntr.doprint(expr2) == 'scipy.special.airy(x)[3]'
 
-    prntr = NumPyPrinter({'strict': False})
+    prntr = NumPyPrinter()
     assert "Not supported" in prntr.doprint(expr1)
     assert "Not supported" in prntr.doprint(expr2)
 
-    prntr = PythonCodePrinter({'strict': False})
+    prntr = PythonCodePrinter()
     assert "Not supported" in prntr.doprint(expr1)
     assert "Not supported" in prntr.doprint(expr2)
 
@@ -480,123 +399,3 @@ def test_numerical_accuracy_functions():
     assert prntr.doprint(expm1(x)) == 'numpy.expm1(x)'
     assert prntr.doprint(log1p(x)) == 'numpy.log1p(x)'
     assert prntr.doprint(cosm1(x)) == 'scipy.special.cosm1(x)'
-
-def test_array_printer():
-    A = ArraySymbol('A', (4,4,6,6,6))
-    I = IndexedBase('I')
-    i,j,k = Idx('i', (0,1)), Idx('j', (2,3)), Idx('k', (4,5))
-
-    prntr = NumPyPrinter()
-    assert prntr.doprint(ZeroArray(5)) == 'numpy.zeros((5,))'
-    assert prntr.doprint(OneArray(5)) == 'numpy.ones((5,))'
-    assert prntr.doprint(ArrayContraction(A, [2,3])) == 'numpy.einsum("abccd->abd", A)'
-    assert prntr.doprint(I) == 'I'
-    assert prntr.doprint(ArrayDiagonal(A, [2,3,4])) == 'numpy.einsum("abccc->abc", A)'
-    assert prntr.doprint(ArrayDiagonal(A, [0,1], [2,3])) == 'numpy.einsum("aabbc->cab", A)'
-    assert prntr.doprint(ArrayContraction(A, [2], [3])) == 'numpy.einsum("abcde->abe", A)'
-    assert prntr.doprint(Assignment(I[i,j,k], I[i,j,k])) == 'I = I'
-
-    # Elementwise function application prints as the (elementwise) NumPy
-    # function or arithmetic applied to the printed operand:
-    from sympy.core.function import Lambda
-    from sympy.core.symbol import Dummy, Symbol
-    from sympy.functions.elementary.trigonometric import sin
-    from sympy.tensor.array.expressions.array_expressions import ArrayElementwiseApplyFunc, ArrayTensorProduct
-    B = ArraySymbol('B', (3, 3))
-    d = Dummy('d')
-    assert prntr.doprint(ArrayElementwiseApplyFunc(sin, B)) == 'numpy.sin(B)'
-    assert prntr.doprint(ArrayElementwiseApplyFunc(Lambda(d, d**2), B)) == 'B**2'
-    assert prntr.doprint(ArrayElementwiseApplyFunc(Lambda(d, 1/d), ArrayContraction(ArrayTensorProduct(B, B), (1, 2)))) == \
-        'numpy.einsum("ab,bc->ac", B,B)**(-1.0)'
-    # Symbols in the function body are never confused with the operand:
-    s = Symbol('_elementwise_operand')
-    assert prntr.doprint(ArrayElementwiseApplyFunc(Lambda(d, d + s), B)) == 'B + _elementwise_operand'
-    s = Symbol('prefix_elementwise_operand_suffix')
-    assert prntr.doprint(ArrayElementwiseApplyFunc(Lambda(d, d + s), B)) == 'B + prefix_elementwise_operand_suffix'
-    nested = ArrayElementwiseApplyFunc(Lambda(d, d + 1), ArrayElementwiseApplyFunc(Lambda(d, d**2), B))
-    assert prntr.doprint(nested) == 'B**2 + 1'
-    assert prntr.doprint(ArrayElementwiseApplyFunc(Lambda(d, d**3), ArrayElementwiseApplyFunc(Lambda(d, d**2), B))) == '(B**2)**3'
-    assert prntr.doprint(ArrayElementwiseApplyFunc(sin, ArrayElementwiseApplyFunc(Lambda(d, d + 1), B))) == 'numpy.sin(B + 1)'
-
-    prntr = TensorflowPrinter()
-    assert prntr.doprint(ZeroArray(5)) == 'tensorflow.zeros((5,))'
-    assert prntr.doprint(OneArray(5)) == 'tensorflow.ones((5,))'
-    assert prntr.doprint(ArrayContraction(A, [2,3])) == 'tensorflow.linalg.einsum("abccd->abd", A)'
-    assert prntr.doprint(I) == 'I'
-    assert prntr.doprint(ArrayDiagonal(A, [2,3,4])) == 'tensorflow.linalg.einsum("abccc->abc", A)'
-    assert prntr.doprint(ArrayDiagonal(A, [0,1], [2,3])) == 'tensorflow.linalg.einsum("aabbc->cab", A)'
-    assert prntr.doprint(ArrayContraction(A, [2], [3])) == 'tensorflow.linalg.einsum("abcde->abe", A)'
-    assert prntr.doprint(Assignment(I[i,j,k], I[i,j,k])) == 'I = I'
-
-
-def test_custom_Derivative_methods():
-    class MyPrinter(SciPyPrinter):
-        def _print_Derivative_cosm1(self, args, seq_orders):
-            arg, = args
-            order, = seq_orders
-            return 'my_custom_cosm1(%s, deriv_order=%d)' % (self._print(arg), order)
-
-        def _print_Derivative_atan2(self, args, seq_orders):
-            arg1, arg2 = args
-            ord1, ord2 = seq_orders
-            return 'my_custom_atan2(%s, %s, deriv1=%d, deriv2=%d)' % (
-                self._print(arg1), self._print(arg2), ord1, ord2
-            )
-
-    p = MyPrinter()
-    cosm1_1 = cosm1(x).diff(x, evaluate=False)
-    assert p.doprint(cosm1_1) == 'my_custom_cosm1(x, deriv_order=1)'
-    atan2_2_3 = atan2(x, y).diff(x, 2, y, 3, evaluate=False)
-    assert p.doprint(atan2_2_3) == 'my_custom_atan2(x, y, deriv1=2, deriv2=3)'
-
-    try:
-        p.doprint(expm1(x).diff(x, evaluate=False))
-    except PrintMethodNotImplementedError as e:
-        assert '_print_Derivative_expm1' in repr(e)
-    else:
-        assert False  # should have thrown
-
-    try:
-        p.doprint(Derivative(cosm1(x**2),x))
-    except ValueError as e:
-        assert '_print_Derivative(' in repr(e)
-    else:
-        assert False  # should have thrown
-
-def test_piecewise_assign_to():
-    x, a, b, c = symbols('x a b c')
-    pyprinter = PythonCodePrinter()
-    symprinter = SymPyPrinter()
-
-    expr = Piecewise((a + b, c), (0, True))
-    pyprint = pyprinter.doprint(expr, assign_to=x)
-    symprint = symprinter.doprint(expr, assign_to=x)
-
-    assert pyprint == 'x = ((a + b) if c else (0))'
-    assert symprint == 'x = ((a + b) if c else (0))'
-
-
-def test_sympyprinter_not():
-    prntr = SymPyPrinter()
-    pyprntr = PythonCodePrinter()
-
-    assert prntr.doprint(Not(x)) == 'not x'
-    assert prntr.doprint(Not(x, evaluate=False)) == 'not x'
-    assert prntr.doprint(Not(And(x, y))) == 'not (x and y)'
-    assert prntr.doprint(Not(And(x, y), evaluate=False)) == 'not (x and y)'
-    assert prntr.doprint(Not(Or(x, y))) == 'not (x or y)'
-    assert prntr.doprint(Not(Or(x, y), evaluate=False)) == 'not (x or y)'
-    assert prntr.doprint(Not(Not(x, evaluate=False), evaluate=False)) == 'not (not x)'
-    assert prntr.doprint(Not(x > y)) == '(x <= y)'
-    assert prntr.doprint(Not(x > y, evaluate=False)) == 'not ((x > y))'
-
-    assert prntr.doprint(Not(x)) == pyprntr.doprint(Not(x))
-    assert prntr.doprint(Not(And(x, y))) == pyprntr.doprint(Not(And(x, y)))
-
-    f = lambdify(x, Not(x), 'sympy')
-    assert f(True) is False
-    assert f(False) is True
-
-    f2 = lambdify((x, y), Not(And(x, y)), 'sympy')
-    assert f2(True, True) is False
-    assert f2(True, False) is True

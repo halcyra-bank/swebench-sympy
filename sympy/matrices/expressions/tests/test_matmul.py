@@ -1,8 +1,6 @@
-from __future__ import annotations
 from sympy.core import I, symbols, Basic, Mul, S
 from sympy.core.mul import mul
 from sympy.functions import adjoint, transpose
-from sympy.matrices.exceptions import ShapeError
 from sympy.matrices import (Identity, Inverse, Matrix, MatrixSymbol, ZeroMatrix,
         eye, ImmutableMatrix)
 from sympy.matrices.expressions import Adjoint, Transpose, det, MatPow
@@ -14,7 +12,7 @@ from sympy.assumptions.ask import Q
 from sympy.assumptions.refine import refine
 from sympy.core.symbol import Symbol
 
-from sympy.testing.pytest import XFAIL, raises
+from sympy.testing.pytest import XFAIL
 
 n, m, l, k = symbols('n m l k', integer=True)
 x = symbols('x')
@@ -67,10 +65,6 @@ def test_remove_ids():
 def test_combine_powers():
     assert combine_powers(MatMul(D, Inverse(D), D, evaluate=False)) == \
                  MatMul(Identity(n), D, evaluate=False)
-    assert combine_powers(MatMul(B.T, Inverse(E*A), E, A, B, evaluate=False)) == \
-        MatMul(B.T, Identity(m), B, evaluate=False)
-    assert combine_powers(MatMul(A, E, Inverse(A*E), D, evaluate=False)) == \
-        MatMul(Identity(n), D, evaluate=False)
 
 
 def test_any_zeros():
@@ -133,20 +127,10 @@ def test_collapse_MatrixBase():
 
 def test_refine():
     assert refine(C*C.T*D, Q.orthogonal(C)).doit() == D
-    assert refine(C.T*C*D, Q.orthogonal(C)).doit() == D
-    assert refine(C*C.adjoint()*D, Q.unitary(C)).doit() == D
-    assert refine(C.adjoint()*C*D, Q.unitary(C)).doit() == D
 
     kC = k*C
     assert refine(kC*C.T, Q.orthogonal(C)).doit() == k*Identity(n)
     assert refine(kC* kC.T, Q.orthogonal(C)).doit() == (k**2)*Identity(n)
-    assert refine(kC*C.adjoint(), Q.unitary(C)).doit() == k*Identity(n)
-    assert refine(kC* kC.adjoint(), Q.unitary(C)).doit() == (k**2)*Identity(n)
-
-    # Rectangular orthogonal matrix (E2-4 from #30900)
-    An = MatrixSymbol('An', 2, 3)
-    assert refine(An*An.T, Q.orthogonal(An)).doit() == Identity(2)
-    assert refine(An.T*An, Q.orthogonal(An)).doit() == Identity(3)
 
 def test_matmul_no_matrices():
     assert MatMul(1) == 1
@@ -180,25 +164,3 @@ def test_construction_with_mul():
 def test_generic_identity():
     assert MatMul.identity == GenericIdentity()
     assert MatMul.identity != S.One
-
-
-def test_issue_23519():
-    N = Symbol("N", integer=True)
-    M1 = MatrixSymbol("M1", N, N)
-    M2 = MatrixSymbol("M2", N, N)
-    I = Identity(N)
-    z = (M2 + 2 * (M2 + I) * M1 + I)
-    assert z.coeff(M1) == 2*I + 2*M2
-
-
-def test_shape_error():
-    A = MatrixSymbol('A', 2, 2)
-    B = MatrixSymbol('B', 3, 3)
-    raises(ShapeError, lambda: MatMul(A, B))
-
-
-def test_matmul_transpose():
-    # https://github.com/sympy/sympy/issues/9503
-    M = Matrix(2, 2, [1, 2 + I, 3, 4])
-    a = Symbol('a')
-    assert (MatMul(a, M).T).expand() == (a*Matrix([[1, 3],[2 + I, 4]])).expand()

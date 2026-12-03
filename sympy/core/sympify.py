@@ -1,10 +1,8 @@
 """sympify -- convert objects SymPy internal format"""
 
-from __future__ import annotations
-
-from typing import Any, Callable, overload, TYPE_CHECKING, TypeVar
-
-from sympy.external.mpmath import from_rational
+import typing
+if typing.TYPE_CHECKING:
+    from typing import Any, Callable, Dict as tDict, Type
 
 from inspect import getmro
 import string
@@ -12,16 +10,8 @@ from sympy.core.random import choice
 
 from .parameters import global_parameters
 
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.utilities.iterables import iterable
-
-
-if TYPE_CHECKING:
-
-    from sympy.core.basic import Basic
-    from sympy.core.expr import Expr
-    from sympy.core.numbers import Integer, Float
-
-    Tbasic = TypeVar('Tbasic', bound=Basic)
 
 
 class SympifyError(ValueError):
@@ -38,13 +28,9 @@ class SympifyError(ValueError):
             str(self.base_exc)))
 
 
-converter: dict[type[Any], Callable[[Any], Basic]] = {}
+# See sympify docstring.
+converter = {}  # type: tDict[Type[Any], Callable[[Any], Basic]]
 
-#holds the conversions defined in SymPy itself, i.e. non-user defined conversions
-_sympy_converter: dict[type[Any], Callable[[Any], Basic]] = {}
-
-#alias for clearer use in the library
-_external_converter = converter
 
 class CantSympify:
     """
@@ -71,8 +57,7 @@ class CantSympify:
     SympifyError: SympifyError: {}
 
     """
-
-    __slots__ = ()
+    pass
 
 
 def _is_numpy_instance(a):
@@ -92,34 +77,22 @@ def _convert_numpy_types(a, **sympify_args):
     import numpy as np
     if not isinstance(a, np.floating):
         if np.iscomplex(a):
-            return _sympy_converter[complex](a.item())
+            return converter[complex](a.item())
         else:
             return sympify(a.item(), **sympify_args)
     else:
-        from .numbers import Float
-        prec = np.finfo(a).nmant + 1
-        # E.g. double precision means prec=53 but nmant=52
-        # Leading bit of mantissa is always 1, so is not stored
-        if np.isposinf(a):
-            return Float('inf')
-        elif np.isneginf(a):
-            return Float('-inf')
-        else:
-            p, q = a.as_integer_ratio()
-            a = from_rational(p, q, prec)
+        try:
+            from .numbers import Float
+            prec = np.finfo(a).nmant + 1
+            # E.g. double precision means prec=53 but nmant=52
+            # Leading bit of mantissa is always 1, so is not stored
+            a = str(list(np.reshape(np.asarray(a),
+                                    (1, np.size(a)))[0]))[1:-1]
             return Float(a, precision=prec)
+        except NotImplementedError:
+            raise SympifyError('Translation for numpy float : %s '
+                               'is not implemented' % a)
 
-
-@overload
-def sympify(a: int, *, strict: bool = False) -> Integer: ... # type: ignore
-@overload
-def sympify(a: float, *, strict: bool = False) -> Float: ...
-@overload
-def sympify(a: Expr | complex, *, strict: bool = False) -> Expr: ...
-@overload
-def sympify(a: Tbasic, *, strict: bool = False) -> Tbasic: ...
-@overload
-def sympify(a: Any, *, strict: bool = False) -> Basic: ...
 
 def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
         evaluate=None):
@@ -166,22 +139,6 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
     ...
     SympifyError: SympifyError: "could not parse 'x***2'"
 
-    When attempting to parse non-Python syntax using ``sympify``, it raises a
-    ``SympifyError``:
-
-    >>> sympify("2x+1")
-    Traceback (most recent call last):
-    ...
-    SympifyError: Sympify of expression 'could not parse '2x+1'' failed
-
-    To parse non-Python syntax, use ``parse_expr`` from ``sympy.parsing.sympy_parser``.
-
-    >>> from sympy.parsing.sympy_parser import parse_expr
-    >>> parse_expr("2x+1", transformations="all")
-    2*x + 1
-
-    For more details about ``transformations``: see :func:`~sympy.parsing.sympy_parser.parse_expr`
-
     Locals
     ------
 
@@ -202,11 +159,11 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
     ...
     TypeError: unbound method...
 
-    In order to have ``bitcount`` be recognized it can be defined in a
+    In order to have ``bitcount`` be recognized it can be imported into a
     namespace dictionary and passed as locals:
 
     >>> ns = {}
-    >>> exec('bitcount = lambda n: int(n).bit_length()', ns)
+    >>> exec('from sympy.core.evalf import bitcount', ns)
     >>> sympify(s, locals=ns)
     6
 
@@ -228,7 +185,7 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
     multi-letter names that are defined in ``abc``).
 
     >>> from sympy.abc import _clash1
-    >>> set(_clash1)  # if this fails, see issue #23903
+    >>> set(_clash1)
     {'E', 'I', 'N', 'O', 'Q', 'S'}
     >>> sympify('I & Q', _clash1)
     I & Q
@@ -246,13 +203,6 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
     Traceback (most recent call last):
     ...
     SympifyError: SympifyError: None
-
-    .. deprecated:: 1.6
-
-       ``sympify(obj)`` automatically falls back to ``str(obj)`` when all
-       other conversion methods fail, but this is deprecated. ``strict=True``
-       will disable this deprecated behavior. See
-       :ref:`deprecated-sympify-string-fallback`.
 
     Evaluation
     ----------
@@ -274,7 +224,7 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
     >>> sympify('4/2+7', evaluate=True)
     9
     >>> sympify('4/2+7', evaluate=False)
-    7 + 4/2
+    4/2 + 7
     >>> sympify(4/2+7, evaluate=False)
     9.00000000000000
 
@@ -352,7 +302,7 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
     >>> sympify(s)
     -1
     >>> kernS(s)
-    -2*(-(1/x - x)/(x*(x - 1/x)**2) - 1/(x*(x - 1/x))) - 1
+    -2*(-(-x + 1/x)/(x*(x - 1/x)**2) - 1/(x*(x - 1/x))) - 1
 
     Parameters
     ==========
@@ -408,18 +358,18 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
 
     if isinstance(a, CantSympify):
         raise SympifyError(a)
-
     cls = getattr(a, "__class__", None)
+    if cls is None:
+        cls = type(a)  # Probably an old-style class
+    conv = converter.get(cls, None)
+    if conv is not None:
+        return conv(a)
 
-    #Check if there exists a converter for any of the types in the mro
     for superclass in getmro(cls):
-        #First check for user defined converters
-        conv = _external_converter.get(superclass)
-        if conv is None:
-            #if none exists, check for SymPy defined converters
-            conv = _sympy_converter.get(superclass)
-        if conv is not None:
-            return conv(a)
+        try:
+            return converter[superclass](a)
+        except KeyError:
+            continue
 
     if cls is type(None):
         if strict:
@@ -440,7 +390,13 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
 
     _sympy_ = getattr(a, "_sympy_", None)
     if _sympy_ is not None:
-        return a._sympy_()
+        try:
+            return a._sympy_()
+        # XXX: Catches AttributeError: 'SymPyConverter' object has no
+        # attribute 'tuple'
+        # This is probably a bug somewhere but for now we catch it here.
+        except AttributeError:
+            pass
 
     if not strict:
         # Put numpy array conversion _before_ float/int, see
@@ -469,12 +425,14 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
                                        evaluate=evaluate)
                     except SympifyError:
                         pass
-        elif hasattr(a, '__float__'):
+        else:
             # float and int can coerce size-one numpy arrays to their lone
             # element.  See issue https://github.com/numpy/numpy/issues/10404.
-            return sympify(float(a))
-        elif hasattr(a, '__int__'):
-            return sympify(int(a))
+            for coerce in (float, int):
+                try:
+                    return sympify(coerce(a))
+                except (TypeError, ValueError, AttributeError, SympifyError):
+                    continue
 
     if strict:
         raise SympifyError(a)
@@ -488,7 +446,18 @@ def sympify(a, locals=None, convert_xor=True, strict=False, rational=False,
             pass
 
     if not isinstance(a, str):
-        raise SympifyError('cannot sympify object of type %r' % type(a))
+        try:
+            a = str(a)
+        except Exception as exc:
+            raise SympifyError(a, exc)
+        SymPyDeprecationWarning(
+            feature="String fallback in sympify",
+            useinstead= \
+                'sympify(str(obj)) or ' + \
+                'sympy.core.sympify.converter or obj._sympy_',
+            issue=18066,
+            deprecated_since_version='1.6'
+        ).warn()
 
     from sympy.parsing.sympy_parser import (parse_expr, TokenError,
                                             standard_transformations)
@@ -542,7 +511,7 @@ def _sympify(a):
 
 def kernS(s):
     """Use a hack to try keep autosimplification from distributing a
-    a number into an Add; this modification does not
+    a number into an Add; this modification doesn't
     prevent the 2-arg Mul from becoming an Add, however.
 
     Examples
@@ -643,4 +612,4 @@ def kernS(s):
 
 
 # Avoid circular import
-from .basic import Basic  # noqa: TC001
+from .basic import Basic

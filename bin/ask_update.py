@@ -5,9 +5,6 @@
 This must be run each time ``known_facts()`` in ``assumptions.facts`` module
 is changed.
 
-This must be run each time ``_generate_assumption_rules()`` in
-``sympy.core.assumptions`` module is changed.
-
 Should be run from sympy root directory.
 
 $ python bin/ask_update.py
@@ -16,7 +13,6 @@ $ python bin/ask_update.py
 # hook in-tree SymPy into Python path, if possible
 import os
 import sys
-from pathlib import Path
 
 isympy_path = os.path.abspath(__file__)
 isympy_dir = os.path.dirname(isympy_path)
@@ -26,14 +22,13 @@ sympy_dir = os.path.join(sympy_top, 'sympy')
 if os.path.isdir(sympy_dir):
     sys.path.insert(0, sympy_top)
 
-from sympy.core.assumptions import _generate_assumption_rules
 from sympy.assumptions.cnf import CNF, Literal
 from sympy.assumptions.facts import (get_known_facts,
-    generate_known_facts_dict, get_known_facts_keys, get_matrix_facts, get_number_facts)
+    generate_known_facts_dict, get_known_facts_keys)
 from sympy.core import Symbol
-from textwrap import dedent, wrap
 
 def generate_code():
+    from textwrap import dedent, wrap
 
     LINE = ",\n        "
     HANG = ' '*8
@@ -57,24 +52,6 @@ def generate_code():
         }
 
     @cacheit
-    def get_all_known_matrix_facts():
-        """
-        Known facts between unary predicates for matrices as CNF clauses.
-        """
-        return {
-            %s
-        }
-
-    @cacheit
-    def get_all_known_number_facts():
-        """
-        Known facts between unary predicates for numbers as CNF clauses.
-        """
-        return {
-            %s
-        }
-
-    @cacheit
     def get_known_facts_dict():
         """
         Logical relations between unary predicates as dictionary.
@@ -91,28 +68,10 @@ def generate_code():
 
     x = Symbol('x')
     fact = get_known_facts(x)
-    matrix_fact = get_matrix_facts(x)
-    number_fact = get_number_facts(x)
 
     # Generate CNF of facts between known unary predicates
     cnf = CNF.to_CNF(fact)
-    all_clauses = LINE.join(sorted([
-        'frozenset(('
-         + ', '.join(str(Literal(lit.arg.function, lit.is_Not))
-                     for lit in sorted(clause, key=str))
-        + '))' for clause in cnf.clauses]))
-
-    # Generate CNF of matrix facts
-    cnf = CNF.to_CNF(matrix_fact)
-    matrix_clauses = LINE.join(sorted([
-        'frozenset(('
-         + ', '.join(str(Literal(lit.arg.function, lit.is_Not))
-                     for lit in sorted(clause, key=str))
-        + '))' for clause in cnf.clauses]))
-
-    # Generate CNF of number facts
-    cnf = CNF.to_CNF(number_fact)
-    number_clauses = LINE.join(sorted([
+    p = LINE.join(sorted([
         'frozenset(('
          + ', '.join(str(Literal(lit.arg.function, lit.is_Not))
                      for lit in sorted(clause, key=str))
@@ -132,19 +91,8 @@ def generate_code():
             break_long_words=False))
         for k, v in zip(keys, values)]) + ','
 
-    return code_string % (all_clauses, matrix_clauses, number_clauses, m)
+    return code_string % (p, m)
 
-code = generate_code()
-Path('sympy/assumptions/ask_generated.py').write_text(code, encoding='utf-8')
-
-representation = _generate_assumption_rules()._to_python()
-code_string = dedent('''\
-"""
-Do NOT manually edit this file.
-Instead, run ./bin/ask_update.py.
-"""
-
-%s
-''')
-code = code_string % (representation,)
-Path('sympy/core/assumptions_generated.py').write_text(code, encoding='utf-8')
+with open('sympy/assumptions/ask_generated.py', 'w') as f:
+    code = generate_code()
+    f.write(code)

@@ -15,7 +15,6 @@ Rademacher
 IdealSoliton
 RobustSoliton
 """
-from __future__ import annotations
 
 
 from sympy.core.cache import cacheit
@@ -96,8 +95,8 @@ def FiniteRV(name, density, **kwargs):
 
     name : Symbol
         Represents name of the random variable.
-    density : dict
-        Dictionary containing the pdf of finite distribution
+    density: A dict
+        Dictionary conatining the pdf of finite distribution
     check : bool
         If True, it will check whether the given density
         integrates to 1 over the given set. If False, it
@@ -150,7 +149,7 @@ class DiscreteUniformDistribution(SingleFiniteDistribution):
     @property  # type: ignore
     @cacheit
     def dict(self):
-        return dict.fromkeys(self.set, self.p)
+        return {k: self.p for k in self.set}
 
     @property
     def set(self):
@@ -171,7 +170,7 @@ def DiscreteUniform(name, items):
     Parameters
     ==========
 
-    items : list/tuple
+    items: list/tuple
         Items over which Uniform distribution is to be made
 
     Examples
@@ -197,7 +196,7 @@ def DiscreteUniform(name, items):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Discrete_uniform_distribution
-    .. [2] https://mathworld.wolfram.com/DiscreteUniformDistribution.html
+    .. [2] http://mathworld.wolfram.com/DiscreteUniformDistribution.html
 
     """
     return rv(name, DiscreteUniformDistribution, *items)
@@ -227,7 +226,7 @@ class DieDistribution(SingleFiniteDistribution):
     def set(self):
         if self.is_symbolic:
             return Intersection(S.Naturals0, Interval(0, self.sides))
-        return set(map(Integer, range(1, self.sides + 1)))
+        return set(map(Integer, list(range(1, self.sides + 1))))
 
     def pmf(self, x):
         x = sympify(x)
@@ -244,7 +243,7 @@ def Die(name, sides=6):
     Parameters
     ==========
 
-    sides : Integer
+    sides: Integer
         Represents the number of sides of the Die, by default is 6
 
     Examples
@@ -336,7 +335,7 @@ def Bernoulli(name, p, succ=1, fail=0):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Bernoulli_distribution
-    .. [2] https://mathworld.wolfram.com/BernoulliDistribution.html
+    .. [2] http://mathworld.wolfram.com/BernoulliDistribution.html
 
     """
 
@@ -347,13 +346,10 @@ def Coin(name, p=S.Half):
     r"""
     Create a Finite Random Variable representing a Coin toss.
 
-    This is an equivalent of a Bernoulli random variable with
-    "H" and "T" as success and failure events respectively.
-
     Parameters
     ==========
 
-    p : Rational Number between 0 and 1
+    p : Rational Numeber between 0 and 1
       Represents probability of getting "Heads", by default is Half
 
     Examples
@@ -478,7 +474,7 @@ def Binomial(name, n, p, succ=1, fail=0):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Binomial_distribution
-    .. [2] https://mathworld.wolfram.com/BinomialDistribution.html
+    .. [2] http://mathworld.wolfram.com/BinomialDistribution.html
 
     """
 
@@ -515,7 +511,7 @@ class BetaBinomialDistribution(SingleFiniteDistribution):
     def set(self):
         if self.is_symbolic:
             return Intersection(S.Naturals0, Interval(0, self.n))
-        return set(map(Integer, range(self.n + 1)))
+        return set(map(Integer, list(range(0, self.n + 1))))
 
     def pmf(self, k):
         n, a, b = self.n, self.alpha, self.beta
@@ -552,7 +548,7 @@ def BetaBinomial(name, n, alpha, beta):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Beta-binomial_distribution
-    .. [2] https://mathworld.wolfram.com/BetaBinomialDistribution.html
+    .. [2] http://mathworld.wolfram.com/BetaBinomialDistribution.html
 
     """
 
@@ -565,11 +561,11 @@ class HypergeometricDistribution(SingleFiniteDistribution):
     @staticmethod
     def check(n, N, m):
         _value_check((N.is_integer, N.is_nonnegative),
-                     "'N' must be nonnegative integer. N = %s." % str(N))
+                     "'N' must be nonnegative integer. N = %s." % str(n))
         _value_check((n.is_integer, n.is_nonnegative),
                      "'n' must be nonnegative integer. n = %s." % str(n))
         _value_check((m.is_integer, m.is_nonnegative),
-                     "'m' must be nonnegative integer. m = %s." % str(m))
+                     "'m' must be nonnegative integer. m = %s." % str(n))
 
     @property
     def is_symbolic(self):
@@ -588,7 +584,7 @@ class HypergeometricDistribution(SingleFiniteDistribution):
         N, m, n = self.N, self.m, self.n
         if self.is_symbolic:
             return Intersection(S.Naturals0, Interval(self.low, self.high))
-        return set(range(max(0, n + m - N), min(n, m) + 1))
+        return {i for i in range(max(0, n + m - N), min(n, m) + 1)}
 
     def pmf(self, k):
         N, m, n = self.N, self.m, self.n
@@ -628,7 +624,7 @@ def Hypergeometric(name, N, m, n):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Hypergeometric_distribution
-    .. [2] https://mathworld.wolfram.com/HypergeometricDistribution.html
+    .. [2] http://mathworld.wolfram.com/HypergeometricDistribution.html
 
     """
     return rv(name, HypergeometricDistribution, N, m, n)
@@ -681,7 +677,7 @@ class IdealSolitonDistribution(SingleFiniteDistribution):
 
     @staticmethod
     def check(k):
-        _value_check(k.is_integer and k.is_positive,
+         _value_check(k.is_integer and k.is_positive,
                     "'k' must be a positive integer.")
 
     @property
@@ -694,7 +690,7 @@ class IdealSolitonDistribution(SingleFiniteDistribution):
 
     @property
     def set(self):
-        return set(map(Integer, range(1, self.k + 1)))
+        return set(list(Range(1, self.k+1)))
 
     @property # type: ignore
     @cacheit
@@ -702,7 +698,7 @@ class IdealSolitonDistribution(SingleFiniteDistribution):
         if self.k.is_Symbol:
             return Density(self)
         d = {1: Rational(1, self.k)}
-        d.update({i: Rational(1, i*(i - 1)) for i in range(2, self.k + 1)})
+        d.update(dict((i, Rational(1, i*(i - 1))) for i in range(2, self.k + 1)))
         return d
 
     def pmf(self, x):
@@ -757,7 +753,7 @@ def IdealSoliton(name, k):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Soliton_distribution#Ideal_distribution
-    .. [2] https://pages.cs.wisc.edu/~suman/courses/740/papers/luby02lt.pdf
+    .. [2] http://pages.cs.wisc.edu/~suman/courses/740/papers/luby02lt.pdf
 
     """
     return rv(name, IdealSolitonDistribution, k)
@@ -796,7 +792,7 @@ class RobustSolitonDistribution(SingleFiniteDistribution):
 
     @property
     def set(self):
-        return set(map(Integer, range(1, self.k + 1)))
+        return set(list(Range(1, self.k+1)))
 
     @property
     def is_symbolic(self):
@@ -867,8 +863,8 @@ def RobustSoliton(name, k, delta, c):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Soliton_distribution#Robust_distribution
-    .. [2] https://www.inference.org.uk/mackay/itprnn/ps/588.596.pdf
-    .. [3] https://pages.cs.wisc.edu/~suman/courses/740/papers/luby02lt.pdf
+    .. [2] http://www.inference.org.uk/mackay/itprnn/ps/588.596.pdf
+    .. [3] http://pages.cs.wisc.edu/~suman/courses/740/papers/luby02lt.pdf
 
     '''
     return rv(name, RobustSolitonDistribution, k, delta, c)

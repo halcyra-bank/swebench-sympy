@@ -31,14 +31,12 @@ well:
   $\beta$, decide whether $\alpha \in \mathbb{Q}(\beta)$, and if so write
   $\alpha = f(\beta)$ for some $f(x) \in \mathbb{Q}[x]$.
 """
-from __future__ import annotations
 
 from sympy.core.add import Add
 from sympy.core.numbers import AlgebraicNumber
 from sympy.core.singleton import S
 from sympy.core.symbol import Dummy
-from sympy.core.sympify import sympify, _sympify
-from sympy.external.mpmath import local_workprec
+from sympy.core.sympify import sympify
 from sympy.ntheory import sieve
 from sympy.polys.densetools import dup_eval
 from sympy.polys.domains import QQ
@@ -47,9 +45,11 @@ from sympy.polys.polyerrors import IsomorphismFailed
 from sympy.polys.polytools import Poly, PurePoly, factor_list
 from sympy.utilities import public
 
+from mpmath import pslq, mp
+
 
 def is_isomorphism_possible(a, b):
-    """Necessary but not sufficient test for isomorphism. """
+    """Returns `True` if there is a chance for isomorphism. """
     n = a.minpoly.degree()
     m = b.minpoly.degree()
 
@@ -89,74 +89,70 @@ def field_isomorphism_pslq(a, b):
 
     n, m, prev = 100, b.minpoly.degree(), None
 
-    with local_workprec(53) as ctx:
+    for i in range(1, 5):
+        A = a.root.evalf(n)
+        B = b.root.evalf(n)
 
-        for i in range(1, 5):
-            A = a.root.evalf(n)
-            B = b.root.evalf(n)
+        basis = [1, B] + [ B**i for i in range(2, m) ] + [A]
 
-            basis = [1, B] + [ B**i for i in range(2, m) ] + [-A]
+        dps, mp.dps = mp.dps, n
+        coeffs = pslq(basis, maxcoeff=int(1e10), maxsteps=1000)
+        mp.dps = dps
 
-            ctx.dps = n
-            coeffs = ctx.pslq(basis, maxcoeff=10**10, maxsteps=1000)
+        if coeffs is None:
+            break
 
-            if coeffs is None:
-                # PSLQ can't find an integer linear combination. Give up.
-                break
+        if coeffs != prev:
+            prev = coeffs
+        else:
+            break
 
-            if coeffs != prev:
-                prev = coeffs
+        coeffs = [S(c)/coeffs[-1] for c in coeffs[:-1]]
+
+        while not coeffs[-1]:
+            coeffs.pop()
+
+        coeffs = list(reversed(coeffs))
+        h = Poly(coeffs, f.gen, domain='QQ')
+
+        if f.compose(h).rem(g).is_zero:
+            d, approx = len(coeffs) - 1, 0
+
+            for i, coeff in enumerate(coeffs):
+                approx += coeff*B**(d - i)
+
+            if A*approx < 0:
+                return [ -c for c in coeffs ]
             else:
-                # Increasing precision didn't produce anything new. Give up.
-                break
-
-            # We have
-            #   c0 + c1*B + c2*B^2 + ... + cm-1*B^(m-1) - cm*A ~ 0.
-            # So bring cm*A to the other side, and divide through by cm,
-            # for an approximate representation of A as a polynomial in B.
-            # (We know cm != 0 since `b.minpoly` is irreducible.)
-            coeffs = [S(c)/coeffs[-1] for c in coeffs[:-1]]
-
-            # Throw away leading zeros.
-            while not coeffs[-1]:
-                coeffs.pop()
-
-            coeffs = list(reversed(coeffs))
-            h = Poly(coeffs, f.gen, domain='QQ')
-
-            # We only have A ~ h(B). We must check whether the relation is exact.
-            if f.compose(h).rem(g).is_zero:
-                # Now we know that h(b) is in fact equal to _some conjugate of_ a.
-                # But from the very precise approximation A ~ h(B) we can assume
-                # the conjugate is a itself.
                 return coeffs
-            else:
-                n *= 2
+        elif f.compose(-h).rem(g).is_zero:
+            return [ -c for c in coeffs ]
+        else:
+            n *= 2
 
-        return None
+    return None
 
 
 def field_isomorphism_factor(a, b):
     """Construct field isomorphism via factorization. """
     _, factors = factor_list(a.minpoly, extension=b)
+
     for f, _ in factors:
         if f.degree() == 1:
-            # Any linear factor f(x) represents some conjugate of a in QQ(b).
-            # We want to know whether this linear factor represents a itself.
-            # Let f = x - c
-            c = -f.rep.TC()
-            # Write c as polynomial in b
-            coeffs = c.to_sympy_list()
+            coeffs = f.rep.TC().to_sympy_list()
             d, terms = len(coeffs) - 1, []
+
             for i, coeff in enumerate(coeffs):
                 terms.append(coeff*b.root**(d - i))
-            r = Add(*terms)
-            # Check whether we got the number a
-            if a.minpoly.same_root(r, a):
+
+            root = Add(*terms)
+
+            if (a.root - root).evalf(chop=True) == 0:
                 return coeffs
 
-    # If none of the linear factors represented a in QQ(b), then in fact a is
-    # not an element of QQ(b).
+            if (a.root + root).evalf(chop=True) == 0:
+                return [-c for c in coeffs]
+
     return None
 
 
@@ -252,7 +248,7 @@ def _switch_domain(g, K):
 
 def _linsolve(p):
     # Compute root of linear polynomial.
-    c, d = p.rep.to_list()
+    c, d = p.rep.rep
     return -d/c
 
 
@@ -341,33 +337,22 @@ def primitive_element(extension, x=None, *, ex=False, polys=False):
     """
     if not extension:
         raise ValueError("Cannot compute primitive element for empty extension")
-    extension = [_sympify(ext) for ext in extension]
 
     if x is not None:
         x, cls = sympify(x), Poly
     else:
         x, cls = Dummy('x'), PurePoly
 
-    def _canonicalize(f):
-        _, f = f.primitive()
-        if f.LC() < 0:
-            f = -f
-        return f
-
     if not ex:
         gen, coeffs = extension[0], [1]
         g = minimal_polynomial(gen, x, polys=True)
         for ext in extension[1:]:
-            if ext.is_Rational:
-                coeffs.append(0)
-                continue
             _, factors = factor_list(g, extension=ext)
             g = _choose_factor(factors, x, gen)
-            [s], _, g = g.sqf_norm()
+            s, _, g = g.sqf_norm()
             gen += s*ext
             coeffs.append(s)
 
-        g = _canonicalize(g)
         if not polys:
             return g.as_expr(), coeffs
         else:
@@ -378,31 +363,20 @@ def primitive_element(extension, x=None, *, ex=False, polys=False):
     K = QQ.algebraic_field((f, gen))  # incrementally constructed field
     reps = [K.unit]  # representations of extension elements in K
     for ext in extension[1:]:
-        if ext.is_Rational:
-            coeffs.append(0)    # rational ext is not included in the expression of a primitive element
-            reps.append(K.convert(ext))    # but it is included in reps
-            continue
         p = minimal_polynomial(ext, x, polys=True)
         L = QQ.algebraic_field((p, ext))
         _, factors = factor_list(f, domain=L)
         f = _choose_factor(factors, x, gen)
-        [s], g, f = f.sqf_norm()
+        s, g, f = f.sqf_norm()
         gen += s*ext
         coeffs.append(s)
         K = QQ.algebraic_field((f, gen))
         h = _switch_domain(g, K)
         erep = _linsolve(h.gcd(p))  # ext as element of K
         ogen = K.unit - s*erep  # old gen as element of K
-        reps = [dup_eval(_.to_list(), ogen, K) for _ in reps] + [erep]
+        reps = [dup_eval(_.rep, ogen, K) for _ in reps] + [erep]
 
-    if K.ext.root.is_Rational:  # all extensions are rational
-        H = [K.convert(_).rep for _ in extension]
-        coeffs = [0]*len(extension)
-        f = cls(x, domain=QQ)
-    else:
-        H = [_.to_list() for _ in reps]
-
-    f = _canonicalize(f)
+    H = [_.rep for _ in reps]
     if not polys:
         return f.as_expr(), coeffs, H
     else:
@@ -410,7 +384,7 @@ def primitive_element(extension, x=None, *, ex=False, polys=False):
 
 
 @public
-def to_number_field(extension, theta=None, *, gen=None, alias=None):
+def to_number_field(extension, theta=None, *, gen=None):
     r"""
     Express one algebraic number in the field generated by another.
 
@@ -464,10 +438,7 @@ def to_number_field(extension, theta=None, *, gen=None, alias=None):
         ``extension`` and turning the computed primitive element into an
         :py:class:`~.AlgebraicNumber`.
     gen : :py:class:`~.Symbol`, None, optional (default=None)
-        If provided, this will be used as the generator symbol for the minimal
-        polynomial in the returned :py:class:`~.AlgebraicNumber`.
-    alias : str, :py:class:`~.Symbol`, None, optional (default=None)
-        If provided, this will be used as the alias symbol for the returned
+        If provided, this will be used as the generator symbol for the returned
         :py:class:`~.AlgebraicNumber`.
 
     Returns
@@ -495,23 +466,23 @@ def to_number_field(extension, theta=None, *, gen=None, alias=None):
         extension = [extension]
 
     if len(extension) == 1 and isinstance(extension[0], tuple):
-        return AlgebraicNumber(extension[0], alias=alias)
+        return AlgebraicNumber(extension[0])
 
     minpoly, coeffs = primitive_element(extension, gen, polys=True)
-    root = sum(coeff*ext for coeff, ext in zip(coeffs, extension))
+    root = sum([ coeff*ext for coeff, ext in zip(coeffs, extension) ])
 
     if theta is None:
-        return AlgebraicNumber((minpoly, root), alias=alias)
+        return AlgebraicNumber((minpoly, root))
     else:
         theta = sympify(theta)
 
         if not theta.is_AlgebraicNumber:
-            theta = AlgebraicNumber(theta, gen=gen, alias=alias)
+            theta = AlgebraicNumber(theta, gen=gen)
 
         coeffs = field_isomorphism(root, theta)
 
         if coeffs is not None:
-            return AlgebraicNumber(theta, coeffs, alias=alias)
+            return AlgebraicNumber(theta, coeffs)
         else:
             raise IsomorphismFailed(
                 "%s is not in a subfield of %s" % (root, theta.root))

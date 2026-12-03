@@ -1,6 +1,6 @@
-"""Miscellaneous stuff that does not really fit anywhere else."""
+"""Miscellaneous stuff that doesn't really fit anywhere else."""
 
-from __future__ import annotations
+from typing import List
 
 import operator
 import sys
@@ -8,9 +8,6 @@ import os
 import re as _re
 import struct
 from textwrap import fill, dedent
-from typing import TypeVar, Callable, Literal, SupportsIndex, SupportsInt, overload, Any
-
-_CallableT = TypeVar("_CallableT", bound=Callable)
 
 
 class Undecidable(ValueError):
@@ -19,23 +16,20 @@ class Undecidable(ValueError):
     pass
 
 
-def filldedent(s: str, w: int = 70, **kwargs: Any) -> str:
+def filldedent(s, w=70):
     """
-    Strips leading and trailing empty lines from a copy of ``s``, then dedents,
+    Strips leading and trailing empty lines from a copy of `s`, then dedents,
     fills and returns it.
 
     Empty line stripping serves to deal with docstrings like this one that
     start with a newline after the initial triple quote, inserting an empty
     line at the beginning of the string.
 
-    Additional keyword arguments will be passed to ``textwrap.fill()``.
-
     See Also
     ========
     strlines, rawlines
-
     """
-    return '\n' + fill(dedent(str(s)).strip('\n'), width=w, **kwargs)
+    return '\n' + fill(dedent(str(s)).strip('\n'), width=w)
 
 
 def strlines(s, c=64, short=False):
@@ -67,7 +61,7 @@ def strlines(s, c=64, short=False):
     ========
     filldedent, rawlines
     """
-    if not isinstance(s, str):
+    if type(s) is not str:
         raise ValueError('expecting string input')
     if '\n' in s:
         return rawlines(s)
@@ -175,13 +169,13 @@ def rawlines(s):
 ARCH = str(struct.calcsize('P') * 8) + "-bit"
 
 
-# XXX: PyPy does not support hash randomization
+# XXX: PyPy doesn't support hash randomization
 HASH_RANDOMIZATION = getattr(sys.flags, 'hash_randomization', False)
 
-_debug_tmp: list[str] = []
+_debug_tmp = []  # type: List[str]
 _debug_iter = 0
 
-def debug_decorator(func: _CallableT) -> _CallableT:
+def debug_decorator(func):
     """If SYMPY_DEBUG is True, it will print a nice execution tree with
     arguments and results of all decorated functions, else do nothing.
     """
@@ -191,7 +185,8 @@ def debug_decorator(func: _CallableT) -> _CallableT:
         return func
 
     def maketree(f, *args, **kw):
-        global _debug_tmp, _debug_iter
+        global _debug_tmp
+        global _debug_iter
         oldtmp = _debug_tmp
         _debug_tmp = []
         _debug_iter += 1
@@ -239,7 +234,7 @@ def debug_decorator(func: _CallableT) -> _CallableT:
     def decorated(*args, **kwargs):
         return maketree(func, *args, **kwargs)
 
-    return decorated  # type: ignore
+    return decorated
 
 
 def debug(*args):
@@ -251,31 +246,16 @@ def debug(*args):
         print(*args, file=sys.stderr)
 
 
-def debugf(string, args):
-    """
-    Print ``string%args`` if SYMPY_DEBUG is True, else do nothing. This is
-    intended for debug messages using formatted strings.
-    """
-    from sympy import SYMPY_DEBUG
-    if SYMPY_DEBUG:
-        print(string%args, file=sys.stderr)
-
-
 def find_executable(executable, path=None):
     """Try to find 'executable' in the directories listed in 'path' (a
     string listing directories separated by 'os.pathsep'; defaults to
     os.environ['PATH']).  Returns the complete filename or None if not
     found
     """
-    from .exceptions import sympy_deprecation_warning
-    sympy_deprecation_warning(
-        """
-        sympy.utilities.misc.find_executable() is deprecated. Use the standard
-        library shutil.which() function instead.
-        """,
-        deprecated_since_version="1.7",
-        active_deprecations_target="deprecated-find-executable",
-    )
+    from .exceptions import SymPyDeprecationWarning
+    SymPyDeprecationWarning(useinstead="the builtin ``shutil.which`` function",
+                            issue=19634,
+                            deprecated_since_version="1.7").warn()
     if path is None:
         path = os.environ['PATH']
     paths = path.split(os.pathsep)
@@ -304,7 +284,7 @@ def find_executable(executable, path=None):
     return None
 
 
-def func_name(x: Any, short: bool = False) -> str:
+def func_name(x, short=False):
     """Return function name of `x` (if defined) else the `type(x)`.
     If short is True and there is a shorter alias for the result,
     return the alias.
@@ -330,11 +310,11 @@ def func_name(x: Any, short: bool = False) -> str:
     'Equality': 'Eq',
     'Unequality': 'Ne',
     }
-    typ = str(type(x))
-    if typ.startswith("<type '"):
-        typ = typ.split("'")[1].split("'")[0]
-    elif typ.startswith("<class '"):
-        typ = typ.split("'")[1].split("'")[0]
+    typ = type(x)
+    if str(typ).startswith("<type '"):
+        typ = str(typ).split("'")[1].split("'")[0]
+    elif str(typ).startswith("<class '"):
+        typ = str(typ).split("'")[1].split("'")[0]
     rv = getattr(getattr(x, 'func', x), '__name__', typ)
     if '.' in rv:
         rv = rv.split('.')[-1]
@@ -362,7 +342,7 @@ def _replace(reps):
         return lambda x: x
     D = lambda match: reps[match.group(0)]
     pattern = _re.compile("|".join(
-        [_re.escape(k) for k, v in reps.items()]), _re.MULTILINE)
+        [_re.escape(k) for k, v in reps.items()]), _re.M)
     return lambda string: pattern.sub(D, string)
 
 
@@ -395,11 +375,11 @@ def replace(string, *reps):
     References
     ==========
 
-    .. [1] https://stackoverflow.com/questions/6116978/how-to-replace-multiple-substrings-of-a-string
+    .. [1] https://stackoverflow.com/questions/6116978/python-replace-multiple-strings
     """
     if len(reps) == 1:
         kv = reps[0]
-        if isinstance(kv, dict):
+        if type(kv) is dict:
             reps = kv
         else:
             return string.replace(*kv)
@@ -459,7 +439,7 @@ def translate(s, a, b=None, c=None):
         c = b
         a = b = ''
     else:
-        if isinstance(a, dict):
+        if type(a) is dict:
             short = {}
             for k in list(a.keys()):
                 if len(k) == 1 and len(a[k]) == 1:
@@ -481,7 +461,7 @@ def translate(s, a, b=None, c=None):
     return s.translate(n)
 
 
-def ordinal(num: SupportsIndex) -> str:
+def ordinal(num):
     """Return ordinal number string of num, e.g. 1 becomes 1st.
     """
     # modified from https://codereview.stackexchange.com/questions/41298/producing-ordinal-numbers
@@ -500,14 +480,7 @@ def ordinal(num: SupportsIndex) -> str:
     return str(n) + suffix
 
 
-@overload
-def as_int(n: SupportsIndex, strict: Literal[True] = True) -> int:
-    ...
-@overload
-def as_int(n: SupportsInt, strict: Literal[False]) -> int:
-    ...
-
-def as_int(n: SupportsIndex | SupportsInt, strict: bool = True) -> int:
+def as_int(n, strict=True):
     """
     Convert the argument to a builtin integer.
 
@@ -561,7 +534,7 @@ def as_int(n: SupportsIndex | SupportsInt, strict: bool = True) -> int:
         try:
             if isinstance(n, bool):
                 raise TypeError
-            return operator.index(n) # type: ignore
+            return operator.index(n)
         except TypeError:
             raise ValueError('%s is not an integer' % (n,))
     else:
@@ -569,6 +542,6 @@ def as_int(n: SupportsIndex | SupportsInt, strict: bool = True) -> int:
             result = int(n)
         except TypeError:
             raise ValueError('%s is not an integer' % (n,))
-        if n - result: # type: ignore
+        if n != result:
             raise ValueError('%s is not an integer' % (n,))
         return result

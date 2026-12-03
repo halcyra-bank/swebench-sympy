@@ -1,23 +1,18 @@
 """Definitions of monomial orderings. """
 
-from __future__ import annotations
 
-from typing import Callable, Any, Sequence, overload
+from typing import Optional
 
 __all__ = ["lex", "grlex", "grevlex", "ilex", "igrlex", "igrevlex"]
 
-from sympy.core import Symbol, Expr
+from sympy.core import Symbol
 from sympy.utilities.iterables import iterable
-
-
-MonomKey = Callable[[tuple[int, ...]], Any]
-
 
 class MonomialOrder:
     """Base class for monomial orderings. """
 
-    alias: str | None = None
-    is_global: bool | None = None
+    alias = None  # type: Optional[str]
+    is_global = None  # type: Optional[bool]
     is_default = False
 
     def __repr__(self):
@@ -26,7 +21,7 @@ class MonomialOrder:
     def __str__(self):
         return self.alias
 
-    def __call__(self, monomial: tuple[int, ...]) -> Any:
+    def __call__(self, monomial):
         raise NotImplementedError
 
     def __eq__(self, other):
@@ -38,7 +33,6 @@ class MonomialOrder:
     def __ne__(self, other):
         return not (self == other)
 
-
 class LexOrder(MonomialOrder):
     """Lexicographic order of monomials. """
 
@@ -49,7 +43,6 @@ class LexOrder(MonomialOrder):
     def __call__(self, monomial):
         return monomial
 
-
 class GradedLexOrder(MonomialOrder):
     """Graded lexicographic order of monomials. """
 
@@ -59,7 +52,6 @@ class GradedLexOrder(MonomialOrder):
     def __call__(self, monomial):
         return (sum(monomial), monomial)
 
-
 class ReversedGradedLexOrder(MonomialOrder):
     """Reversed graded lexicographic order of monomials. """
 
@@ -68,7 +60,6 @@ class ReversedGradedLexOrder(MonomialOrder):
 
     def __call__(self, monomial):
         return (sum(monomial), tuple(reversed([-m for m in monomial])))
-
 
 class ProductOrder(MonomialOrder):
     """
@@ -190,7 +181,6 @@ class InverseOrder(MonomialOrder):
     def __hash__(self):
         return hash((self.__class__, self.O))
 
-
 lex = LexOrder()
 grlex = GradedLexOrder()
 grevlex = ReversedGradedLexOrder()
@@ -198,8 +188,7 @@ ilex = InverseOrder(lex)
 igrlex = InverseOrder(grlex)
 igrevlex = InverseOrder(grevlex)
 
-
-_monomial_key: dict[str, MonomialOrder] = {
+_monomial_key = {
     'lex': lex,
     'grlex': grlex,
     'grevlex': grevlex,
@@ -208,32 +197,7 @@ _monomial_key: dict[str, MonomialOrder] = {
     'igrevlex': igrevlex
 }
 
-
-@overload
-def monomial_key(
-    order: str | Symbol | None = None, gens: None = None
-) -> MonomialOrder: ...
-
-
-@overload
-def monomial_key(order: MonomKey, gens: None = None) -> MonomKey: ...
-@overload
-
-
-def monomial_key(
-    order: str | Symbol | MonomKey | None = None, *, gens: Sequence[Symbol]
-) -> Callable[[Expr], Any]: ...
-
-
-@overload
-def monomial_key(
-    order: str | Symbol | MonomKey | None, gens: Sequence[Symbol]
-) -> Callable[[Expr], Any]: ...
-
-
-def monomial_key(
-    order: str | Symbol | MonomKey | None = None, gens: Sequence[Symbol] | None = None
-) -> MonomKey | MonomialOrder | Callable[[Expr], Any]:
+def monomial_key(order=None, gens=None):
     """
     Return a function defining admissible order on monomials.
 
@@ -256,30 +220,25 @@ def monomial_key(
     resulting key function can be used to sort SymPy ``Expr`` objects.
 
     """
-    func: Callable[[tuple[int, ...]], Any]
-
     if order is None:
-        func = lex
-    elif isinstance(order, (str, Symbol)):
+        order = lex
+
+    if isinstance(order, Symbol):
         order = str(order)
+
+    if isinstance(order, str):
         try:
-            func = _monomial_key[order]
+            order = _monomial_key[order]
         except KeyError:
             raise ValueError("supported monomial orderings are 'lex', 'grlex' and 'grevlex', got %r" % order)
-    elif hasattr(order, '__call__'):
-        func = order
+    if hasattr(order, '__call__'):
+        if gens is not None:
+            def _order(expr):
+                return order(expr.as_poly(*gens).degree_list())
+            return _order
+        return order
     else:
         raise ValueError("monomial ordering specification must be a string or a callable, got %s" % order)
-
-    if gens is not None:
-        # XXX: Remove this. It should be defined somewhere else and not part
-        # of the monomial_key function.
-        def _func(expr: Expr):
-            return func(expr.as_poly(*gens).degree_list()) # type: ignore
-        return _func
-
-    return func
-
 
 class _ItemGetter:
     """Helper class to return a subsequence of values."""
@@ -294,7 +253,6 @@ class _ItemGetter:
         if not isinstance(other, _ItemGetter):
             return False
         return self.seq == other.seq
-
 
 def build_product_order(arg, gens):
     """

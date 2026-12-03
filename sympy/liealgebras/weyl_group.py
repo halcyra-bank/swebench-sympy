@@ -1,21 +1,9 @@
 # -*- coding: utf-8 -*-
-from __future__ import annotations
-
-from math import factorial as fac
-from typing import TYPE_CHECKING
 
 from .cartan_type import CartanType
+from mpmath import fac
 from sympy.core.backend import Matrix, eye, Rational, igcd
 from sympy.core.basic import Atom
-
-if TYPE_CHECKING:
-    from .type_a import TypeA
-    from .type_b import TypeB
-    from .type_c import TypeC
-    from .type_d import TypeD
-    from .type_e import TypeE
-    from .type_f import TypeF
-    from .type_g import TypeG
 
 class WeylGroup(Atom):
 
@@ -27,14 +15,13 @@ class WeylGroup(Atom):
     group is a finite Coxeter group.
 
     """
-    cartan_type: TypeA | TypeB | TypeC | TypeD | TypeE | TypeF | TypeG
 
-    def __new__(cls, cartantype: str | list[str | int]):
+    def __new__(cls, cartantype):
         obj = Atom.__new__(cls)
         obj.cartan_type = CartanType(cartantype)
         return obj
 
-    def generators(self) -> list[str]:
+    def generators(self):
         """
         This method creates the generating reflections of the Weyl group for
         a given Lie algebra.  For a Lie algebra of rank n, there are n
@@ -50,13 +37,13 @@ class WeylGroup(Atom):
         ['r1', 'r2', 'r3', 'r4']
         """
         n = self.cartan_type.rank()
-        generators: list[str] = []
+        generators = []
         for i in range(1, n+1):
             reflection = "r"+str(i)
             generators.append(reflection)
         return generators
 
-    def group_order(self) -> int:
+    def group_order(self):
         """
         This method returns the order of the Weyl group.
         For types A, B, C, D, and E the order depends on
@@ -69,7 +56,7 @@ class WeylGroup(Atom):
         >>> from sympy.liealgebras.weyl_group import WeylGroup
         >>> c = WeylGroup("D4")
         >>> c.group_order()
-        192
+        192.0
         """
         n = self.cartan_type.rank()
         if self.cartan_type.series == "A":
@@ -94,9 +81,7 @@ class WeylGroup(Atom):
         if self.cartan_type.series == "G":
             return 12
 
-        raise ValueError(f"Invalid Cartan type: {self.cartan_type.series}{n}")
-
-    def group_name(self) -> str:
+    def group_name(self):
         """
         This method returns some general information about the Weyl group for
         a given Lie algebra.  It returns the name of the group and the elements
@@ -128,9 +113,7 @@ class WeylGroup(Atom):
         if self.cartan_type.series == "G":
             return "D6, the dihedral group of order 12, and symmetry group of the hexagon."
 
-        raise ValueError(f"Invalid Cartan type: {self.cartan_type.series}{n}")
-
-    def element_order(self, weylelt: str) -> int:
+    def element_order(self, weylelt):
         """
         This method returns the order of a given Weyl group element, which should
         be specified by the user in the form of products of the generating
@@ -190,8 +173,11 @@ class WeylGroup(Atom):
                 if len(reflections) == 1:
                     return 2
                 else:
-                    p = len(reflections) // 2
-                    return 6 // igcd(p, 6)
+                    m = len(reflections) // 2
+                    lcm = (6 * m)/ igcd(m, 6)
+                order = lcm / m
+                return order
+
 
         if self.cartan_type.series == 'F':
             a = self.matrix_form(weylelt)
@@ -210,24 +196,26 @@ class WeylGroup(Atom):
                 order += 1
             return order
 
-        raise ValueError(f"Invalid Cartan type: {self.cartan_type.series}{n}")
-
-    def delete_doubles(self, reflections: list[str]) -> list[str]:
+    def delete_doubles(self, reflections):
         """
         This is a helper method for determining the order of an element in the
         Weyl group of G2.  It takes a Weyl element and if repeated simple reflections
         in it, it deletes them.
         """
+        counter = 0
         copy = list(reflections)
-        for counter, elt in enumerate(copy):
+        for elt in copy:
             if counter < len(copy)-1:
                 if copy[counter + 1] == elt:
                     del copy[counter]
                     del copy[counter]
+            counter += 1
+
+
         return copy
 
 
-    def matrix_form(self, weylelt: str) -> Matrix:
+    def matrix_form(self, weylelt):
         """
         This method takes input from the user in the form of products of the
         generating reflections, and returns the matrix corresponding to the
@@ -374,9 +362,9 @@ class WeylGroup(Atom):
                     matrixform *= mat
             return matrixform
 
-        raise ValueError(f"Invalid Cartan type: {self.cartan_type.series}{n}")
 
-    def coxeter_diagram(self) -> str:
+
+    def coxeter_diagram(self):
         """
         This method returns the Coxeter diagram corresponding to a Weyl group.
         The Coxeter diagram can be obtained from a Lie algebra's Dynkin diagram
@@ -413,5 +401,3 @@ class WeylGroup(Atom):
         if self.cartan_type.series == "G":
             diag = "0≡≡≡0\n1   2"
             return diag
-
-        raise ValueError(f"Invalid Cartan type: {self.cartan_type.series}{n}")

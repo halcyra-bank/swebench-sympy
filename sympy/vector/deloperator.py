@@ -1,4 +1,4 @@
-from __future__ import annotations
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.core import Basic
 from sympy.vector.operators import gradient, divergence, curl
 
@@ -9,7 +9,14 @@ class Del(Basic):
     mathematical expressions as the 'nabla' symbol.
     """
 
-    def __new__(cls):
+    def __new__(cls, system=None):
+        if system is not None:
+            SymPyDeprecationWarning(
+                feature="delop operator inside coordinate system",
+                useinstead="it as instance Del class",
+                deprecated_since_version="1.1",
+                issue=12866,
+            ).warn()
         obj = super().__new__(cls)
         obj._name = "delop"
         return obj
@@ -106,7 +113,8 @@ class Del(Basic):
         >>> delop = Del()
         >>> v = C.x*C.y*C.z * (C.i + C.j + C.k)
         >>> delop.cross(v, doit = True)
-        (C.x*C.z - C.x*C.y)*C.i + (C.x*C.y - C.y*C.z)*C.j + (C.y*C.z - C.x*C.z)*C.k
+        (-C.x*C.y + C.x*C.z)*C.i + (C.x*C.y - C.y*C.z)*C.j +
+            (-C.x*C.z + C.y*C.z)*C.k
         >>> (delop ^ C.i).doit()
         0
 

@@ -1,23 +1,18 @@
-"""Dense univariate polynomials with coefficients in Galois fields."""
+"""Dense univariate polynomials with coefficients in Galois fields. """
 
-from __future__ import annotations
 
-from typing import Callable, TYPE_CHECKING
+from sympy.core.random import uniform
+from math import ceil as _ceil, sqrt as _sqrt
 
-from math import ceil as _ceil, sqrt as _sqrt, prod
-
-from sympy.core.random import uniform, _randint
-from sympy.external.gmpy import MPZ, invert
+from sympy.core.mul import prod
+from sympy.external.gmpy import SYMPY_INTS
+from sympy.ntheory import factorint
 from sympy.polys.polyconfig import query
 from sympy.polys.polyerrors import ExactQuotientFailed
-from sympy.polys.polyutils import _sort_factors_single, _sort_factors_multiple
-
-if TYPE_CHECKING:
-    from sympy.polys.densebasic import dup
-    from sympy.polys.domains.domain import Domain
+from sympy.polys.polyutils import _sort_factors
 
 
-def gf_crt(U: list[MPZ], M: list[MPZ], K: Domain[MPZ]) -> MPZ:
+def gf_crt(U, M, K=None):
     """
     Chinese Remainder Theorem.
 
@@ -57,12 +52,12 @@ def gf_crt(U: list[MPZ], M: list[MPZ], K: Domain[MPZ]) -> MPZ:
     for u, m in zip(U, M):
         e = p // m
         s, _, _ = K.gcdex(e, m)
-        v += e * (u * s % m)
+        v += e*(u*s % m)
 
     return v % p
 
 
-def gf_crt1(M: list[MPZ], K: Domain[MPZ]) -> tuple[MPZ, list[MPZ], list[MPZ]]:
+def gf_crt1(M, K):
     """
     First part of the Chinese Remainder Theorem.
 
@@ -70,39 +65,13 @@ def gf_crt1(M: list[MPZ], K: Domain[MPZ]) -> tuple[MPZ, list[MPZ], list[MPZ]]:
     ========
 
     >>> from sympy.polys.domains import ZZ
-    >>> from sympy.polys.galoistools import gf_crt, gf_crt1, gf_crt2
-    >>> U = [49, 76, 65]
-    >>> M = [99, 97, 95]
+    >>> from sympy.polys.galoistools import gf_crt1
 
-    The following two codes have the same result.
-
-    >>> gf_crt(U, M, ZZ)
-    639985
-
-    >>> p, E, S = gf_crt1(M, ZZ)
-    >>> gf_crt2(U, M, p, E, S, ZZ)
-    639985
-
-    However, it is faster when we want to fix ``M`` and
-    compute for multiple U, i.e. the following cases:
-
-    >>> p, E, S = gf_crt1(M, ZZ)
-    >>> Us = [[49, 76, 65], [23, 42, 67]]
-    >>> for U in Us:
-    ...     print(gf_crt2(U, M, p, E, S, ZZ))
-    639985
-    236237
-
-    See Also
-    ========
-
-    sympy.ntheory.modular.crt1 : a higher level crt routine
-    sympy.polys.galoistools.gf_crt
-    sympy.polys.galoistools.gf_crt2
+    >>> gf_crt1([99, 97, 95], ZZ)
+    (912285, [9215, 9405, 9603], [62, 24, 12])
 
     """
-    E: list[MPZ] = []
-    S: list[MPZ] = []
+    E, S = [], []
     p = prod(M, start=K.one)
 
     for m in M:
@@ -112,13 +81,9 @@ def gf_crt1(M: list[MPZ], K: Domain[MPZ]) -> tuple[MPZ, list[MPZ], list[MPZ]]:
     return p, E, S
 
 
-def gf_crt2(
-    U: list[MPZ], M: list[MPZ], p: MPZ, E: list[MPZ], S: list[MPZ], K: Domain[MPZ]
-) -> MPZ:
+def gf_crt2(U, M, p, E, S, K):
     """
     Second part of the Chinese Remainder Theorem.
-
-    See ``gf_crt1`` for usage.
 
     Examples
     ========
@@ -135,23 +100,16 @@ def gf_crt2(
     >>> gf_crt2(U, M, p, E, S, ZZ)
     639985
 
-    See Also
-    ========
-
-    sympy.ntheory.modular.crt2 : a higher level crt routine
-    sympy.polys.galoistools.gf_crt
-    sympy.polys.galoistools.gf_crt1
-
     """
     v = K.zero
 
     for u, m, e, s in zip(U, M, E, S):
-        v += e * (u * s % m)
+        v += e*(u*s % m)
 
     return v % p
 
 
-def gf_int(a: MPZ, p: MPZ) -> MPZ:
+def gf_int(a, p):
     """
     Coerce ``a mod p`` to an integer in the range ``[-p/2, p/2]``.
 
@@ -172,7 +130,7 @@ def gf_int(a: MPZ, p: MPZ) -> MPZ:
         return a - p
 
 
-def gf_degree(f: dup[MPZ]) -> int:
+def gf_degree(f):
     """
     Return the leading degree of ``f``.
 
@@ -190,7 +148,7 @@ def gf_degree(f: dup[MPZ]) -> int:
     return len(f) - 1
 
 
-def gf_LC(f: dup[MPZ], K: Domain[MPZ]) -> MPZ:
+def gf_LC(f, K):
     """
     Return the leading coefficient of ``f``.
 
@@ -210,7 +168,7 @@ def gf_LC(f: dup[MPZ], K: Domain[MPZ]) -> MPZ:
         return f[0]
 
 
-def gf_TC(f: dup[MPZ], K: Domain[MPZ]) -> MPZ:
+def gf_TC(f, K):
     """
     Return the trailing coefficient of ``f``.
 
@@ -230,7 +188,7 @@ def gf_TC(f: dup[MPZ], K: Domain[MPZ]) -> MPZ:
         return f[-1]
 
 
-def gf_strip(f: dup[MPZ]) -> dup[MPZ]:
+def gf_strip(f):
     """
     Remove leading zeros from ``f``.
 
@@ -258,7 +216,7 @@ def gf_strip(f: dup[MPZ]) -> dup[MPZ]:
     return f[k:]
 
 
-def gf_trunc(f: dup[MPZ], p: MPZ) -> dup[MPZ]:
+def gf_trunc(f, p):
     """
     Reduce all coefficients modulo ``p``.
 
@@ -271,10 +229,10 @@ def gf_trunc(f: dup[MPZ], p: MPZ) -> dup[MPZ]:
     [2, 3, 3]
 
     """
-    return gf_strip([a % p for a in f])
+    return gf_strip([ a % p for a in f ])
 
 
-def gf_normal(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_normal(f, p, K):
     """
     Normalize all coefficients in ``K``.
 
@@ -291,7 +249,7 @@ def gf_normal(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     return gf_trunc(list(map(K, f)), p)
 
 
-def gf_from_dict(f: dict[int, MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_from_dict(f, p, K):
     """
     Create a ``GF(p)[x]`` polynomial from a dict.
 
@@ -305,16 +263,21 @@ def gf_from_dict(f: dict[int, MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     [4, 0, 0, 0, 0, 0, 3, 0, 0, 0, 4]
 
     """
-    n = max(f.keys())
-    h: dup[MPZ] = []
+    n, h = max(f.keys()), []
 
-    for k in range(n, -1, -1):
-        h.append(f.get(k, K.zero) % p)
+    if isinstance(n, SYMPY_INTS):
+        for k in range(n, -1, -1):
+            h.append(f.get(k, K.zero) % p)
+    else:
+        (n,) = n
+
+        for k in range(n, -1, -1):
+            h.append(f.get((k,), K.zero) % p)
 
     return gf_trunc(h, p)
 
 
-def gf_to_dict(f: dup[MPZ], p: MPZ, symmetric: bool = True) -> dict[int, MPZ]:
+def gf_to_dict(f, p, symmetric=True):
     """
     Convert a ``GF(p)[x]`` polynomial to a dict.
 
@@ -329,8 +292,7 @@ def gf_to_dict(f: dup[MPZ], p: MPZ, symmetric: bool = True) -> dict[int, MPZ]:
     {0: 4, 4: 3, 10: 4}
 
     """
-    n = gf_degree(f)
-    result: dict[int, MPZ] = {}
+    n, result = gf_degree(f), {}
 
     for k in range(0, n + 1):
         if symmetric:
@@ -344,7 +306,7 @@ def gf_to_dict(f: dup[MPZ], p: MPZ, symmetric: bool = True) -> dict[int, MPZ]:
     return result
 
 
-def gf_from_int_poly(f: dup[MPZ], p: MPZ) -> dup[MPZ]:
+def gf_from_int_poly(f, p):
     """
     Create a ``GF(p)[x]`` polynomial from ``Z[x]``.
 
@@ -360,7 +322,7 @@ def gf_from_int_poly(f: dup[MPZ], p: MPZ) -> dup[MPZ]:
     return gf_trunc(f, p)
 
 
-def gf_to_int_poly(f: dup[MPZ], p: MPZ, symmetric: bool = True) -> dup[MPZ]:
+def gf_to_int_poly(f, p, symmetric=True):
     """
     Convert a ``GF(p)[x]`` polynomial to ``Z[x]``.
 
@@ -377,12 +339,12 @@ def gf_to_int_poly(f: dup[MPZ], p: MPZ, symmetric: bool = True) -> dup[MPZ]:
 
     """
     if symmetric:
-        return [gf_int(c, p) for c in f]
+        return [ gf_int(c, p) for c in f ]
     else:
         return f
 
 
-def gf_neg(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_neg(f, p, K):
     """
     Negate a polynomial in ``GF(p)[x]``.
 
@@ -396,10 +358,10 @@ def gf_neg(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     [2, 3, 4, 0]
 
     """
-    return [-coeff % p for coeff in f]
+    return [ -coeff % p for coeff in f ]
 
 
-def gf_add_ground(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_add_ground(f, a, p, K):
     """
     Compute ``f + a`` where ``f`` in ``GF(p)[x]`` and ``a`` in ``GF(p)``.
 
@@ -427,7 +389,7 @@ def gf_add_ground(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
         return [a]
 
 
-def gf_sub_ground(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_sub_ground(f, a, p, K):
     """
     Compute ``f - a`` where ``f`` in ``GF(p)[x]`` and ``a`` in ``GF(p)``.
 
@@ -455,7 +417,7 @@ def gf_sub_ground(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
         return [a]
 
 
-def gf_mul_ground(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_mul_ground(f, a, p, K):
     """
     Compute ``f * a`` where ``f`` in ``GF(p)[x]`` and ``a`` in ``GF(p)``.
 
@@ -472,10 +434,10 @@ def gf_mul_ground(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     if not a:
         return []
     else:
-        return [(a * b) % p for b in f]
+        return [ (a*b) % p for b in f ]
 
 
-def gf_quo_ground(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_quo_ground(f, a, p, K):
     """
     Compute ``f/a`` where ``f`` in ``GF(p)[x]`` and ``a`` in ``GF(p)``.
 
@@ -492,7 +454,7 @@ def gf_quo_ground(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     return gf_mul_ground(f, K.invert(a, p), p, K)
 
 
-def gf_add(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_add(f, g, p, K):
     """
     Add polynomials in ``GF(p)[x]``.
 
@@ -515,7 +477,7 @@ def gf_add(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     dg = gf_degree(g)
 
     if df == dg:
-        return gf_strip([(a + b) % p for a, b in zip(f, g)])
+        return gf_strip([ (a + b) % p for a, b in zip(f, g) ])
     else:
         k = abs(df - dg)
 
@@ -524,10 +486,10 @@ def gf_add(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
         else:
             h, g = g[:k], g[k:]
 
-        return h + [(a + b) % p for a, b in zip(f, g)]
+        return h + [ (a + b) % p for a, b in zip(f, g) ]
 
 
-def gf_sub(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_sub(f, g, p, K):
     """
     Subtract polynomials in ``GF(p)[x]``.
 
@@ -550,7 +512,7 @@ def gf_sub(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     dg = gf_degree(g)
 
     if df == dg:
-        return gf_strip([(a - b) % p for a, b in zip(f, g)])
+        return gf_strip([ (a - b) % p for a, b in zip(f, g) ])
     else:
         k = abs(df - dg)
 
@@ -559,10 +521,10 @@ def gf_sub(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
         else:
             h, g = gf_neg(g[:k], p, K), g[k:]
 
-        return h + [(a - b) % p for a, b in zip(f, g)]
+        return h + [ (a - b) % p for a, b in zip(f, g) ]
 
 
-def gf_mul(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_mul(f, g, p, K):
     """
     Multiply polynomials in ``GF(p)[x]``.
 
@@ -580,20 +542,20 @@ def gf_mul(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     dg = gf_degree(g)
 
     dh = df + dg
-    h = [K.zero] * (dh + 1)
+    h = [0]*(dh + 1)
 
     for i in range(0, dh + 1):
         coeff = K.zero
 
         for j in range(max(0, i - dg), min(i, df) + 1):
-            coeff += f[j] * g[i - j]
+            coeff += f[j]*g[i - j]
 
         h[i] = coeff % p
 
     return gf_strip(h)
 
 
-def gf_sqr(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_sqr(f, p, K):
     """
     Square polynomials in ``GF(p)[x]``.
 
@@ -609,8 +571,8 @@ def gf_sqr(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     """
     df = gf_degree(f)
 
-    dh = 2 * df
-    h = [K.zero] * (dh + 1)
+    dh = 2*df
+    h = [0]*(dh + 1)
 
     for i in range(0, dh + 1):
         coeff = K.zero
@@ -623,7 +585,7 @@ def gf_sqr(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
         jmax = jmin + n // 2 - 1
 
         for j in range(jmin, jmax + 1):
-            coeff += f[j] * f[i - j]
+            coeff += f[j]*f[i - j]
 
         coeff += coeff
 
@@ -636,9 +598,7 @@ def gf_sqr(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     return gf_strip(h)
 
 
-def gf_add_mul(
-    f: dup[MPZ], g: dup[MPZ], h: dup[MPZ], p: MPZ, K: Domain[MPZ]
-) -> dup[MPZ]:
+def gf_add_mul(f, g, h, p, K):
     """
     Returns ``f + g*h`` where ``f``, ``g``, ``h`` in ``GF(p)[x]``.
 
@@ -653,9 +613,7 @@ def gf_add_mul(
     return gf_add(f, gf_mul(g, h, p, K), p, K)
 
 
-def gf_sub_mul(
-    f: dup[MPZ], g: dup[MPZ], h: dup[MPZ], p: MPZ, K: Domain[MPZ]
-) -> dup[MPZ]:
+def gf_sub_mul(f, g, h, p, K):
     """
     Compute ``f - g*h`` where ``f``, ``g``, ``h`` in ``GF(p)[x]``.
 
@@ -672,11 +630,7 @@ def gf_sub_mul(
     return gf_sub(f, gf_mul(g, h, p, K), p, K)
 
 
-def gf_expand(
-    F: list[tuple[dup[MPZ], int]] | tuple[MPZ, list[tuple[dup[MPZ], int]]],
-    p: MPZ,
-    K: Domain[MPZ],
-) -> dup[MPZ]:
+def gf_expand(F, p, K):
     """
     Expand results of :func:`~.factor` in ``GF(p)[x]``.
 
@@ -704,9 +658,7 @@ def gf_expand(
     return g
 
 
-def gf_div(
-    f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]
-) -> tuple[dup[MPZ], dup[MPZ]]:
+def gf_div(f, g, p, K):
     """
     Division with remainder in ``GF(p)[x]``.
 
@@ -757,10 +709,10 @@ def gf_div(
 
         h[i] = coeff % p
 
-    return h[: dq + 1], gf_strip(h[dq + 1 :])
+    return h[:dq + 1], gf_strip(h[dq + 1:])
 
 
-def gf_rem(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_rem(f, g, p, K):
     """
     Compute polynomial remainder in ``GF(p)[x]``.
 
@@ -777,7 +729,7 @@ def gf_rem(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     return gf_div(f, g, p, K)[1]
 
 
-def gf_quo(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_quo(f, g, p, K):
     """
     Compute exact quotient in ``GF(p)[x]``.
 
@@ -813,10 +765,10 @@ def gf_quo(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
 
         h[i] = (coeff * inv) % p
 
-    return h[: dq + 1]
+    return h[:dq + 1]
 
 
-def gf_exquo(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_exquo(f, g, p, K):
     """
     Compute polynomial quotient in ``GF(p)[x]``.
 
@@ -843,7 +795,7 @@ def gf_exquo(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
         raise ExactQuotientFailed(f, g)
 
 
-def gf_lshift(f: dup[MPZ], n: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_lshift(f, n, K):
     """
     Efficiently multiply ``f`` by ``x**n``.
 
@@ -860,10 +812,10 @@ def gf_lshift(f: dup[MPZ], n: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     if not f:
         return f
     else:
-        return f + [K.zero] * n
+        return f + [K.zero]*n
 
 
-def gf_rshift(f: dup[MPZ], n: int, K: Domain[MPZ]) -> tuple[dup[MPZ], dup[MPZ]]:
+def gf_rshift(f, n, K):
     """
     Efficiently divide ``f`` by ``x**n``.
 
@@ -883,7 +835,7 @@ def gf_rshift(f: dup[MPZ], n: int, K: Domain[MPZ]) -> tuple[dup[MPZ], dup[MPZ]]:
         return f[:-n], f[-n:]
 
 
-def gf_pow(f: dup[MPZ], n: int, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_pow(f, n, p, K):
     """
     Compute ``f**n`` in ``GF(p)[x]`` using repeated squaring.
 
@@ -920,8 +872,7 @@ def gf_pow(f: dup[MPZ], n: int, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
 
     return h
 
-
-def gf_frobenius_monomial_base(g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
+def gf_frobenius_monomial_base(g, p, K):
     """
     return the list of ``x**(i*p) mod g in Z_p`` for ``i = 0, .., n - 1``
     where ``n = gf_degree(g)``
@@ -939,8 +890,8 @@ def gf_frobenius_monomial_base(g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[dup[
     n = gf_degree(g)
     if n == 0:
         return []
-    b = [[K.zero]] * n
-    b[0] = [K.one]
+    b = [0]*n
+    b[0] = [1]
     if p < n:
         for i in range(1, n):
             mon = gf_lshift(b[i - 1], p, K)
@@ -953,10 +904,7 @@ def gf_frobenius_monomial_base(g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[dup[
 
     return b
 
-
-def gf_frobenius_map(
-    f: dup[MPZ], g: dup[MPZ], b: list[dup[MPZ]], p: MPZ, K: Domain[MPZ]
-) -> dup[MPZ]:
+def gf_frobenius_map(f, g, b, p, K):
     """
     compute gf_pow_mod(f, p, g, p, K) using the Frobenius map
 
@@ -993,10 +941,7 @@ def gf_frobenius_map(
         sf = gf_add(sf, v, p, K)
     return sf
 
-
-def _gf_pow_pnm1d2(
-    f: dup[MPZ], n: int, g: dup[MPZ], b: list[dup[MPZ]], p: MPZ, K: Domain[MPZ]
-) -> dup[MPZ]:
+def _gf_pow_pnm1d2(f, n, g, b, p, K):
     """
     utility function for ``gf_edf_zassenhaus``
     Compute ``f**((p**n - 1) // 2)`` in ``GF(p)[x]/(g)``
@@ -1010,13 +955,10 @@ def _gf_pow_pnm1d2(
         r = gf_mul(r, h, p, K)
         r = gf_rem(r, g, p, K)
 
-    res = gf_pow_mod(r, (p - 1) // 2, g, p, K)
+    res = gf_pow_mod(r, (p - 1)//2, g, p, K)
     return res
 
-
-def gf_pow_mod(
-    f: dup[MPZ], n: MPZ | int, g: dup[MPZ], p: MPZ, K: Domain[MPZ]
-) -> dup[MPZ]:
+def gf_pow_mod(f, n, g, p, K):
     """
     Compute ``f**n`` in ``GF(p)[x]/(g)`` using repeated squaring.
 
@@ -1065,7 +1007,7 @@ def gf_pow_mod(
     return h
 
 
-def gf_gcd(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_gcd(f, g, p, K):
     """
     Euclidean Algorithm in ``GF(p)[x]``.
 
@@ -1085,7 +1027,7 @@ def gf_gcd(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     return gf_monic(f, p, K)[1]
 
 
-def gf_lcm(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_lcm(f, g, p, K):
     """
     Compute polynomial LCM in ``GF(p)[x]``.
 
@@ -1102,14 +1044,13 @@ def gf_lcm(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     if not f or not g:
         return []
 
-    h = gf_quo(gf_mul(f, g, p, K), gf_gcd(f, g, p, K), p, K)
+    h = gf_quo(gf_mul(f, g, p, K),
+               gf_gcd(f, g, p, K), p, K)
 
     return gf_monic(h, p, K)[1]
 
 
-def gf_cofactors(
-    f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]
-) -> tuple[dup[MPZ], dup[MPZ], dup[MPZ]]:
+def gf_cofactors(f, g, p, K):
     """
     Compute polynomial GCD and cofactors in ``GF(p)[x]``.
 
@@ -1128,12 +1069,11 @@ def gf_cofactors(
 
     h = gf_gcd(f, g, p, K)
 
-    return (h, gf_quo(f, h, p, K), gf_quo(g, h, p, K))
+    return (h, gf_quo(f, h, p, K),
+            gf_quo(g, h, p, K))
 
 
-def gf_gcdex(
-    f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]
-) -> tuple[dup[MPZ], dup[MPZ], dup[MPZ]]:
+def gf_gcdex(f, g, p, K):
     """
     Extended Euclidean Algorithm in ``GF(p)[x]``.
 
@@ -1177,10 +1117,8 @@ def gf_gcdex(
     if not g:
         return [K.invert(p0, p)], [], r0
 
-    s0: dup[MPZ] = [K.invert(p0, p)]
-    s1: dup[MPZ] = []
-    t0: dup[MPZ] = []
-    t1: dup[MPZ] = [K.invert(p1, p)]
+    s0, s1 = [K.invert(p0, p)], []
+    t0, t1 = [], [K.invert(p1, p)]
 
     while True:
         Q, R = gf_div(r0, r1, p, K)
@@ -1201,7 +1139,7 @@ def gf_gcdex(
     return s1, t1, r1
 
 
-def gf_monic(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> tuple[MPZ, dup[MPZ]]:
+def gf_monic(f, p, K):
     """
     Compute LC and a monic polynomial in ``GF(p)[x]``.
 
@@ -1226,7 +1164,7 @@ def gf_monic(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> tuple[MPZ, dup[MPZ]]:
             return lc, gf_quo_ground(f, lc, p, K)
 
 
-def gf_diff(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_diff(f, p, K):
     """
     Differentiate polynomial in ``GF(p)[x]``.
 
@@ -1242,7 +1180,7 @@ def gf_diff(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     """
     df = gf_degree(f)
 
-    h, n = [K.zero] * df, df
+    h, n = [K.zero]*df, df
 
     for coeff in f[:-1]:
         coeff *= K(n)
@@ -1256,7 +1194,7 @@ def gf_diff(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     return gf_strip(h)
 
 
-def gf_eval(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> MPZ:
+def gf_eval(f, a, p, K):
     """
     Evaluate ``f(a)`` in ``GF(p)`` using Horner scheme.
 
@@ -1280,7 +1218,7 @@ def gf_eval(f: dup[MPZ], a: MPZ, p: MPZ, K: Domain[MPZ]) -> MPZ:
     return result
 
 
-def gf_multi_eval(f: dup[MPZ], A: list[MPZ], p: MPZ, K: Domain[MPZ]) -> list[MPZ]:
+def gf_multi_eval(f, A, p, K):
     """
     Evaluate ``f(a)`` for ``a`` in ``[a_1, ..., a_n]``.
 
@@ -1294,10 +1232,10 @@ def gf_multi_eval(f: dup[MPZ], A: list[MPZ], p: MPZ, K: Domain[MPZ]) -> list[MPZ
     [4, 4, 0, 2, 0]
 
     """
-    return [gf_eval(f, a, p, K) for a in A]
+    return [ gf_eval(f, a, p, K) for a in A ]
 
 
-def gf_compose(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_compose(f, g, p, K):
     """
     Compute polynomial composition ``f(g)`` in ``GF(p)[x]``.
 
@@ -1326,9 +1264,7 @@ def gf_compose(f: dup[MPZ], g: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     return h
 
 
-def gf_compose_mod(
-    g: dup[MPZ], h: dup[MPZ], f: dup[MPZ], p: MPZ, K: Domain[MPZ]
-) -> dup[MPZ]:
+def gf_compose_mod(g, h, f, p, K):
     """
     Compute polynomial composition ``g(h)`` in ``GF(p)[x]/(f)``.
 
@@ -1355,9 +1291,7 @@ def gf_compose_mod(
     return comp
 
 
-def gf_trace_map(
-    a: dup[MPZ], b: dup[MPZ], c: dup[MPZ], n: int, f: dup[MPZ], p: MPZ, K: Domain[MPZ]
-) -> tuple[dup[MPZ], dup[MPZ]]:
+def gf_trace_map(a, b, c, n, f, p, K):
     """
     Compute polynomial trace map in ``GF(p)[x]/(f)``.
 
@@ -1412,10 +1346,7 @@ def gf_trace_map(
 
     return gf_compose_mod(a, V, f, p, K), U
 
-
-def _gf_trace_map(
-    f: dup[MPZ], n: int, g: dup[MPZ], b: list[dup[MPZ]], p: MPZ, K: Domain[MPZ]
-) -> dup[MPZ]:
+def _gf_trace_map(f, n, g, b, p, K):
     """
     utility for ``gf_edf_shoup``
     """
@@ -1429,7 +1360,7 @@ def _gf_trace_map(
     return r
 
 
-def gf_random(n: int, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_random(n, p, K):
     """
     Generate a random polynomial in ``GF(p)[x]`` of degree ``n``.
 
@@ -1442,11 +1373,10 @@ def gf_random(n: int, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     [1, 2, 3, 2, 1, 1, 1, 2, 0, 4, 2]
 
     """
-    pi = int(p)
-    return [K.one] + [K(int(uniform(0, pi))) for i in range(0, n)]
+    return [K.one] + [ K(int(uniform(0, p))) for i in range(0, n) ]
 
 
-def gf_irreducible(n: int, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_irreducible(n, p, K):
     """
     Generate random irreducible polynomial of degree ``n`` in ``GF(p)[x]``.
 
@@ -1465,7 +1395,7 @@ def gf_irreducible(n: int, p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
             return f
 
 
-def gf_irred_p_ben_or(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
+def gf_irred_p_ben_or(f, p, K):
     """
     Ben-Or's polynomial irreducibility test over finite fields.
 
@@ -1490,7 +1420,7 @@ def gf_irred_p_ben_or(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
     if n < 5:
         H = h = gf_pow_mod([K.one, K.zero], p, f, p, K)
 
-        for i in range(0, n // 2):
+        for i in range(0, n//2):
             g = gf_sub(h, [K.one, K.zero], p, K)
 
             if gf_gcd(f, g, p, K) == [K.one]:
@@ -1500,7 +1430,7 @@ def gf_irred_p_ben_or(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
     else:
         b = gf_frobenius_monomial_base(f, p, K)
         H = h = gf_frobenius_map([K.one, K.zero], f, b, p, K)
-        for i in range(0, n // 2):
+        for i in range(0, n//2):
             g = gf_sub(h, [K.one, K.zero], p, K)
             if gf_gcd(f, g, p, K) == [K.one]:
                 h = gf_frobenius_map(h, f, b, p, K)
@@ -1510,7 +1440,7 @@ def gf_irred_p_ben_or(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
     return True
 
 
-def gf_irred_p_rabin(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
+def gf_irred_p_rabin(f, p, K):
     """
     Rabin's polynomial irreducibility test over finite fields.
 
@@ -1535,9 +1465,7 @@ def gf_irred_p_rabin(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
 
     x = [K.one, K.zero]
 
-    from sympy.ntheory import factorint
-
-    indices = {n // d for d in factorint(n)}
+    indices = { n//d for d in factorint(n) }
 
     b = gf_frobenius_monomial_base(f, p, K)
     h = b[1]
@@ -1553,14 +1481,13 @@ def gf_irred_p_rabin(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
 
     return h == x
 
-
 _irred_methods = {
-    "ben-or": gf_irred_p_ben_or,
-    "rabin": gf_irred_p_rabin,
+    'ben-or': gf_irred_p_ben_or,
+    'rabin': gf_irred_p_rabin,
 }
 
 
-def gf_irreducible_p(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
+def gf_irreducible_p(f, p, K):
     """
     Test irreducibility of a polynomial ``f`` in ``GF(p)[x]``.
 
@@ -1576,7 +1503,7 @@ def gf_irreducible_p(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
     False
 
     """
-    method = query("GF_IRRED_METHOD")
+    method = query('GF_IRRED_METHOD')
 
     if method is not None:
         irred = _irred_methods[method](f, p, K)
@@ -1586,7 +1513,7 @@ def gf_irreducible_p(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
     return irred
 
 
-def gf_sqf_p(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
+def gf_sqf_p(f, p, K):
     """
     Return ``True`` if ``f`` is square-free in ``GF(p)[x]``.
 
@@ -1610,7 +1537,7 @@ def gf_sqf_p(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> bool:
         return gf_gcd(f, gf_diff(f, p, K), p, K) == [K.one]
 
 
-def gf_sqf_part(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
+def gf_sqf_part(f, p, K):
     """
     Return square-free part of a ``GF(p)[x]`` polynomial.
 
@@ -1634,9 +1561,7 @@ def gf_sqf_part(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> dup[MPZ]:
     return g
 
 
-def gf_sqf_list(
-    f: dup[MPZ], p: MPZ, K: Domain[MPZ], all: bool = False
-) -> tuple[MPZ, list[tuple[dup[MPZ], int]]]:
+def gf_sqf_list(f, p, K, all=False):
     """
     Return the square-free decomposition of a ``GF(p)[x]`` polynomial.
 
@@ -1644,7 +1569,7 @@ def gf_sqf_list(
     of ``f`` and a square-free decomposition ``f_1**e_1 f_2**e_2 ... f_k**e_k``
     such that all ``f_i`` are monic polynomials and ``(f_i, f_j)`` for ``i != j``
     are co-prime and ``e_1 ... e_k`` are given in increasing order. All trivial
-    terms (i.e. ``f_i = 1``) are not included in the output.
+    terms (i.e. ``f_i = 1``) aren't included in the output.
 
     Consider polynomial ``f = x**11 + 1`` over ``GF(11)[x]``::
 
@@ -1662,7 +1587,7 @@ def gf_sqf_list(
        >>> gf_diff(f, 11, ZZ)
        []
 
-    This phenomenon does not happen in characteristic zero. However we can
+    This phenomenon doesn't happen in characteristic zero. However we can
     still compute square-free decomposition of ``f`` using ``gf_sqf()``::
 
        >>> gf_sqf_list(f, 11, ZZ)
@@ -1679,10 +1604,7 @@ def gf_sqf_list(
     .. [1] [Geddes92]_
 
     """
-    n = 1
-    sqf = False
-    factors: list[tuple[dup[MPZ], int]] = []
-    r = int(p)
+    n, sqf, factors, r = 1, False, [], int(p)
 
     lc, f = gf_monic(f, p, K)
 
@@ -1703,7 +1625,7 @@ def gf_sqf_list(
                 H = gf_quo(h, G, p, K)
 
                 if gf_degree(H) > 0:
-                    factors.append((H, i * n))
+                    factors.append((H, i*n))
 
                 g, h, i = gf_quo(g, G, p, K), G, i + 1
 
@@ -1716,9 +1638,9 @@ def gf_sqf_list(
             d = gf_degree(f) // r
 
             for i in range(0, d + 1):
-                f[i] = f[i * r]
+                f[i] = f[i*r]
 
-            f, n = f[: d + 1], n * r
+            f, n = f[:d + 1], n*r
         else:
             break
 
@@ -1728,7 +1650,7 @@ def gf_sqf_list(
     return lc, factors
 
 
-def gf_Qmatrix(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
+def gf_Qmatrix(f, p, K):
     """
     Calculate Berlekamp's ``Q`` matrix.
 
@@ -1751,24 +1673,24 @@ def gf_Qmatrix(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
     """
     n, r = gf_degree(f), int(p)
 
-    q = [K.one] + [K.zero] * (n - 1)
-    Q = [list(q)] + [[]] * (n - 1)
+    q = [K.one] + [K.zero]*(n - 1)
+    Q = [list(q)] + [[]]*(n - 1)
 
-    for i in range(1, (n - 1) * r + 1):
-        qq, c = [(-q[-1] * f[-1]) % p], q[-1]
+    for i in range(1, (n - 1)*r + 1):
+        qq, c = [(-q[-1]*f[-1]) % p], q[-1]
 
         for j in range(1, n):
-            qq.append((q[j - 1] - c * f[-j - 1]) % p)
+            qq.append((q[j - 1] - c*f[-j - 1]) % p)
 
         if not (i % r):
-            Q[i // r] = list(qq)
+            Q[i//r] = list(qq)
 
         q = qq
 
     return Q
 
 
-def gf_Qbasis(Q: list[list[MPZ]], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
+def gf_Qbasis(Q, p, K):
     """
     Compute a basis of the kernel of ``Q``.
 
@@ -1785,7 +1707,7 @@ def gf_Qbasis(Q: list[list[MPZ]], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
     [[1, 0]]
 
     """
-    Q, n = [list(q) for q in Q], len(Q)
+    Q, n = [ list(q) for q in Q ], len(Q)
 
     for k in range(0, n):
         Q[k][k] = (Q[k][k] - K.one) % p
@@ -1800,7 +1722,7 @@ def gf_Qbasis(Q: list[list[MPZ]], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
         inv = K.invert(Q[k][i], p)
 
         for j in range(0, n):
-            Q[j][i] = (Q[j][i] * inv) % p
+            Q[j][i] = (Q[j][i]*inv) % p
 
         for j in range(0, n):
             t = Q[j][k]
@@ -1812,7 +1734,7 @@ def gf_Qbasis(Q: list[list[MPZ]], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
                 q = Q[k][i]
 
                 for j in range(0, n):
-                    Q[j][i] = (Q[j][i] - Q[j][k] * q) % p
+                    Q[j][i] = (Q[j][i] - Q[j][k]*q) % p
 
     for i in range(0, n):
         for j in range(0, n):
@@ -1821,16 +1743,16 @@ def gf_Qbasis(Q: list[list[MPZ]], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
             else:
                 Q[i][j] = (-Q[i][j]) % p
 
-    basis: list[list[MPZ]] = []
+    basis = []
 
-    for qv in Q:
-        if any(qv):
-            basis.append(qv)
+    for q in Q:
+        if any(q):
+            basis.append(q)
 
     return basis
 
 
-def gf_berlekamp(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
+def gf_berlekamp(f, p, K):
     """
     Factor a square-free ``f`` in ``GF(p)[x]`` for small ``p``.
 
@@ -1867,16 +1789,14 @@ def gf_berlekamp(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
                     factors.extend([f, h])
 
                 if len(factors) == len(V):
-                    return _sort_factors_single(factors)
+                    return _sort_factors(factors, multiple=False)
 
                 s += K.one
 
-    return _sort_factors_single(factors)
+    return _sort_factors(factors, multiple=False)
 
 
-def gf_ddf_zassenhaus(
-    f: dup[MPZ], p: MPZ, K: Domain[MPZ]
-) -> list[tuple[dup[MPZ], int]]:
+def gf_ddf_zassenhaus(f, p, K):
     """
     Cantor-Zassenhaus: Deterministic Distinct Degree Factorization
 
@@ -1911,12 +1831,10 @@ def gf_ddf_zassenhaus(
     .. [2] [Geddes92]_
 
     """
-    i = 1
-    g = [K.one, K.zero]
-    factors: list[tuple[dup[MPZ], int]] = []
+    i, g, factors = 1, [K.one, K.zero], []
 
     b = gf_frobenius_monomial_base(f, p, K)
-    while 2 * i <= gf_degree(f):
+    while 2*i <= gf_degree(f):
         g = gf_frobenius_map(g, f, b, p, K)
         h = gf_gcd(f, gf_sub(g, [K.one, K.zero], p, K), p, K)
 
@@ -1935,7 +1853,7 @@ def gf_ddf_zassenhaus(
         return factors
 
 
-def gf_edf_zassenhaus(f: dup[MPZ], n: int, p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
+def gf_edf_zassenhaus(f, n, p, K):
     """
     Cantor-Zassenhaus: Probabilistic Equal Degree Factorization
 
@@ -1953,18 +1871,11 @@ def gf_edf_zassenhaus(f: dup[MPZ], n: int, p: MPZ, K: Domain[MPZ]) -> list[dup[M
        >>> gf_edf_zassenhaus([1,1,1,1], 1, 5, ZZ)
        [[1, 1], [1, 2], [1, 3]]
 
-    Notes
-    =====
-
-    The case p == 2 is handled by Cohen's Algorithm 3.4.8. The case p odd is
-    as in Geddes Algorithm 8.9 (or Cohen's Algorithm 3.4.6).
-
     References
     ==========
 
     .. [1] [Gathen99]_
-    .. [2] [Geddes92]_ Algorithm 8.9
-    .. [3] [Cohen93]_ Algorithm 3.4.8
+    .. [2] [Geddes92]_
 
     """
     factors = [f]
@@ -1976,31 +1887,29 @@ def gf_edf_zassenhaus(f: dup[MPZ], n: int, p: MPZ, K: Domain[MPZ]) -> list[dup[M
     if p != 2:
         b = gf_frobenius_monomial_base(f, p, K)
 
-    t = [K.one, K.zero]
     while len(factors) < N:
-        if p == 2:
-            h = r = t
+        r = gf_random(2*n - 1, p, K)
 
-            for i in range(n - 1):
+        if p == 2:
+            h = r
+
+            for i in range(0, 2**(n*N - 1)):
                 r = gf_pow_mod(r, 2, f, p, K)
                 h = gf_add(h, r, p, K)
 
             g = gf_gcd(f, h, p, K)
-            t += [K.zero, K.zero]
         else:
-            r = gf_random(2 * n - 1, p, K)
             h = _gf_pow_pnm1d2(r, n, f, b, p, K)
             g = gf_gcd(f, gf_sub_ground(h, K.one, p, K), p, K)
 
         if g != [K.one] and g != f:
-            factors = gf_edf_zassenhaus(g, n, p, K) + gf_edf_zassenhaus(
-                gf_quo(f, g, p, K), n, p, K
-            )
+            factors = gf_edf_zassenhaus(g, n, p, K) \
+                + gf_edf_zassenhaus(gf_quo(f, g, p, K), n, p, K)
 
-    return _sort_factors_single(factors)
+    return _sort_factors(factors, multiple=False)
 
 
-def gf_ddf_shoup(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[tuple[dup[MPZ], int]]:
+def gf_ddf_shoup(f, p, K):
     """
     Kaltofen-Shoup: Deterministic Distinct Degree Factorization
 
@@ -2033,23 +1942,23 @@ def gf_ddf_shoup(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[tuple[dup[MPZ], in
 
     """
     n = gf_degree(f)
-    k = int(_ceil(_sqrt(n // 2)))
+    k = int(_ceil(_sqrt(n//2)))
     b = gf_frobenius_monomial_base(f, p, K)
     h = gf_frobenius_map([K.one, K.zero], f, b, p, K)
     # U[i] = x**(p**i)
-    U = [[K.one, K.zero], h] + [[K.zero]] * (k - 1)
+    U = [[K.one, K.zero], h] + [K.zero]*(k - 1)
 
     for i in range(2, k + 1):
-        U[i] = gf_frobenius_map(U[i - 1], f, b, p, K)
+        U[i] = gf_frobenius_map(U[i-1], f, b, p, K)
 
     h, U = U[k], U[:k]
     # V[i] = x**(p**(k*(i+1)))
-    V = [h] + [[K.zero]] * (k - 1)
+    V = [h] + [K.zero]*(k - 1)
 
     for i in range(1, k):
         V[i] = gf_compose_mod(V[i - 1], h, f, p, K)
 
-    factors: list[tuple[dup[MPZ], int]] = []
+    factors = []
 
     for i, v in enumerate(V):
         h, j = [K.one], k - 1
@@ -2067,7 +1976,7 @@ def gf_ddf_shoup(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[tuple[dup[MPZ], in
             F = gf_gcd(g, h, p, K)
 
             if F != [K.one]:
-                factors.append((F, k * (i + 1) - j))
+                factors.append((F, k*(i + 1) - j))
 
             g, j = gf_quo(g, F, p, K), j - 1
 
@@ -2076,8 +1985,7 @@ def gf_ddf_shoup(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[tuple[dup[MPZ], in
 
     return factors
 
-
-def gf_edf_shoup(f: dup[MPZ], n: int, p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
+def gf_edf_shoup(f, n, p, K):
     """
     Gathen-Shoup: Probabilistic Equal Degree Factorization
 
@@ -2122,26 +2030,25 @@ def gf_edf_shoup(f: dup[MPZ], n: int, p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
         h1 = gf_gcd(f, H, p, K)
         h2 = gf_quo(f, h1, p, K)
 
-        factors = gf_edf_shoup(h1, n, p, K) + gf_edf_shoup(h2, n, p, K)
+        factors = gf_edf_shoup(h1, n, p, K) \
+            + gf_edf_shoup(h2, n, p, K)
     else:
         b = gf_frobenius_monomial_base(f, p, K)
         H = _gf_trace_map(r, n, f, b, p, K)
-        h = gf_pow_mod(H, (q - 1) // 2, f, p, K)
+        h = gf_pow_mod(H, (q - 1)//2, f, p, K)
 
         h1 = gf_gcd(f, h, p, K)
         h2 = gf_gcd(f, gf_sub_ground(h, K.one, p, K), p, K)
         h3 = gf_quo(f, gf_mul(h1, h2, p, K), p, K)
 
-        factors = (
-            gf_edf_shoup(h1, n, p, K)
-            + gf_edf_shoup(h2, n, p, K)
+        factors = gf_edf_shoup(h1, n, p, K) \
+            + gf_edf_shoup(h2, n, p, K) \
             + gf_edf_shoup(h3, n, p, K)
-        )
 
-    return _sort_factors_single(factors)
+    return _sort_factors(factors, multiple=False)
 
 
-def gf_zassenhaus(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
+def gf_zassenhaus(f, p, K):
     """
     Factor a square-free ``f`` in ``GF(p)[x]`` for medium ``p``.
 
@@ -2155,15 +2062,15 @@ def gf_zassenhaus(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
     [[1, 1], [1, 3]]
 
     """
-    factors: list[dup[MPZ]] = []
+    factors = []
 
     for factor, n in gf_ddf_zassenhaus(f, p, K):
         factors += gf_edf_zassenhaus(factor, n, p, K)
 
-    return _sort_factors_single(factors)
+    return _sort_factors(factors, multiple=False)
 
 
-def gf_shoup(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
+def gf_shoup(f, p, K):
     """
     Factor a square-free ``f`` in ``GF(p)[x]`` for large ``p``.
 
@@ -2177,24 +2084,21 @@ def gf_shoup(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[dup[MPZ]]:
     [[1, 1], [1, 3]]
 
     """
-    factors: list[dup[MPZ]] = []
+    factors = []
 
     for factor, n in gf_ddf_shoup(f, p, K):
         factors += gf_edf_shoup(factor, n, p, K)
 
-    return _sort_factors_single(factors)
+    return _sort_factors(factors, multiple=False)
 
-
-_factor_methods: dict[str, Callable[[dup[MPZ], MPZ, Domain[MPZ]], list[dup[MPZ]]]] = {  # type: ignore
-    "berlekamp": gf_berlekamp,  # ``p`` : small
-    "zassenhaus": gf_zassenhaus,  # ``p`` : medium
-    "shoup": gf_shoup,  # ``p`` : large
+_factor_methods = {
+    'berlekamp': gf_berlekamp,  # ``p`` : small
+    'zassenhaus': gf_zassenhaus,  # ``p`` : medium
+    'shoup': gf_shoup,      # ``p`` : large
 }
 
 
-def gf_factor_sqf(
-    f: dup[MPZ], p: MPZ, K: Domain[MPZ], method: str | None = None
-) -> tuple[MPZ, list[dup[MPZ]]]:
+def gf_factor_sqf(f, p, K, method=None):
     """
     Factor a square-free polynomial ``f`` in ``GF(p)[x]``.
 
@@ -2213,7 +2117,7 @@ def gf_factor_sqf(
     if gf_degree(f) < 1:
         return lc, []
 
-    method = method or query("GF_FACTOR_METHOD")
+    method = method or query('GF_FACTOR_METHOD')
 
     if method is not None:
         factors = _factor_methods[method](f, p, K)
@@ -2223,7 +2127,7 @@ def gf_factor_sqf(
     return lc, factors
 
 
-def gf_factor(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> tuple[MPZ, list[tuple[dup[MPZ], int]]]:
+def gf_factor(f, p, K):
     """
     Factor (non square-free) polynomials in ``GF(p)[x]``.
 
@@ -2249,7 +2153,7 @@ def gf_factor(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> tuple[MPZ, list[tuple[dup[
        >>> gf_factor(ZZ.map([5, 2, 7, 2]), 11, ZZ)
        (5, [([1, 2], 1), ([1, 8], 2)])
 
-    We arrived with factorization ``f = 5 (x + 2) (x + 8)**2``. We did not
+    We arrived with factorization ``f = 5 (x + 2) (x + 8)**2``. We didn't
     recover the exact form of the input polynomial because we requested to
     get monic factors of ``f`` and its leading coefficient separately.
 
@@ -2278,16 +2182,16 @@ def gf_factor(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> tuple[MPZ, list[tuple[dup[
     if gf_degree(f) < 1:
         return lc, []
 
-    factors: list[tuple[dup[MPZ], int]] = []
+    factors = []
 
     for g, n in gf_sqf_list(f, p, K)[1]:
         for h in gf_factor_sqf(g, p, K)[1]:
             factors.append((h, n))
 
-    return lc, _sort_factors_multiple(factors)
+    return lc, _sort_factors(factors)
 
 
-def gf_value(f: dup[MPZ], a: MPZ) -> MPZ:
+def gf_value(f, a):
     """
     Value of polynomial 'f' at 'a' in field R.
 
@@ -2300,16 +2204,14 @@ def gf_value(f: dup[MPZ], a: MPZ) -> MPZ:
     2204
 
     """
-    from sympy.polys.domains import ZZ
-
-    result = ZZ.zero
+    result = 0
     for c in f:
         result *= a
         result += c
     return result
 
 
-def linear_congruence(a: MPZ, b: MPZ, m: MPZ) -> list[MPZ]:
+def linear_congruence(a, b, m):
     """
     Returns the values of x satisfying a*x congruent b mod(m)
 
@@ -2332,21 +2234,19 @@ def linear_congruence(a: MPZ, b: MPZ, m: MPZ) -> list[MPZ]:
     .. [1] https://en.wikipedia.org/wiki/Linear_congruence_theorem
 
     """
-    # XXX: Pass in domain parameter
-    from sympy.polys.domains import ZZ
-
+    from sympy.polys.polytools import gcdex
     if a % m == 0:
         if b % m == 0:
-            return list(map(ZZ, range(m)))
+            return list(range(m))
         else:
             return []
-    r, _, g = ZZ.gcdex(a, m)
+    r, _, g = gcdex(a, m)
     if b % g != 0:
         return []
     return [(r * b // g + t * m // g) % m for t in range(g)]
 
 
-def _raise_mod_power(x: MPZ, s: int, p: MPZ, f: dup[MPZ]) -> dup[MPZ]:
+def _raise_mod_power(x, s, p, f):
     """
     Used in gf_csolve to generate solutions of f(x) cong 0 mod(p**(s + 1))
     from the solutions of f(x) cong 0 mod(p**s).
@@ -2380,131 +2280,21 @@ def _raise_mod_power(x: MPZ, s: int, p: MPZ, f: dup[MPZ]) -> dup[MPZ]:
 
     """
     from sympy.polys.domains import ZZ
-
     f_f = gf_diff(f, p, ZZ)
     alpha = gf_value(f_f, x)
-    beta = -gf_value(f, x) // p**s
+    beta = - gf_value(f, x) // p**s
     return linear_congruence(alpha, beta, p)
 
 
-def _csolve_prime_las_vegas(f: dup[MPZ], p: MPZ, seed: int | None = None) -> list[MPZ]:
-    r"""Solutions of `f(x) \equiv 0 \pmod{p}`, `f(0) \not\equiv 0 \pmod{p}`.
-
-    Explanation
-    ===========
-
-    This algorithm is classified as the Las Vegas method.
-    That is, it always returns the correct answer and solves the problem
-    fast in many cases, but if it is unlucky, it does not answer forever.
-
-    Suppose the polynomial f is not a zero polynomial. Assume further
-    that it is of degree at most p-1 and `f(0)\not\equiv 0 \pmod{p}`.
-    These assumptions are not an essential part of the algorithm,
-    only that it is more convenient for the function calling this
-    function to resolve them.
-
-    Note that `x^{p-1} - 1 \equiv \prod_{a=1}^{p-1}(x - a) \pmod{p}`.
-    Thus, the greatest common divisor with f is `\prod_{s \in S}(x - s)`,
-    with S being the set of solutions to f. Furthermore,
-    when a is randomly determined, `(x+a)^{(p-1)/2}-1` is
-    a polynomial with (p-1)/2 randomly chosen solutions.
-    The greatest common divisor of f may be a nontrivial factor of f.
-
-    When p is large and the degree of f is small,
-    it is faster than naive solution methods.
-
-    Parameters
-    ==========
-
-    f : polynomial
-    p : prime number
-
-    Returns
-    =======
-
-    list[int]
-        a list of solutions, sorted in ascending order
-        by integers in the range [1, p). The same value
-        does not exist in the list even if there is
-        a multiple solution. If no solution exists, returns [].
-
-    Examples
-    ========
-
-    >>> from sympy.polys.galoistools import _csolve_prime_las_vegas
-    >>> _csolve_prime_las_vegas([1, 4, 3], 7) # x^2 + 4x + 3 = 0 (mod 7)
-    [4, 6]
-    >>> _csolve_prime_las_vegas([5, 7, 1, 9], 11) # 5x^3 + 7x^2 + x + 9 = 0 (mod 11)
-    [1, 5, 8]
-
-    References
-    ==========
-
-    .. [1] R. Crandall and C. Pomerance "Prime Numbers", 2nd Ed., Algorithm 2.3.10
-
+def csolve_prime(f, p, e=1):
     """
-    from sympy.polys.domains import ZZ
-    from sympy.ntheory import sqrt_mod
-
-    randint = _randint(seed)
-    root: set[MPZ] = set()
-    g = gf_pow_mod([ZZ.one, ZZ.zero], p - 1, f, p, ZZ)
-    g = gf_sub_ground(g, ZZ.one, p, ZZ)
-    # We want to calculate gcd(x**(p-1) - 1, f(x))
-    factors = [gf_gcd(f, g, p, ZZ)]
-    while factors:
-        f = factors.pop()
-        # If the degree is small, solve directly
-        if len(f) <= 1:
-            continue
-        if len(f) == 2:
-            root.add(-invert(f[0], p) * f[1] % p)
-            continue
-        if len(f) == 3:
-            inv = invert(f[0], p)
-            b = f[1] * inv % p
-            b = (b + p * (b % 2)) // 2
-            root.update(
-                (r - b) % p for r in sqrt_mod(b**2 - f[2] * inv, p, all_roots=True)
-            )
-            continue
-        while True:
-            # Determine `a` randomly and
-            # compute gcd((x+a)**((p-1)//2)-1, f(x))
-            a = randint(0, int(p - 1))
-            g = gf_pow_mod([ZZ.one, ZZ(a)], (p - 1) // 2, f, p, ZZ)
-            g = gf_sub_ground(g, ZZ.one, p, ZZ)
-            g = gf_gcd(f, g, p, ZZ)
-            if 1 < len(g) < len(f):
-                factors.append(g)
-                factors.append(gf_div(f, g, p, ZZ)[0])
-                break
-    return sorted(root)
-
-
-def csolve_prime(f: dup[MPZ], p: MPZ, e: int = 1) -> list[MPZ]:
-    r"""Solutions of `f(x) \equiv 0 \pmod{p^e}`.
-
-    Parameters
-    ==========
-
-    f : polynomial
-    p : prime number
-    e : positive integer
-
-    Returns
-    =======
-
-    list[int]
-        a list of solutions, sorted in ascending order
-        by integers in the range [1, p**e). The same value
-        does not exist in the list even if there is
-        a multiple solution. If no solution exists, returns [].
+    Solutions of f(x) congruent 0 mod(p**e).
 
     Examples
     ========
 
     >>> from sympy.polys.galoistools import csolve_prime
+
     >>> csolve_prime([1, 1, 7], 3, 1)
     [1]
     >>> csolve_prime([1, 1, 7], 3, 2)
@@ -2514,34 +2304,11 @@ def csolve_prime(f: dup[MPZ], p: MPZ, e: int = 1) -> list[MPZ]:
     from solution [1] (mod 3).
     """
     from sympy.polys.domains import ZZ
-
-    g = [MPZ(int(c)) for c in f]
-    # Convert to polynomial of degree at most p-1
-    for i in range(len(g) - p):
-        g[i + p - 1] += g[i]
-        g[i] = ZZ.zero
-    g = gf_trunc(g, p)
-    # Checks whether g(x) is divisible by x
-    k = 0
-    while k < len(g) and g[len(g) - k - 1] == 0:
-        k += 1
-    if k:
-        g = g[:-k]
-        root_zero = [ZZ.zero]
-    else:
-        root_zero = []
-    if g == []:
-        X1 = list(map(ZZ, range(p)))
-    elif len(g) ** 2 < p:
-        # The conditions under which `_csolve_prime_las_vegas` is faster than
-        # a naive solution are worth considering.
-        X1 = root_zero + _csolve_prime_las_vegas(g, p)
-    else:
-        X1 = root_zero + [i for i in map(ZZ, range(p)) if gf_eval(g, i, p, ZZ) == 0]
+    X1 = [i for i in range(p) if gf_eval(f, i, p, ZZ) == 0]
     if e == 1:
         return X1
-    X: list[MPZ] = []
-    S = list(zip(X1, [1] * len(X1)))
+    X = []
+    S = list(zip(X1, [1]*len(X1)))
     while S:
         x, s = S.pop()
         if s == e:
@@ -2549,11 +2316,11 @@ def csolve_prime(f: dup[MPZ], p: MPZ, e: int = 1) -> list[MPZ]:
         else:
             s1 = s + 1
             ps = p**s
-            S.extend([(x + v * ps, s1) for v in _raise_mod_power(x, s, p, f)])
+            S.extend([(x + v*ps, s1) for v in _raise_mod_power(x, s, p, f)])
     return sorted(X)
 
 
-def gf_csolve(f: dup[MPZ], n: int) -> list[MPZ]:
+def gf_csolve(f, n):
     """
     To solve f(x) congruent 0 mod(n).
 
@@ -2570,11 +2337,6 @@ def gf_csolve(f: dup[MPZ], n: int) -> list[MPZ]:
     >>> gf_csolve([1, 1, 7], 189)
     [13, 49, 76, 112, 139, 175]
 
-    See Also
-    ========
-
-    sympy.ntheory.residue_ntheory.polynomial_congruence : a higher level solving routine
-
     References
     ==========
 
@@ -2583,12 +2345,10 @@ def gf_csolve(f: dup[MPZ], n: int) -> list[MPZ]:
 
     """
     from sympy.polys.domains import ZZ
-    from sympy.ntheory import factorint
-
     P = factorint(n)
     X = [csolve_prime(f, p, e) for p, e in P.items()]
     pools = list(map(tuple, X))
-    perms: list[list[MPZ]] = [[]]
+    perms = [[]]
     for pool in pools:
         perms = [x + [y] for x in perms for y in pool]
     dist_factors = [pow(p, e) for p, e in P.items()]

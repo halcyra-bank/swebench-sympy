@@ -11,5 +11,3 @@ Polygons
 
 .. autoclass:: Triangle
    :members:
-
-.. autofunction:: rad

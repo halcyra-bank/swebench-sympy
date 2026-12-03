@@ -20,7 +20,6 @@ object distance
 image distance
     positive for real images
 """
-from __future__ import annotations
 
 __all__ = [
     'RayTransferMatrix',
@@ -61,7 +60,7 @@ class RayTransferMatrix(MutableDenseMatrix):
     """
     Base class for a Ray Transfer Matrix.
 
-    It should be used if there is not already a more specific subclass mentioned
+    It should be used if there isn't already a more specific subclass mentioned
     in See Also.
 
     Parameters
@@ -129,11 +128,11 @@ class RayTransferMatrix(MutableDenseMatrix):
 
     def __mul__(self, other):
         if isinstance(other, RayTransferMatrix):
-            return RayTransferMatrix(Matrix(self)*Matrix(other))
+            return RayTransferMatrix(Matrix.__mul__(self, other))
         elif isinstance(other, GeometricRay):
-            return GeometricRay(Matrix(self)*Matrix(other))
+            return GeometricRay(Matrix.__mul__(self, other))
         elif isinstance(other, BeamParameter):
-            temp = Matrix(self)*Matrix(((other.q,), (1,)))
+            temp = self*Matrix(((other.q,), (1,)))
             q = (temp[0]/temp[1]).expand(complex=True)
             return BeamParameter(other.wavelen,
                                  together(re(q)),
@@ -488,7 +487,6 @@ class BeamParameter(Expr):
     z : the distance to waist, and
     w : the waist, or
     z_r : the rayleigh range.
-    n : the refractive index of medium.
 
     Examples
     ========
@@ -528,19 +526,18 @@ class BeamParameter(Expr):
     # subclass it. See:
     # https://groups.google.com/d/topic/sympy/7XkU07NRBEs/discussion
 
-    def __new__(cls, wavelen, z, z_r=None, w=None, n=1):
+    def __new__(cls, wavelen, z, z_r=None, w=None):
         wavelen = sympify(wavelen)
         z = sympify(z)
-        n = sympify(n)
 
         if z_r is not None and w is None:
             z_r = sympify(z_r)
         elif w is not None and z_r is None:
-            z_r = waist2rayleigh(sympify(w), wavelen, n)
-        elif z_r is None and w is None:
-            raise ValueError('Must specify one of w and z_r.')
+            z_r = waist2rayleigh(sympify(w), wavelen)
+        else:
+            raise ValueError('Constructor expects exactly one named argument.')
 
-        return Expr.__new__(cls, wavelen, z, z_r, n)
+        return Expr.__new__(cls, wavelen, z, z_r)
 
     @property
     def wavelen(self):
@@ -553,10 +550,6 @@ class BeamParameter(Expr):
     @property
     def z_r(self):
         return self.args[2]
-
-    @property
-    def n(self):
-        return self.args[3]
 
     @property
     def q(self):
@@ -584,15 +577,14 @@ class BeamParameter(Expr):
         >>> from sympy.physics.optics import BeamParameter
         >>> p = BeamParameter(530e-9, 1, w=1e-3)
         >>> p.radius
-        3.55998576005696*pi**2 + 1
+        1 + 3.55998576005696*pi**2
         """
         return self.z*(1 + (self.z_r/self.z)**2)
 
     @property
     def w(self):
         """
-        The radius of the beam w(z), at any position z along the beam.
-        The beam radius at `1/e^2` intensity (axial value).
+        The beam radius at `1/e^2` intensity.
 
         See Also
         ========
@@ -606,19 +598,19 @@ class BeamParameter(Expr):
         >>> from sympy.physics.optics import BeamParameter
         >>> p = BeamParameter(530e-9, 1, w=1e-3)
         >>> p.w
-        0.001*sqrt(1 + 0.2809/pi**2)
+        0.001*sqrt(0.2809/pi**2 + 1)
         """
         return self.w_0*sqrt(1 + (self.z/self.z_r)**2)
 
     @property
     def w_0(self):
         """
-         The minimal radius of beam at `1/e^2` intensity (peak value).
+        The beam waist (minimal radius).
 
         See Also
         ========
 
-        w : the beam radius at `1/e^2` intensity (axial value).
+        w : the beam radius at `1/e^2` intensity
 
         Examples
         ========
@@ -628,7 +620,7 @@ class BeamParameter(Expr):
         >>> p.w_0
         0.00100000000000000
         """
-        return sqrt(self.z_r/(pi*self.n)*self.wavelen)
+        return sqrt(self.z_r/pi*self.wavelen)
 
     @property
     def divergence(self):
@@ -686,7 +678,7 @@ class BeamParameter(Expr):
 # Utilities
 ###
 
-def waist2rayleigh(w, wavelen, n=1):
+def waist2rayleigh(w, wavelen):
     """
     Calculate the rayleigh range from the waist of a gaussian beam.
 
@@ -705,7 +697,7 @@ def waist2rayleigh(w, wavelen, n=1):
     pi*w**2/wavelen
     """
     w, wavelen = map(sympify, (w, wavelen))
-    return w**2*n*pi/wavelen
+    return w**2*pi/wavelen
 
 
 def rayleigh2waist(z_r, wavelen):
@@ -826,7 +818,7 @@ def gaussian_conj(s_in, z_r_in, f):
     >>> s_in, z_r_in, f = symbols('s_in z_r_in f')
 
     >>> gaussian_conj(s_in, z_r_in, f)[0]
-    1/(1/f - 1/(s_in + z_r_in**2/(s_in - f)))
+    1/(-1/(s_in + z_r_in**2/(-f + s_in)) + 1/f)
 
     >>> gaussian_conj(s_in, z_r_in, f)[1]
     z_r_in/(1 - s_in**2/f**2 + z_r_in**2/f**2)
@@ -877,7 +869,8 @@ def conjugate_gauss_beams(wavelen, waist_in, waist_out, **kwargs):
     f*(1 - sqrt(w_i**2/w_o**2 - pi**2*w_i**4/(f**2*l**2)))
 
     >>> factor(conjugate_gauss_beams(l, w_i, w_o, f=f)[1])
-    f*w_o**2*(w_i**2/w_o**2 - sqrt(w_i**2/w_o**2 - pi**2*w_i**4/(f**2*l**2)))/w_i**2
+    f*w_o**2*(w_i**2/w_o**2 - sqrt(w_i**2/w_o**2 -
+              pi**2*w_i**4/(f**2*l**2)))/w_i**2
 
     >>> conjugate_gauss_beams(l, w_i, w_o, f=f)[2]
     f

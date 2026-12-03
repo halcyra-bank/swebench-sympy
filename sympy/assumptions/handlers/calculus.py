@@ -2,11 +2,9 @@
 This module contains query handlers responsible for calculus queries:
 infinitesimal, finite, etc.
 """
-from __future__ import annotations
 
-from sympy.assumptions import Q
-from sympy.assumptions.ask import _ask_recursive
-from sympy.core import Expr, Add, Mul, Pow, Symbol
+from sympy.assumptions import Q, ask
+from sympy.core import Add, Mul, Pow, Symbol
 from sympy.core.numbers import (NegativeInfinity, GoldenRatio,
     Infinity, Exp1, ComplexInfinity, ImaginaryUnit, NaN, Number, Pi, E,
     TribonacciConstant)
@@ -20,7 +18,7 @@ from ..predicates.calculus import (FinitePredicate, InfinitePredicate,
 # FinitePredicate
 
 
-@FinitePredicate.register(Symbol)
+@FinitePredicate.register(Symbol) # type: ignore
 def _(expr, assumptions):
     """
     Handles Symbol.
@@ -31,7 +29,7 @@ def _(expr, assumptions):
         return True
     return None
 
-@FinitePredicate.register(Add)
+@FinitePredicate.register(Add) # type: ignore
 def _(expr, assumptions):
     """
     Return True if expr is bounded, False if not and None if unknown.
@@ -96,10 +94,10 @@ def _(expr, assumptions):
     sign = -1  # sign of unknown or infinite
     result = True
     for arg in expr.args:
-        _bounded = _ask_recursive(Q.finite(arg), assumptions)
+        _bounded = ask(Q.finite(arg), assumptions)
         if _bounded:
             continue
-        s = _ask_recursive(Q.extended_positive(arg), assumptions)
+        s = ask(Q.extended_positive(arg), assumptions)
         # if there has been more than one sign or if the sign of this arg
         # is None and Bounded is None or there was already
         # an unknown sign, return None
@@ -113,7 +111,7 @@ def _(expr, assumptions):
             result = _bounded
     return result
 
-@FinitePredicate.register(Mul)
+@FinitePredicate.register(Mul) # type: ignore
 def _(expr, assumptions):
     """
     Return True if expr is bounded, False if not and None if unknown.
@@ -153,28 +151,22 @@ def _(expr, assumptions):
         * /s = not signed
     """
     result = True
-    possible_zero = False
     for arg in expr.args:
-        _bounded = _ask_recursive(Q.finite(arg), assumptions)
+        _bounded = ask(Q.finite(arg), assumptions)
         if _bounded:
-            if _ask_recursive(Q.zero(arg), assumptions) is not False:
-                if result is False:
-                    return None
-                possible_zero = True
+            continue
         elif _bounded is None:
             if result is None:
                 return None
-            if _ask_recursive(Q.extended_nonzero(arg), assumptions) is None:
+            if ask(Q.extended_nonzero(arg), assumptions) is None:
                 return None
             if result is not False:
                 result = None
         else:
-            if possible_zero:
-                return None
             result = False
     return result
 
-@FinitePredicate.register(Pow)
+@FinitePredicate.register(Pow) # type: ignore
 def _(expr, assumptions):
     """
     * Unbounded ** NonZero -> Unbounded
@@ -188,52 +180,46 @@ def _(expr, assumptions):
     * Otherwise unknown
     """
     if expr.base == E:
-        return _ask_recursive(Q.finite(expr.exp), assumptions)
+        return ask(Q.finite(expr.exp), assumptions)
 
-    base_bounded = _ask_recursive(Q.finite(expr.base), assumptions)
-    exp_bounded = _ask_recursive(Q.finite(expr.exp), assumptions)
+    base_bounded = ask(Q.finite(expr.base), assumptions)
+    exp_bounded = ask(Q.finite(expr.exp), assumptions)
     if base_bounded is None and exp_bounded is None:  # Common Case
         return None
-    if base_bounded is False and _ask_recursive(Q.extended_nonzero(expr.exp), assumptions):
+    if base_bounded is False and ask(Q.extended_nonzero(expr.exp), assumptions):
         return False
     if base_bounded and exp_bounded:
-        is_base_zero = _ask_recursive(Q.zero(expr.base), assumptions)
-        is_exp_negative = _ask_recursive(Q.negative(expr.exp), assumptions)
-        if is_base_zero is True and is_exp_negative is True:
-            return False
-        if is_base_zero is not False and is_exp_negative is not False:
-            return None
         return True
-    if (abs(expr.base) <= 1) == True and _ask_recursive(Q.extended_positive(expr.exp), assumptions):
+    if (abs(expr.base) <= 1) == True and ask(Q.extended_positive(expr.exp), assumptions):
         return True
-    if (abs(expr.base) >= 1) == True and _ask_recursive(Q.extended_negative(expr.exp), assumptions):
+    if (abs(expr.base) >= 1) == True and ask(Q.extended_negative(expr.exp), assumptions):
         return True
     if (abs(expr.base) >= 1) == True and exp_bounded is False:
         return False
     return None
 
-@FinitePredicate.register(exp)
+@FinitePredicate.register(exp) # type: ignore
 def _(expr, assumptions):
-    return _ask_recursive(Q.finite(expr.exp), assumptions)
+    return ask(Q.finite(expr.exp), assumptions)
 
-@FinitePredicate.register(log)
+@FinitePredicate.register(log) # type: ignore
 def _(expr, assumptions):
     # After complex -> finite fact is registered to new assumption system,
     # querying Q.infinite may be removed.
-    if _ask_recursive(Q.infinite(expr.args[0]), assumptions):
+    if ask(Q.infinite(expr.args[0]), assumptions):
         return False
-    return _ask_recursive(~Q.zero(expr.args[0]), assumptions)
+    return ask(~Q.zero(expr.args[0]), assumptions)
 
-@FinitePredicate.register_many(cos, sin, Number, Pi, Exp1, GoldenRatio,
+@FinitePredicate.register_many(cos, sin, Number, Pi, Exp1, GoldenRatio, # type: ignore
     TribonacciConstant, ImaginaryUnit, sign)
 def _(expr, assumptions):
     return True
 
-@FinitePredicate.register_many(ComplexInfinity, Infinity, NegativeInfinity)
+@FinitePredicate.register_many(ComplexInfinity, Infinity, NegativeInfinity) # type: ignore
 def _(expr, assumptions):
     return False
 
-@FinitePredicate.register(NaN)
+@FinitePredicate.register(NaN) # type: ignore
 def _(expr, assumptions):
     return None
 
@@ -241,51 +227,32 @@ def _(expr, assumptions):
 # InfinitePredicate
 
 
-@InfinitePredicate.register(Expr)
+@InfinitePredicate.register_many(ComplexInfinity, Infinity, NegativeInfinity) # type: ignore
 def _(expr, assumptions):
-    is_finite = _ask_recursive(Q.finite(expr), assumptions)
-    if is_finite is None:
-        return None
-    return not is_finite
+    return True
 
 
 # PositiveInfinitePredicate
 
 
-@PositiveInfinitePredicate.register(Infinity)
+@PositiveInfinitePredicate.register(Infinity) # type: ignore
 def _(expr, assumptions):
     return True
 
 
-@PositiveInfinitePredicate.register_many(NegativeInfinity, ComplexInfinity)
+@PositiveInfinitePredicate.register_many(NegativeInfinity, ComplexInfinity) # type: ignore
 def _(expr, assumptions):
     return False
-
-
-@PositiveInfinitePredicate.register(Expr)
-def _(expr, assumptions):
-    if _ask_recursive(Q.complex(expr), assumptions) is True:
-        return False
-    if _ask_recursive(Q.finite(expr), assumptions) is True:
-        return False
 
 
 # NegativeInfinitePredicate
 
 
-@NegativeInfinitePredicate.register(NegativeInfinity)
+@NegativeInfinitePredicate.register(NegativeInfinity) # type: ignore
 def _(expr, assumptions):
     return True
 
 
-@NegativeInfinitePredicate.register_many(Infinity, ComplexInfinity)
+@NegativeInfinitePredicate.register_many(Infinity, ComplexInfinity) # type: ignore
 def _(expr, assumptions):
     return False
-
-
-@NegativeInfinitePredicate.register(Expr)
-def _(expr, assumptions):
-    if _ask_recursive(Q.complex(expr), assumptions) is True:
-        return False
-    if _ask_recursive(Q.finite(expr), assumptions) is True:
-        return False

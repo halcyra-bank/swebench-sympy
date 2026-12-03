@@ -1,5 +1,6 @@
-from __future__ import annotations
 from sympy.core.basic import Basic
+from sympy.functions import adjoint, conjugate
+
 from sympy.matrices.expressions.matexpr import MatrixExpr
 
 
@@ -14,7 +15,8 @@ class Transpose(MatrixExpr):
     Examples
     ========
 
-    >>> from sympy import MatrixSymbol, Transpose, transpose
+    >>> from sympy.matrices import MatrixSymbol, Transpose
+    >>> from sympy.functions import transpose
     >>> A = MatrixSymbol('A', 3, 5)
     >>> B = MatrixSymbol('B', 5, 3)
     >>> Transpose(A)
@@ -52,10 +54,10 @@ class Transpose(MatrixExpr):
         return self.arg._entry(j, i, expand=expand, **kwargs)
 
     def _eval_adjoint(self):
-        return self.arg.conjugate()
+        return conjugate(self.arg)
 
     def _eval_conjugate(self):
-        return self.arg.adjoint()
+        return adjoint(self.arg)
 
     def _eval_transpose(self):
         return self.arg
@@ -70,10 +72,11 @@ class Transpose(MatrixExpr):
 
     def _eval_derivative(self, x):
         # x is a scalar:
-        d = self.arg._eval_derivative(x)
-        if d is not None:
-            return d.T
-        return None
+        return self.arg._eval_derivative(x)
+
+    def _eval_derivative_matrix_lines(self, x):
+        lines = self.args[0]._eval_derivative_matrix_lines(x)
+        return [i.transpose() for i in lines]
 
 
 def transpose(expr):

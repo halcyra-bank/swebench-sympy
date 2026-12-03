@@ -1,21 +1,19 @@
 """Various algorithms for helping identifying numbers and sequences."""
-from __future__ import annotations
 
+from sympy.utilities import public
 
+from sympy.core import Function, Symbol, S
+from sympy.core.numbers import Zero
 from sympy.concrete.products import (Product, product)
-from sympy.core import Function, S
-from sympy.core.add import Add
-from sympy.core.numbers import Integer, Rational
-from sympy.core.symbol import Symbol, symbols
+from sympy.core.numbers import (Integer, Rational)
+from sympy.core.symbol import symbols
 from sympy.core.sympify import sympify
 from sympy.functions.elementary.exponential import exp
 from sympy.functions.elementary.integers import floor
 from sympy.integrals.integrals import integrate
-from sympy.polys.polyfuncs import rational_interpolate as rinterp
 from sympy.polys.polytools import lcm
 from sympy.simplify.radsimp import denom
-from sympy.utilities import public
-
+from sympy.polys.polyfuncs import rational_interpolate as rinterp
 
 @public
 def find_simple_recurrence_vector(l):
@@ -51,35 +49,36 @@ def find_simple_recurrence_vector(l):
     See Also
     ========
 
-    sympy.concrete.guess.find_simple_recurrence: a more user-friendly version.
+    See the function sympy.concrete.guess.find_simple_recurrence which is more
+    user-friendly.
 
     """
-    n = len(l)
-    z = n>>1
-    q1, q2 = [], []
-    b = next((i for i, value in enumerate(l) if value), n)
-    if b == n: return [0]
-    len_q, prev_diff = b+1, -l[b]
-
-    for i in range(b+1, n):
-        diff = sum(c*l[i-j-1] for j, c in enumerate(q2)) - l[i]
-        if diff:
-            a = Rational(diff, prev_diff)
-            m = q2 + [S.Zero]*max(0, i-b+len(q1)-len(q2))
-            m[i-b-1] += a
-            for j, c in enumerate(q1, 1):
-                m[i-b-1+j] -= a*c
-            while m and not m[-1]: m.pop()
-            if i-b+len(q1) >= len_q:
-                q1, b, prev_diff = q2, i, diff
-                len_q += 1
-            q2 = m
-
-    q = [S.One] + [-c for c in q2]
-    if len(q) > z or any(sum(q[j]*l[i-j] for j in range(len(q))) for i in range(z, n)):
-        return [0]
-    c = lcm([denom(x) for x in q])
-    return [int(x*c) for x in q]
+    q1 = [0]
+    q2 = [Integer(1)]
+    b, z = 0, len(l) >> 1
+    while len(q2) <= z:
+        while l[b]==0:
+            b += 1
+            if b == len(l):
+                c = 1
+                for x in q2:
+                    c = lcm(c, denom(x))
+                if q2[0]*c < 0: c = -c
+                for k in range(len(q2)):
+                    q2[k] = int(q2[k]*c)
+                return q2
+        a = Integer(1)/l[b]
+        m = [a]
+        for k in range(b+1, len(l)):
+            m.append(-sum(l[j+1]*m[b-j-1] for j in range(b, k))*a)
+        l, m = m, [0] * max(len(q2), b+len(q1))
+        for k in range(len(q2)):
+            m[k] = a*q2[k]
+        for k in range(b, b+len(q1)):
+            m[k] += q1[k-b]
+        while m[-1]==0: m.pop() # because trailing zeros can occur
+        q1, q2, b = q2, m, 1
+    return [0]
 
 @public
 def find_simple_recurrence(v, A=Function('a'), N=Symbol('n')):
@@ -106,9 +105,13 @@ def find_simple_recurrence(v, A=Function('a'), N=Symbol('n')):
     """
     p = find_simple_recurrence_vector(v)
     n = len(p)
-    if n <= 1: return S.Zero
+    if n <= 1: return Zero()
 
-    return Add(*[A(N+n-1-k)*p[k] for k in range(n)])
+    rel = Zero()
+    for k in range(n):
+        rel += A(N+n-1-k)*p[k]
+
+    return rel
 
 
 @public
@@ -137,14 +140,17 @@ def rationalize(x, maxcoeff=10000):
     >>> rationalize(pi, maxcoeff = 250)
     355/113
 
+    See Also
+    ========
+
     Several other methods can approximate a real number as a rational, like:
 
-    * ``fractions.Fraction.from_decimal``
-    * ``fractions.Fraction.from_float``
-    * ``mpmath.identify``
-    * ``mpmath.pslq`` by using the following syntax: ``mpmath.pslq([x, 1])``
-    * ``mpmath.findpoly by using the following syntax: mpmath.findpoly(x, 1)``
-    * ``sympy.simplify.nsimplify`` (which is a more general function)
+      * fractions.Fraction.from_decimal
+      * fractions.Fraction.from_float
+      * mpmath.identify
+      * mpmath.pslq by using the following syntax: mpmath.pslq([x, 1])
+      * mpmath.findpoly by using the following syntax: mpmath.findpoly(x, 1)
+      * sympy.simplify.nsimplify (which is a more general function)
 
     The main difference between the current function and all these variants is
     that control focuses on magnitude of partial quotients here rather than on
@@ -188,7 +194,9 @@ def guess_generating_function_rational(v, X=Symbol('x')):
     See Also
     ========
 
-    sympy.series.approximants.approximants
+    sympy.series.approximants
+    mpmath.pade
+
     """
     #   a) compute the denominator as q
     q = find_simple_recurrence_vector(v)
@@ -213,23 +221,16 @@ def guess_generating_function(v, X=Symbol('x'), types=['all'], maxsqrtn=2):
     The function returns a dictionary where keys are the name of a given type of
     generating function. Six types are currently implemented:
 
-    +--------+---------------------------------------------------------------------+
-    | type   |  formal definition                                                  |
-    +--------+---------------------------------------------------------------------+
-    | ogf    | ``f(x) = Sum(            a_k * x^k       ,  k: 0..infinity )``      |
-    +--------+---------------------------------------------------------------------+
-    | egf    | ``f(x) = Sum(            a_k * x^k / k!  ,  k: 0..infinity )``      |
-    +--------+---------------------------------------------------------------------+
-    | lgf    | ``f(x) = Sum( (-1)^(k+1) a_k * x^k / k   ,  k: 1..infinity )``      |
-    |        |        ``(with initial index being hold as 1 rather than 0)``       |
-    +--------+---------------------------------------------------------------------+
-    | hlgf   | ``f(x) = Sum(            a_k * x^k / k   ,  k: 1..infinity )``      |
-    |        |        ``(with initial index being hold as 1 rather than 0)``       |
-    +--------+---------------------------------------------------------------------+
-    | lgdogf | ``f(x) = derivate( log(Sum( a_k * x^k, k: 0..infinity )), x)``      |
-    +--------+---------------------------------------------------------------------+
-    | lgdegf | ``f(x) = derivate( log(Sum( a_k * x^k / k!, k: 0..infinity )), x)`` |
-    +--------+---------------------------------------------------------------------+
+         type  |  formal definition
+        -------+----------------------------------------------------------------
+        ogf    | f(x) = Sum(            a_k * x^k       ,  k: 0..infinity )
+        egf    | f(x) = Sum(            a_k * x^k / k!  ,  k: 0..infinity )
+        lgf    | f(x) = Sum( (-1)^(k+1) a_k * x^k / k   ,  k: 1..infinity )
+               |        (with initial index being hold as 1 rather than 0)
+        hlgf   | f(x) = Sum(            a_k * x^k / k   ,  k: 1..infinity )
+               |        (with initial index being hold as 1 rather than 0)
+        lgdogf | f(x) = derivate( log(Sum( a_k * x^k, k: 0..infinity )), x)
+        lgdegf | f(x) = derivate( log(Sum( a_k * x^k / k!, k: 0..infinity )), x)
 
     In order to spare time, the user can select only some types of generating
     functions (default being ['all']). While forgetting to use a list in the
@@ -269,7 +270,7 @@ def guess_generating_function(v, X=Symbol('x'), types=['all'], maxsqrtn=2):
     {'egf': (x + 1)*exp(x), 'lgdegf': (x + 2)/(x + 1)}
 
     N-th root of a rational function can also be detected (below is an example
-    coming from the sequence A108626 from https://oeis.org).
+    coming from the sequence A108626 from http://oeis.org).
     The greatest n-th root to be tested is specified as maxsqrtn (default 2).
 
     >>> ggf([1, 2, 5, 14, 41, 124, 383, 1200, 3799, 12122, 38919])['ogf']
@@ -284,14 +285,14 @@ def guess_generating_function(v, X=Symbol('x'), types=['all'], maxsqrtn=2):
     """
     # List of all types of all g.f. known by the algorithm
     if 'all' in types:
-        types = ('ogf', 'egf', 'lgf', 'hlgf', 'lgdogf', 'lgdegf')
+        types = ['ogf', 'egf', 'lgf', 'hlgf', 'lgdogf', 'lgdegf']
 
     result = {}
 
     # Ordinary Generating Function (ogf)
     if 'ogf' in types:
         # Perform some convolutions of the sequence with itself
-        t = [1] + [0]*(len(v) - 1)
+        t = [1 if k==0 else 0 for k in range(len(v))]
         for d in range(max(1, maxsqrtn)):
             t = [sum(t[n-i]*v[i] for i in range(n+1)) for n in range(len(v))]
             g = guess_generating_function_rational(t, X=X)
@@ -307,7 +308,7 @@ def guess_generating_function(v, X=Symbol('x'), types=['all'], maxsqrtn=2):
             f *= i if i else 1
             w.append(k/f)
         # Perform some convolutions of the sequence with itself
-        t = [1] + [0]*(len(w) - 1)
+        t = [1 if k==0 else 0 for k in range(len(w))]
         for d in range(max(1, maxsqrtn)):
             t = [sum(t[n-i]*w[i] for i in range(n+1)) for n in range(len(w))]
             g = guess_generating_function_rational(t, X=X)
@@ -323,7 +324,7 @@ def guess_generating_function(v, X=Symbol('x'), types=['all'], maxsqrtn=2):
             f = -f
             w.append(f*k/Integer(i+1))
         # Perform some convolutions of the sequence with itself
-        t = [1] + [0]*(len(w) - 1)
+        t = [1 if k==0 else 0 for k in range(len(w))]
         for d in range(max(1, maxsqrtn)):
             t = [sum(t[n-i]*w[i] for i in range(n+1)) for n in range(len(w))]
             g = guess_generating_function_rational(t, X=X)
@@ -338,7 +339,7 @@ def guess_generating_function(v, X=Symbol('x'), types=['all'], maxsqrtn=2):
         for i, k in enumerate(v):
             w.append(k/Integer(i+1))
         # Perform some convolutions of the sequence with itself
-        t = [1] + [0]*(len(w) - 1)
+        t = [1 if k==0 else 0 for k in range(len(w))]
         for d in range(max(1, maxsqrtn)):
             t = [sum(t[n-i]*w[i] for i in range(n+1)) for n in range(len(w))]
             g = guess_generating_function_rational(t, X=X)
@@ -356,7 +357,7 @@ def guess_generating_function(v, X=Symbol('x'), types=['all'], maxsqrtn=2):
             w.append(
                (v[n+1]*(n+1) - sum(w[-i-1]*v[i+1] for i in range(n)))/a)
         # Perform some convolutions of the sequence with itself
-        t = [1] + [0]*(len(w) - 1)
+        t = [1 if k==0 else 0 for k in range(len(w))]
         for d in range(max(1, maxsqrtn)):
             t = [sum(t[n-i]*w[i] for i in range(n+1)) for n in range(len(w))]
             g = guess_generating_function_rational(t, X=X)
@@ -370,7 +371,7 @@ def guess_generating_function(v, X=Symbol('x'), types=['all'], maxsqrtn=2):
     if v[0] != 0 and ('lgdegf' in types
                        or ('egf' in types and 'egf' not in result)):
         # Transform sequence / step 1 (division by factorial)
-        z, f = [], S.One
+        z, f = [], Integer(1)
         for i, k in enumerate(v):
             f *= i if i else 1
             z.append(k/f)
@@ -381,7 +382,7 @@ def guess_generating_function(v, X=Symbol('x'), types=['all'], maxsqrtn=2):
             w.append(
                (z[n+1]*(n+1) - sum(w[-i-1]*z[i+1] for i in range(n)))/a)
         # Perform some convolutions of the sequence with itself
-        t = [1] + [0]*(len(w) - 1)
+        t = [1 if k==0 else 0 for k in range(len(w))]
         for d in range(max(1, maxsqrtn)):
             t = [sum(t[n-i]*w[i] for i in range(n+1)) for n in range(len(w))]
             g = guess_generating_function_rational(t, X=X)
@@ -464,11 +465,11 @@ def guess(l, all=False, evaluate=True, niter=2, variables=None):
             if ((denom(ri).subs({s:n}) != 0)
                     and (ri.subs({s:n}) - g[k][-1] == 0)
                     and ri not in r):
-                r.append(ri)
+              r.append(ri)
         if r:
             for i in range(k-1, -1, -1):
-                r = [g[i][0]
-                      * myprod(v, (symb[i+1], 1, symb[i]-1)) for v in r]
+                r = list(map(lambda v: g[i][0]
+                      * myprod(v, (symb[i+1], 1, symb[i]-1)), r))
             if not all: return r
             res += r
         l = [Rational(l[i+1], l[i]) for i in range(N-k-1)]

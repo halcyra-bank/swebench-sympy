@@ -2,21 +2,26 @@
 Adaptive numerical evaluation of SymPy expressions, using mpmath
 for mathematical functions.
 """
-from __future__ import annotations
-from typing import Callable, TYPE_CHECKING, Any, overload, cast
+
+from typing import Tuple as tTuple, Optional, Union as tUnion, Callable, List, Dict as tDict, Type, TYPE_CHECKING, \
+    Any, overload
 
 import math
 
-from sympy.external.mpmath import (
-    inf as mpmath_inf, make_mpf, make_mpc, mpc, mpf,
-    MPZ, from_int, from_man_exp, from_rational, fhalf, fnan, finf, fninf,
-    fnone, fone, fzero, mpf_abs, mpf_add, mpf_atan, mpf_atan2, mpf_cmp,
-    mpf_cos, mpf_e, mpf_exp, mpf_ln, mpf_lt, mpf_mul, mpf_neg, mpf_pi,
-    mpf_pow, mpf_pow_int, mpf_shift, mpf_sin, mpf_sqrt, normalize,
-    round_nearest, to_int, to_str, mpf_tan, mpc_abs, mpc_pow, mpc_pow_mpf,
-    mpc_pow_int, mpc_sqrt, mpc_exp, dps_to_prec, prec_to_dps,
-    local_workprec,
-)
+import mpmath.libmp as libmp
+from mpmath import (
+    make_mpc, make_mpf, mp, mpc, mpf, nsum, quadts, quadosc, workprec)
+from mpmath import inf as mpmath_inf
+from mpmath.libmp import (from_int, from_man_exp, from_rational, fhalf,
+        fnan, finf, fninf, fnone, fone, fzero, mpf_abs, mpf_add,
+        mpf_atan, mpf_atan2, mpf_cmp, mpf_cos, mpf_e, mpf_exp, mpf_log, mpf_lt,
+        mpf_mul, mpf_neg, mpf_pi, mpf_pow, mpf_pow_int, mpf_shift, mpf_sin,
+        mpf_sqrt, normalize, round_nearest, to_int, to_str)
+from mpmath.libmp import bitcount as mpmath_bitcount
+from mpmath.libmp.backend import MPZ
+from mpmath.libmp.libmpc import _infs_nan
+from mpmath.libmp.libmpf import dps_to_prec, prec_to_dps
+from mpmath.libmp.gammazeta import mpf_bernoulli
 
 from .sympify import sympify
 from .singleton import S
@@ -34,28 +39,27 @@ if TYPE_CHECKING:
     from sympy.integrals.integrals import Integral
     from sympy.concrete.summations import Sum
     from sympy.concrete.products import Product
-    from sympy.external.mpmath import MPContext
     from sympy.functions.elementary.exponential import exp, log
     from sympy.functions.elementary.complexes import Abs, re, im
     from sympy.functions.elementary.integers import ceiling, floor
-    from sympy.functions.elementary.trigonometric import atan, sin, cos, tan
-    from .numbers import Float, Rational, Integer, AlgebraicNumber, Number
+    from sympy.functions.elementary.trigonometric import atan
+    from sympy.functions.combinatorial.numbers import bernoulli
+    from .numbers import Float, Rational, Integer
 
-LG10 = math.log2(10)
+LG10 = math.log(10, 2)
 rnd = round_nearest
 
 
 def bitcount(n):
     """Return smallest integer, b, such that |n|/2**b < 1.
     """
-    return MPZ(abs(int(n))).bit_length()
+    return mpmath_bitcount(abs(int(n)))
 
 # Used in a few places as placeholder values to denote exponents and
 # precision levels, e.g. of exact numbers. Must be careful to avoid
 # passing these to mpmath functions or returning them in final results.
 INF = float(mpmath_inf)
 MINUS_INF = float(-mpmath_inf)
-_infs_nan = (finf, fninf, fnan)
 
 # ~= 100 digits. Real men set this to INF.
 DEFAULT_MAXPREC = 333
@@ -76,16 +80,16 @@ representing a floating-point number: [1, -1][sign]*man*2**exp where
 sign is 0 or 1 and bc should correspond to the number of bits used to
 represent the mantissa (man) in binary notation, e.g.
 """
-
-MPF_TUP = tuple[int, int, int, int]  # mpf value tuple
+MPF_TUP = tTuple[int, int, int, int]  # mpf value tuple
 
 """
 Explanation
 ===========
 
+>>> from sympy.core.evalf import bitcount
 >>> sign, man, exp, bc = 0, 5, 1, 3
 >>> n = [1, -1][sign]*man*2**exp
->>> n, man.bit_length()
+>>> n, bitcount(man)
 (10, 3)
 
 A temporary result is a tuple (re, im, re_acc, im_acc) where
@@ -106,10 +110,10 @@ TMP_RES = Any  # temporary result, should be some variant of
 # 2. sometimes the result can't be zoo
 
 # type of the "options" parameter in internal evalf functions
-OPT_DICT = dict[str, Any]
+OPT_DICT = tDict[str, Any]
 
 
-def fastlog(x: MPF_TUP | None) -> int | Any:
+def fastlog(x: Optional[MPF_TUP]) -> tUnion[int, Any]:
     """Fast approximation of log2(x) for an mpf value tuple x.
 
     Explanation
@@ -132,9 +136,9 @@ def fastlog(x: MPF_TUP | None) -> int | Any:
     ========
 
     >>> from sympy import log
-    >>> from sympy.core.evalf import fastlog
+    >>> from sympy.core.evalf import fastlog, bitcount
     >>> s, m, e = 0, 5, 1
-    >>> bc = m.bit_length()
+    >>> bc = bitcount(m)
     >>> n = [1, -1][s]*m*2**e
     >>> n, (log(n)/log(2)).evalf(2), fastlog((s, m, e, bc))
     (10, 3.3, 4)
@@ -145,7 +149,7 @@ def fastlog(x: MPF_TUP | None) -> int | Any:
     return x[2] + x[3]
 
 
-def pure_complex(v: Expr, or_real=False) -> tuple[Number, Number] | None:
+def pure_complex(v: 'Expr', or_real=False) -> Optional[tTuple['Expr', 'Expr']]:
     """Return a and b if v matches a + I*b where b is not zero and
     a and b are Numbers, else None. If `or_real` is True then 0 will
     be returned for `b` if `v` is a real number.
@@ -171,23 +175,22 @@ def pure_complex(v: Expr, or_real=False) -> tuple[Number, Number] | None:
         if i is S.ImaginaryUnit:
             return h, c
     elif or_real:
-        return h, S.Zero
+        return h, t
     return None
 
 
 # I don't know what this is, see function scaled_zero below
-SCALED_ZERO_TUP = tuple[list[int], int, int, int]
-
+SCALED_ZERO_TUP = tTuple[List[int], int, int, int]
 
 
 @overload
 def scaled_zero(mag: SCALED_ZERO_TUP, sign=1) -> MPF_TUP:
     ...
 @overload
-def scaled_zero(mag: int, sign=1) -> tuple[SCALED_ZERO_TUP, int]:
+def scaled_zero(mag: int, sign=1) -> tTuple[SCALED_ZERO_TUP, int]:
     ...
-def scaled_zero(mag: SCALED_ZERO_TUP | int, sign=1) -> \
-        MPF_TUP | tuple[SCALED_ZERO_TUP, int]:
+def scaled_zero(mag: tUnion[SCALED_ZERO_TUP, int], sign=1) -> \
+        tUnion[MPF_TUP, tTuple[SCALED_ZERO_TUP, int]]:
     """Return an mpf representing a power of two with magnitude ``mag``
     and -1 for precision. Or, if ``mag`` is a scaled_zero tuple, then just
     remove the sign from within the list that it was initially wrapped
@@ -225,13 +228,13 @@ def scaled_zero(mag: SCALED_ZERO_TUP | int, sign=1) -> \
         raise ValueError('scaled zero expects int or scaled_zero tuple.')
 
 
-def iszero(mpf: MPF_TUP | SCALED_ZERO_TUP | None, scaled=False) -> bool | None:
+def iszero(mpf: tUnion[MPF_TUP, SCALED_ZERO_TUP, None], scaled=False) -> Optional[bool]:
     if not scaled:
         return not mpf or not mpf[1] and not mpf[-1]
     return mpf and isinstance(mpf[0], list) and mpf[1] == mpf[-1] == 1
 
 
-def complex_accuracy(result: TMP_RES) -> int | Any:
+def complex_accuracy(result: TMP_RES) -> tUnion[int, Any]:
     """
     Returns relative accuracy of a complex number with given accuracies
     for the real and imaginary parts. The relative accuracy is defined
@@ -260,7 +263,7 @@ def complex_accuracy(result: TMP_RES) -> int | Any:
     return -relative_error
 
 
-def get_abs(expr: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
+def get_abs(expr: 'Expr', prec: int, options: OPT_DICT) -> TMP_RES:
     result = evalf(expr, prec + 2, options)
     if result is S.ComplexInfinity:
         return finf, None, prec, None
@@ -269,12 +272,12 @@ def get_abs(expr: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
         re, re_acc, im, im_acc = im, im_acc, re, re_acc
     if im:
         if expr.is_number:
-            abs_expr = mpc_abs((mpf_abs(re), mpf_abs(im)), prec, rnd)
-            acc = min(prec, complex_accuracy(result))
+            abs_expr, _, acc, _ = evalf(abs(N(expr, prec + 2)),
+                                        prec + 2, options)
             return abs_expr, None, acc, None
         else:
             if 'subs' in options:
-                return mpc_abs((re, im), prec), None, re_acc, None
+                return libmp.mpc_abs((re, im), prec), None, re_acc, None
             return abs(expr), None, prec, None
     elif re:
         return mpf_abs(re), None, re_acc, None
@@ -282,7 +285,7 @@ def get_abs(expr: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
         return None, None, None, None
 
 
-def get_complex_part(expr: Expr, no: int, prec: int, options: OPT_DICT) -> TMP_RES:
+def get_complex_part(expr: 'Expr', no: int, prec: int, options: OPT_DICT) -> TMP_RES:
     """no = 0 for real part, no = 1 for imaginary part"""
     workprec = prec
     i = 0
@@ -351,7 +354,7 @@ def chop_parts(value: TMP_RES, prec: int) -> TMP_RES:
     return re, im, re_acc, im_acc
 
 
-def check_target(expr: Expr, result: TMP_RES, prec: int):
+def check_target(expr: 'Expr', result: TMP_RES, prec: int):
     a = complex_accuracy(result)
     if a < prec:
         raise PrecisionExhausted("Failed to distinguish the expression: \n\n%s\n\n"
@@ -359,8 +362,8 @@ def check_target(expr: Expr, result: TMP_RES, prec: int):
             "a higher maxn for evalf" % (expr))
 
 
-def get_integer_part(expr: Expr, no: int, options: OPT_DICT, return_ints=False) -> \
-        TMP_RES | tuple[int, int]:
+def get_integer_part(expr: 'Expr', no: int, options: OPT_DICT, return_ints=False) -> \
+        tUnion[TMP_RES, tTuple[int, int]]:
     """
     With no = 1, computes ceiling(expr)
     With no = -1, computes floor(expr)
@@ -402,7 +405,7 @@ def get_integer_part(expr: Expr, no: int, options: OPT_DICT, return_ints=False) 
     # We can now easily find the nearest integer, but to find floor/ceil, we
     # must also calculate whether the difference to the nearest integer is
     # positive or negative (which may fail if very close).
-    def calc_part(re_im: Expr, nexpr: MPF_TUP):
+    def calc_part(re_im: 'Expr', nexpr: MPF_TUP):
         from .add import Add
         _, _, exponent, _ = nexpr
         is_int = exponent == 0
@@ -429,21 +432,20 @@ def get_integer_part(expr: Expr, no: int, options: OPT_DICT, return_ints=False) 
             # expression
             s = options.get('subs', False)
             if s:
+                doit = True
                 # use strict=False with as_int because we take
                 # 2.0 == 2
-                def is_int_reim(x):
-                    """Check for integer or integer + I*integer."""
+                for v in s.values():
                     try:
-                        as_int(x, strict=False)
-                        return True
+                        as_int(v, strict=False)
                     except ValueError:
                         try:
-                            [as_int(i, strict=False) for i in x.as_real_imag()]
-                            return True
-                        except ValueError:
-                            return False
-
-                if all(is_int_reim(v) for v in s.values()):
+                            [as_int(i, strict=False) for i in v.as_real_imag()]
+                            continue
+                        except (ValueError, AttributeError):
+                            doit = False
+                            break
+                if doit:
                     re_im = re_im.subs(s)
 
             re_im = Add(re_im, -nint, evaluate=False)
@@ -460,9 +462,9 @@ def get_integer_part(expr: Expr, no: int, options: OPT_DICT, return_ints=False) 
 
     re_, im_, re_acc, im_acc = None, None, None, None
 
-    if ire is not None and ire != fzero:
+    if ire:
         re_, re_acc = calc_part(re(expr, evaluate=False), ire)
-    if iim is not None and iim != fzero:
+    if iim:
         im_, im_acc = calc_part(im(expr, evaluate=False), iim)
 
     if return_ints:
@@ -497,7 +499,7 @@ def evalf_integer(expr: 'Integer', prec: int, options: OPT_DICT) -> TMP_RES:
 
 
 def add_terms(terms: list, prec: int, target_prec: int) -> \
-        tuple[MPF_TUP | SCALED_ZERO_TUP | None, int | None]:
+        tTuple[tUnion[MPF_TUP, SCALED_ZERO_TUP, None], Optional[int]]:
     """
     Helper for evalf_add. Adds a list of (mpfval, accuracy) terms.
 
@@ -540,7 +542,7 @@ def add_terms(terms: list, prec: int, target_prec: int) -> \
 
     working_prec = 2*prec
     sum_man, sum_exp = 0, 0
-    absolute_err: list[int] = []
+    absolute_err: List[int] = []
 
     for x, accuracy in terms:
         sign, man, exp, bc = x
@@ -553,7 +555,7 @@ def add_terms(terms: list, prec: int, target_prec: int) -> \
             # first: quick test
             if ((delta > working_prec) and
                 ((not sum_man) or
-                 delta - sum_man.bit_length() > working_prec)):
+                 delta - bitcount(abs(sum_man)) > working_prec)):
                 sum_man = man
                 sum_exp = exp
             else:
@@ -575,7 +577,7 @@ def add_terms(terms: list, prec: int, target_prec: int) -> \
         sum_man = -sum_man
     else:
         sum_sign = 0
-    sum_bc = sum_man.bit_length()
+    sum_bc = bitcount(sum_man)
     sum_accuracy = sum_exp + sum_bc - absolute_error
     r = normalize(sum_sign, sum_man, sum_exp, sum_bc, target_prec,
         rnd), sum_accuracy
@@ -625,41 +627,10 @@ def evalf_add(v: 'Add', prec: int, options: OPT_DICT) -> TMP_RES:
 
     options['maxprec'] = oldmaxprec
     if iszero(re, scaled=True):
-        re = scaled_zero(re) # type: ignore
+        re = scaled_zero(re)
     if iszero(im, scaled=True):
-        im = scaled_zero(im) # type: ignore
+        im = scaled_zero(im)
     return re, im, re_acc, im_acc
-
-
-class _ExactComplex:
-    __slots__ = ('a', 'b', 'q')
-
-    def __init__(self):
-        # (a + i*b)/q
-        self.q = 1
-        self.a = 1
-        self.b = 0
-
-    def __imul__(self, ri):
-        r, i = ri
-        c = r.p*i.q
-        d = i.p*r.q
-        s = r.q*i.q
-        a, b, q = self.a, self.b, self.q
-
-        real = a*c - b*d
-        imag = a*d + b*c
-        denom = q*s
-
-        g = math.gcd(real, imag, denom)
-        self.a = real // g
-        self.b = imag // g
-        self.q = denom // g
-        return self
-
-    def as_rationals(self):
-        from sympy.core.numbers import Rational
-        return Rational(self.a, self.q), Rational(self.b, self.q)
 
 
 def evalf_mul(v: 'Mul', prec: int, options: OPT_DICT) -> TMP_RES:
@@ -669,38 +640,14 @@ def evalf_mul(v: 'Mul', prec: int, options: OPT_DICT) -> TMP_RES:
         _, h = res
         im, _, im_acc, _ = evalf(h, prec, options)
         return None, im, None, im_acc
-
     args = list(v.args)
-    flat_factors = []
-    coeff = _ExactComplex()
-    have_exact = False
-
-    for arg in args:
-        if arg.is_Mul:
-            args.extend(cast('tuple[Expr, ...]', arg.args))
-            continue
-
-        pair = pure_complex(arg)
-        if (pair is not None
-                and pair[0]  # note: pair[1] cannot be 0
-                and all(c.is_Rational for c in pair)):
-            coeff *= pair
-            have_exact = True
-            continue
-
-        flat_factors.append(arg)
-
-    # XXX: big overestimate
-    working_prec = prec + len(flat_factors) + int(have_exact) + 5
-    results: list[TMP_RES] = []
 
     # see if any argument is NaN or oo and thus warrants a special return
     has_zero = False
     special = []
     from .numbers import Float
-    for arg in flat_factors:
-        result = evalf(arg, working_prec, options)
-        results.append(result)
+    for arg in args:
+        result = evalf(arg, prec, options)
         if result is S.ComplexInfinity:
             special.append(result)
             continue
@@ -727,24 +674,28 @@ def evalf_mul(v: 'Mul', prec: int, options: OPT_DICT) -> TMP_RES:
     # separately may be lower.
     acc = prec
 
+    # XXX: big overestimate
+    working_prec = prec + len(args) + 5
+
     # Empty product is 1
     start = man, exp, bc = MPZ(1), 0, 1
 
     # First, we multiply all pure real or pure imaginary numbers.
     # direction tells us that the result should be multiplied by
     # I**direction; all other numbers get put into complex_factors
-    # to be multiplied out after the first phase. Exact complex
-    # numbers (Rational + I*Rational) gathered in previous loop
-    # are handled after all others.
+    # to be multiplied out after the first phase.
+    last = len(args)
     direction = 0
+    args.append(S.One)
     complex_factors = []
-    if have_exact:
-        real, imag = coeff.as_rationals()
-        re, _, re_acc, _ = evalf(real, working_prec, options)
-        im, _, im_acc, _ = evalf(imag, working_prec, options)
-        results.append((re, im, re_acc, im_acc))
 
-    for re, im, re_acc, im_acc in results:
+    for i, arg in enumerate(args):
+        if i != last and pure_complex(arg):
+            args[-1] = (args[-1]*arg).expand()
+            continue
+        elif i == last and arg is S.One:
+            continue
+        re, im, re_acc, im_acc = evalf(arg, working_prec, options)
         if re and im:
             complex_factors.append((re, im, re_acc, im_acc))
             continue
@@ -759,14 +710,13 @@ def evalf_mul(v: 'Mul', prec: int, options: OPT_DICT) -> TMP_RES:
         man *= m
         exp += e
         bc += b
-        while bc > 3*working_prec:
+        if bc > 3*working_prec:
             man >>= working_prec
             exp += working_prec
-            bc -= working_prec
         acc = min(acc, w_acc)
     sign = (direction & 2) >> 1
     if not complex_factors:
-        v = normalize(sign, man, exp, man.bit_length(), prec, rnd)
+        v = normalize(sign, man, exp, bitcount(man), prec, rnd)
         # multiply by i
         if direction & 1:
             return None, v, None, acc
@@ -776,7 +726,7 @@ def evalf_mul(v: 'Mul', prec: int, options: OPT_DICT) -> TMP_RES:
         # initialize with the first term
         if (man, exp, bc) != start:
             # there was a real part; give it an imaginary part
-            re, im = (sign, man, exp, man.bit_length()), (0, MPZ(0), 0, 0)
+            re, im = (sign, man, exp, bitcount(man)), (0, MPZ(0), 0, 0)
             i0 = 0
         else:
             # there is no real part to start (other than the starting 1)
@@ -823,7 +773,7 @@ def evalf_pow(v: 'Pow', prec: int, options) -> TMP_RES:
             return fone, None, prec, None
         # Exponentiation by p magnifies relative error by |p|, so the
         # base must be evaluated with increased precision if p is large
-        prec += int(math.log2(abs(p)))
+        prec += int(math.log(abs(p), 2))
         result = evalf(base, prec + 5, options)
         if result is S.ComplexInfinity:
             if p < 0:
@@ -851,7 +801,7 @@ def evalf_pow(v: 'Pow', prec: int, options) -> TMP_RES:
                 return S.ComplexInfinity
             return None, None, None, None
         # General complex number to arbitrary integer power
-        re, im = mpc_pow_int((re, im), p, prec)
+        re, im = libmp.mpc_pow_int((re, im), p, prec)
         # Assumes full accuracy in input
         return finalize_complex(re, im, target_prec)
 
@@ -865,15 +815,10 @@ def evalf_pow(v: 'Pow', prec: int, options) -> TMP_RES:
 
     # Pure square root
     if exp is S.Half:
-        xre, xim, re_acc, im_acc = result
-        if (xim and xre and mpf_lt(xre, fzero)
-                and im_acc is not None and im_acc < 2):
-            if base.as_real_imag()[1].is_zero:
-                # ^ or base.expand(complex=True).as_real_imag()[1].is_zero?
-                return None, mpf_sqrt(mpf_neg(xre), prec), None, prec
+        xre, xim, _, _ = result
         # General complex square root
         if xim:
-            re, im = mpc_sqrt((xre or fzero, xim), prec)
+            re, im = libmp.mpc_sqrt((xre or fzero, xim), prec)
             return finalize_complex(re, im, prec)
         if not xre:
             return None, None, None, None
@@ -904,7 +849,7 @@ def evalf_pow(v: 'Pow', prec: int, options) -> TMP_RES:
     # Pure exponential function; no need to evalf the base
     if base is S.Exp1:
         if yim:
-            re, im = mpc_exp((yre or fzero, yim), prec)
+            re, im = libmp.mpc_exp((yre or fzero, yim), prec)
             return finalize_complex(re, im, target_prec)
         return mpf_exp(yre, target_prec), None, target_prec, None
 
@@ -919,17 +864,17 @@ def evalf_pow(v: 'Pow', prec: int, options) -> TMP_RES:
 
     # (real ** complex) or (complex ** complex)
     if yim:
-        re, im = mpc_pow(
+        re, im = libmp.mpc_pow(
             (xre or fzero, xim or fzero), (yre or fzero, yim),
             target_prec)
         return finalize_complex(re, im, target_prec)
     # complex ** real
     if xim:
-        re, im = mpc_pow_mpf((xre or fzero, xim), yre, target_prec)
+        re, im = libmp.mpc_pow_mpf((xre or fzero, xim), yre, target_prec)
         return finalize_complex(re, im, target_prec)
     # negative ** real
     elif mpf_lt(xre, fzero):
-        re, im = mpc_pow_mpf((xre, fzero), yre, target_prec)
+        re, im = libmp.mpc_pow_mpf((xre, fzero), yre, target_prec)
         return finalize_complex(re, im, target_prec)
     # positive ** real
     else:
@@ -948,18 +893,17 @@ def evalf_exp(expr: 'exp', prec: int, options: OPT_DICT) -> TMP_RES:
     return evalf_pow(Pow(S.Exp1, expr.exp, evaluate=False), prec, options)
 
 
-def evalf_trig(v: cos | sin | tan, prec: int, options: OPT_DICT) -> TMP_RES:
+def evalf_trig(v: 'Expr', prec: int, options: OPT_DICT) -> TMP_RES:
     """
-    This function handles sin , cos and tan of complex arguments.
+    This function handles sin and cos of complex arguments.
 
+    TODO: should also handle tan of complex arguments.
     """
-    from sympy.functions.elementary.trigonometric import cos, sin, tan
+    from sympy.functions.elementary.trigonometric import cos, sin
     if isinstance(v, cos):
         func = mpf_cos
     elif isinstance(v, sin):
         func = mpf_sin
-    elif isinstance(v,tan):
-        func = mpf_tan
     else:
         raise NotImplementedError
     arg = v.args[0]
@@ -969,15 +913,15 @@ def evalf_trig(v: cos | sin | tan, prec: int, options: OPT_DICT) -> TMP_RES:
     re, im, re_acc, im_acc = evalf(arg, xprec, options)
     if im:
         if 'subs' in options:
-            v = v.subs(options['subs']) # type: ignore
-        return evalf(v._eval_evalf(prec), prec, options) # type: ignore
+            v = v.subs(options['subs'])
+        return evalf(v._eval_evalf(prec), prec, options)
     if not re:
         if isinstance(v, cos):
             return fone, None, prec, None
-        # Since the type of v has already been checked,
-        # only sin or tan can reach this point.
-        return None, None, None, None
-
+        elif isinstance(v, sin):
+            return None, None, None, None
+        else:
+            raise NotImplementedError
     # For trigonometric functions, we are interested in the
     # fixed-point (absolute) accuracy of the argument.
     xsize = fastlog(re)
@@ -999,7 +943,7 @@ def evalf_trig(v: cos | sin | tan, prec: int, options: OPT_DICT) -> TMP_RES:
         accuracy = (xprec - xsize) - gap
         if accuracy < prec:
             if options.get('verbose'):
-                print("SIN/COS/TAN", accuracy, "wanted", prec, "gap", gap)
+                print("SIN/COS", accuracy, "wanted", prec, "gap", gap)
                 print(to_str(y, 10))
             if xprec > options.get('maxprec', DEFAULT_MAXPREC):
                 return y, None, accuracy, None
@@ -1044,17 +988,16 @@ def evalf_log(expr: 'log', prec: int, options: OPT_DICT) -> TMP_RES:
 
     imaginary_term = (mpf_cmp(xre, fzero) < 0)
 
-    re = mpf_ln(mpf_abs(xre), prec, rnd)
+    re = mpf_log(mpf_abs(xre), prec, rnd)
     size = fastlog(re)
-    if prec - size > workprec:
+    if prec - size > workprec and re != fzero:
         from .add import Add
-        # We actually need to compute x-1 accurately, not x
+        # We actually need to compute 1+x accurately, not x
         add = Add(S.NegativeOne, arg, evaluate=False)
-        xre, xim, xre_acc, _ = evalf_add(add, prec, options)
-        if xre != fzero and (xre_acc is None or xre_acc > 1):
-            prec2 = workprec - fastlog(xre)
-            # xre is now x - 1 so we add 1 back here to calculate x
-            re = mpf_ln(mpf_abs(mpf_add(xre, fone, prec2)), prec, rnd)
+        xre, xim, _, _ = evalf_add(add, prec, options)
+        prec2 = workprec - fastlog(xre)
+        # xre is now x - 1 so we add 1 back here to calculate x
+        re = mpf_log(mpf_abs(mpf_add(xre, fone, prec2)), prec, rnd)
 
     re_acc = prec
 
@@ -1066,10 +1009,7 @@ def evalf_log(expr: 'log', prec: int, options: OPT_DICT) -> TMP_RES:
 
 def evalf_atan(v: 'atan', prec: int, options: OPT_DICT) -> TMP_RES:
     arg = v.args[0]
-    result = evalf(arg, prec + 5, options)
-    if result is S.ComplexInfinity:
-        return result
-    xre, xim, reacc, imacc = result
+    xre, xim, reacc, imacc = evalf(arg, prec + 5, options)
     if xre is xim is None:
         return (None,)*4
     if xim:
@@ -1088,7 +1028,7 @@ def evalf_subs(prec: int, subs: dict) -> dict:
     return newsubs
 
 
-def evalf_piecewise(expr: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
+def evalf_piecewise(expr: 'Expr', prec: int, options: OPT_DICT) -> TMP_RES:
     from .numbers import Float, Integer
     if 'subs' in options:
         expr = expr.subs(evalf_subs(prec, options['subs']))
@@ -1105,8 +1045,15 @@ def evalf_piecewise(expr: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
     raise NotImplementedError
 
 
-def evalf_alg_num(a: 'AlgebraicNumber', prec: int, options: OPT_DICT) -> TMP_RES:
-    return evalf(a.to_root(), prec, options)
+def evalf_bernoulli(expr: 'bernoulli', prec: int, options: OPT_DICT) -> TMP_RES:
+    arg = expr.args[0]
+    if not arg.is_Integer:
+        raise ValueError("Bernoulli number index must be an integer")
+    n = int(arg)
+    b = mpf_bernoulli(n, prec, rnd)
+    if b == fzero:
+        return None, None, None, None
+    return b, None, prec, None
 
 #----------------------------------------------------------------------------#
 #                                                                            #
@@ -1115,20 +1062,20 @@ def evalf_alg_num(a: 'AlgebraicNumber', prec: int, options: OPT_DICT) -> TMP_RES
 #----------------------------------------------------------------------------#
 
 
-def as_mpmath(
-    x: Any, prec: int, options: OPT_DICT, ctx: MPContext | None = None
-) -> mpc | mpf:
+def as_mpmath(x: Any, prec: int, options: OPT_DICT) -> tUnion[mpc, mpf]:
     from .numbers import Infinity, NegativeInfinity, Zero
     x = sympify(x)
-    if isinstance(x, Zero) or x == 0.0:
+    if isinstance(x, Zero) or x == 0:
         return mpf(0)
     if isinstance(x, Infinity):
         return mpf('inf')
     if isinstance(x, NegativeInfinity):
         return mpf('-inf')
     # XXX
-    result = evalf(x, prec, options)
-    return quad_to_mpmath(result, ctx)
+    re, im, _, _ = evalf(x, prec, options)
+    if im:
+        return mpc(re or fzero, im)
+    return mpf(re)
 
 
 def do_integral(expr: 'Integral', prec: int, options: OPT_DICT) -> TMP_RES:
@@ -1149,9 +1096,9 @@ def do_integral(expr: 'Integral', prec: int, options: OPT_DICT) -> TMP_RES:
     oldmaxprec = options.get('maxprec', DEFAULT_MAXPREC)
     options['maxprec'] = min(oldmaxprec, 2*prec)
 
-    with local_workprec(prec + 5) as ctx:
-        xlow = as_mpmath(xlow, prec + 15, options, ctx)
-        xhigh = as_mpmath(xhigh, prec + 15, options, ctx)
+    with workprec(prec + 5):
+        xlow = as_mpmath(xlow, prec + 15, options)
+        xhigh = as_mpmath(xhigh, prec + 15, options)
 
         # Integration is like summation, and we can phone home from
         # the integrand function to update accuracy summation style
@@ -1163,12 +1110,12 @@ def do_integral(expr: 'Integral', prec: int, options: OPT_DICT) -> TMP_RES:
         from .symbol import Wild
 
         have_part = [False, False]
-        max_real_term: float | int = MINUS_INF
-        max_imag_term: float | int = MINUS_INF
+        max_real_term: tUnion[float, int] = MINUS_INF
+        max_imag_term: tUnion[float, int] = MINUS_INF
 
-        def f(t: Expr) -> mpc | mpf:
+        def f(t: 'Expr') -> tUnion[mpc, mpf]:
             nonlocal max_real_term, max_imag_term
-            re, im, re_acc, im_acc = evalf(func, ctx.prec, {'subs': {x: t}})
+            re, im, re_acc, im_acc = evalf(func, mp.prec, {'subs': {x: t}})
 
             have_part[0] = re or have_part[0]
             have_part[1] = im or have_part[1]
@@ -1177,8 +1124,8 @@ def do_integral(expr: 'Integral', prec: int, options: OPT_DICT) -> TMP_RES:
             max_imag_term = max(max_imag_term, fastlog(im))
 
             if im:
-                return ctx.mpc(re or fzero, im)
-            return ctx.mpf(re or fzero)
+                return mpc(re or fzero, im)
+            return mpf(re or fzero)
 
         if options.get('quad') == 'osc':
             A = Wild('A', exclude=[x])
@@ -1190,19 +1137,19 @@ def do_integral(expr: 'Integral', prec: int, options: OPT_DICT) -> TMP_RES:
             if not m:
                 raise ValueError("An integrand of the form sin(A*x+B)*f(x) "
                   "or cos(A*x+B)*f(x) is required for oscillatory quadrature")
-            period = as_mpmath(2*S.Pi/m[A], prec + 15, options, ctx)
-            result = ctx.quadosc(f, [xlow, xhigh], period=period)
+            period = as_mpmath(2*S.Pi/m[A], prec + 15, options)
+            result = quadosc(f, [xlow, xhigh], period=period)
             # XXX: quadosc does not do error detection yet
             quadrature_error = MINUS_INF
         else:
-            result, quadrature_err = ctx.quadts(f, [xlow, xhigh], error=1)
+            result, quadrature_err = quadts(f, [xlow, xhigh], error=1)
             quadrature_error = fastlog(quadrature_err._mpf_)
 
     options['maxprec'] = oldmaxprec
 
     if have_part[0]:
-        re: MPF_TUP | None = result.real._mpf_
-        re_acc: int | None
+        re: Optional[MPF_TUP] = result.real._mpf_
+        re_acc: Optional[int]
         if re == fzero:
             re_s, re_acc = scaled_zero(int(-max(prec, max_real_term, quadrature_error)))
             re = scaled_zero(re_s)  # handled ok in evalf_integral
@@ -1212,8 +1159,8 @@ def do_integral(expr: 'Integral', prec: int, options: OPT_DICT) -> TMP_RES:
         re, re_acc = None, None
 
     if have_part[1]:
-        im: MPF_TUP | None = result.imag._mpf_
-        im_acc: int | None
+        im: Optional[MPF_TUP] = result.imag._mpf_
+        im_acc: Optional[int]
         if im == fzero:
             im_s, im_acc = scaled_zero(int(-max(prec, max_imag_term, quadrature_error)))
             im = scaled_zero(im_s)  # handled ok in evalf_integral
@@ -1252,7 +1199,7 @@ def evalf_integral(expr: 'Integral', prec: int, options: OPT_DICT) -> TMP_RES:
     return result
 
 
-def check_convergence(numer: Expr, denom: Expr, n: Symbol) -> tuple[int, Any, Any]:
+def check_convergence(numer: 'Expr', denom: 'Expr', n: 'Symbol') -> tTuple[int, Any, Any]:
     """
     Returns
     =======
@@ -1284,8 +1231,7 @@ def check_convergence(numer: Expr, denom: Expr, n: Symbol) -> tuple[int, Any, An
     if rate:
         return rate, None, None
     constant = dpol.LC() / npol.LC()
-    from .numbers import equal_valued
-    if not equal_valued(abs(constant), 1):
+    if abs(constant) != 1:
         return rate, constant, None
     if npol.degree() == dpol.degree() == 0:
         return rate, constant, 0
@@ -1294,14 +1240,14 @@ def check_convergence(numer: Expr, denom: Expr, n: Symbol) -> tuple[int, Any, An
     return rate, constant, (qc - pc)/dpol.LC()
 
 
-def hypsum(expr: Expr, n: Symbol, start: int, prec: int) -> mpf:
+def hypsum(expr: 'Expr', n: 'Symbol', start: int, prec: int) -> mpf:
     """
     Sum a rapidly convergent infinite hypergeometric series with
     given general term, e.g. e = hypsum(1/factorial(n), n). The
     quotient between successive terms must be a quotient of integer
     polynomials.
     """
-    from .numbers import Float, equal_valued
+    from .numbers import Float
     from sympy.simplify.simplify import hypersimp
 
     if prec == float('inf'):
@@ -1314,80 +1260,59 @@ def hypsum(expr: Expr, n: Symbol, start: int, prec: int) -> mpf:
         raise NotImplementedError("a hypergeometric series is required")
     num, den = hs.as_numer_denom()
 
-    with local_workprec(prec) as ctx:
+    func1 = lambdify(n, num)
+    func2 = lambdify(n, den)
 
-        func1 = lambdify(n, num, modules=ctx)
-        func2 = lambdify(n, den, modules=ctx)
+    h, g, p = check_convergence(num, den, n)
 
-        h, g, p = check_convergence(num, den, n)
+    if h < 0:
+        raise ValueError("Sum diverges like (n!)^%i" % (-h))
 
-        if h < 0:
-            raise ValueError("Sum diverges like (n!)^%i" % (-h))
+    term = expr.subs(n, 0)
+    if not term.is_Rational:
+        raise NotImplementedError("Non rational term functionality is not implemented.")
 
-        eterm = expr.subs(n, 0)
-        if not eterm.is_Rational:
-            raise NotImplementedError("Non rational term functionality is not implemented.")
+    # Direct summation if geometric or faster
+    if h > 0 or (h == 0 and abs(g) > 1):
+        term = (MPZ(term.p) << prec) // term.q
+        s = term
+        k = 1
+        while abs(term) > 5:
+            term *= MPZ(func1(k - 1))
+            term //= MPZ(func2(k - 1))
+            s += term
+            k += 1
+        return from_man_exp(s, -prec)
+    else:
+        alt = g < 0
+        if abs(g) < 1:
+            raise ValueError("Sum diverges like (%i)^n" % abs(1/g))
+        if p < 1 or (p == 1 and not alt):
+            raise ValueError("Sum diverges like n^%i" % (-p))
+        # We have polynomial convergence: use Richardson extrapolation
+        vold = None
+        ndig = prec_to_dps(prec)
+        while True:
+            # Need to use at least quad precision because a lot of cancellation
+            # might occur in the extrapolation process; we check the answer to
+            # make sure that the desired precision has been reached, too.
+            prec2 = 4*prec
+            term0 = (MPZ(term.p) << prec2) // term.q
 
-        term: Rational = eterm # type: ignore
+            def summand(k, _term=[term0]):
+                if k:
+                    k = int(k)
+                    _term[0] *= MPZ(func1(k - 1))
+                    _term[0] //= MPZ(func2(k - 1))
+                return make_mpf(from_man_exp(_term[0], -prec2))
 
-        # Direct summation if geometric or faster
-        if h > 0 or (h == 0 and abs(g) > 1):
-            term = (MPZ(term.p) << prec) // term.q
-            s = term
-            k = 1
-            while abs(term) > 5:
-                # The ratio must be applied before it is truncated to an integer:
-                # the numerator and denominator of the quotient between successive
-                # terms need not be integral (the ratio for 1.9**n/factorial(n) is
-                # 1.9/(n + 1), and MPZ(1.9) is 1). ctx.mpf keeps the division in
-                # arbitrary precision instead of falling back to a float.
-                term *= ctx.mpf(func1(k - 1)) / ctx.mpf(func2(k - 1))
-                s += term
-                k += 1
-            return from_man_exp(MPZ(s), -prec)
-        else:
-            alt = g < 0
-            if abs(g) < 1:
-                raise ValueError("Sum diverges like (%i)^n" % abs(1/g))
-            if p < 1 or (equal_valued(p, 1) and not alt):
-                raise ValueError("Sum diverges like n^%i" % (-p))
-            # We have polynomial convergence: use Richardson extrapolation
-            vold = None
-            ndig = prec_to_dps(prec)
-            while True:
-                # Need to use at least quad precision because a lot of cancellation
-                # might occur in the extrapolation process; we check the answer to
-                # make sure that the desired precision has been reached, too.
-                prec2 = 4*prec
-                term0 = (MPZ(term.p) << prec2) // term.q
-
-                def summand(k, _term=[term0]):
-                    if k:
-                        k = int(k)
-                        # The ratio must be applied before it is truncated to an
-                        # integer, since the numerator and denominator of the
-                        # quotient between successive terms need not be integral
-                        # (the ratio for 1.9**n/factorial(n) is 1.9/(n + 1), and
-                        # MPZ(1.9) is 1). The ratio is held as a fixed-point
-                        # integer with prec2 extra bits so that the accumulator
-                        # keeps the accuracy the extrapolation relies on, and
-                        # ctx.mpf keeps the division from falling back to a float.
-                        with local_workprec(prec2 + 20):
-                            ratio = MPZ(
-                                ctx.mpf(func1(k - 1))
-                                / ctx.mpf(func2(k - 1))
-                                * (1 << prec2)
-                            )
-                        _term[0] = _term[0] * ratio >> prec2
-                    return ctx.make_mpf(from_man_exp(_term[0], -prec2))
-
-                ctx.prec = prec
-                v = ctx.nsum(summand, [0, mpmath_inf], method='richardson')
-                vf = Float(v, ndig)
-                if vold is not None and vold == vf:
-                    break
-                prec += prec  # double precision each time
-                vold = vf
+            with workprec(prec):
+                v = nsum(summand, [0, mpmath_inf], method='richardson')
+            vf = Float(v, ndig)
+            if vold is not None and vold == vf:
+                break
+            prec += prec  # double precision each time
+            vold = vf
 
         return v._mpf_
 
@@ -1404,7 +1329,7 @@ def evalf_prod(expr: 'Product', prec: int, options: OPT_DICT) -> TMP_RES:
 def evalf_sum(expr: 'Sum', prec: int, options: OPT_DICT) -> TMP_RES:
     from .numbers import Float
     if 'subs' in options:
-        expr = expr.subs(options['subs']) # type: ignore
+        expr = expr.subs(options['subs'])
     func = expr.function
     limits = expr.limits
     if len(limits) != 1 or len(limits[0]) != 3:
@@ -1449,7 +1374,7 @@ def evalf_sum(expr: 'Sum', prec: int, options: OPT_DICT) -> TMP_RES:
 #                                                                            #
 #----------------------------------------------------------------------------#
 
-def evalf_symbol(x: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
+def evalf_symbol(x: 'Expr', prec: int, options: OPT_DICT) -> TMP_RES:
     val = options['subs'][x]
     if isinstance(val, mpf):
         if not val:
@@ -1466,24 +1391,26 @@ def evalf_symbol(x: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
         cache[x] = (v, prec)
         return v
 
-evalf_table: dict[type[Expr], Callable[[Expr, int, OPT_DICT], TMP_RES]] = {}
+
+evalf_table: tDict[Type['Expr'], Callable[['Expr', int, OPT_DICT], TMP_RES]] = {}
 
 
 def _create_evalf_table():
     global evalf_table
+    from sympy.functions.combinatorial.numbers import bernoulli
     from sympy.concrete.products import Product
     from sympy.concrete.summations import Sum
     from .add import Add
     from .mul import Mul
     from .numbers import Exp1, Float, Half, ImaginaryUnit, Integer, NaN, NegativeOne, One, Pi, Rational, \
-        Zero, ComplexInfinity, AlgebraicNumber
+        Zero, ComplexInfinity
     from .power import Pow
     from .symbol import Dummy, Symbol
     from sympy.functions.elementary.complexes import Abs, im, re
     from sympy.functions.elementary.exponential import exp, log
     from sympy.functions.elementary.integers import ceiling, floor
     from sympy.functions.elementary.piecewise import Piecewise
-    from sympy.functions.elementary.trigonometric import atan, cos, sin, tan
+    from sympy.functions.elementary.trigonometric import atan, cos, sin
     from sympy.integrals.integrals import Integral
     evalf_table = {
         Symbol: evalf_symbol,
@@ -1505,7 +1432,6 @@ def _create_evalf_table():
 
         cos: evalf_trig,
         sin: evalf_trig,
-        tan: evalf_trig,
 
         Add: evalf_add,
         Mul: evalf_mul,
@@ -1525,11 +1451,11 @@ def _create_evalf_table():
         Product: evalf_prod,
         Piecewise: evalf_piecewise,
 
-        AlgebraicNumber: evalf_alg_num,
+        bernoulli: evalf_bernoulli,
     }
 
 
-def evalf(x: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
+def evalf(x: 'Expr', prec: int, options: OPT_DICT) -> TMP_RES:
     """
     Evaluate the ``Expr`` instance, ``x``
     to a binary precision of ``prec``. This
@@ -1577,7 +1503,7 @@ def evalf(x: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
         re, im = as_real_imag()
         if re.has(re_) or im.has(im_):
             raise NotImplementedError
-        if not re:
+        if re == 0:
             re = None
             reprec = None
         elif re.is_number:
@@ -1585,7 +1511,7 @@ def evalf(x: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
             reprec = prec
         else:
             raise NotImplementedError
-        if not im:
+        if im == 0:
             im = None
             imprec = None
         elif im.is_number:
@@ -1617,27 +1543,10 @@ def evalf(x: Expr, prec: int, options: OPT_DICT) -> TMP_RES:
     return r
 
 
-def quad_to_mpmath(q, ctx=None):
-    """Turn the quad returned by ``evalf`` into an ``mpf`` or ``mpc``. """
-    mpc = make_mpc if ctx is None else ctx.make_mpc
-    mpf = make_mpf if ctx is None else ctx.make_mpf
-    if q is S.ComplexInfinity:
-        raise NotImplementedError
-    re, im, _, _ = q
-    if im:
-        if not re:
-            re = fzero
-        return mpc((re, im))
-    elif re:
-        return mpf(re)
-    else:
-        return mpf(fzero)
-
-
 class EvalfMixin:
     """Mixin class adding evalf capability."""
 
-    __slots__: tuple[str, ...] = ()
+    __slots__ = ()  # type: tTuple[str, ...]
 
     def evalf(self, n=15, subs=None, maxn=100, chop=False, strict=False, quad=None, verbose=False):
         """
@@ -1764,15 +1673,15 @@ class EvalfMixin:
 
     n = evalf
 
-    def _evalf(self, prec: int) -> Expr:
+    def _evalf(self, prec):
         """Helper for evalf. Does the same thing but takes binary precision"""
         r = self._eval_evalf(prec)
         if r is None:
-            r = self # type: ignore
-        return r # type: ignore
+            r = self
+        return r
 
-    def _eval_evalf(self, prec: int) -> Expr | None:
-        return None
+    def _eval_evalf(self, prec):
+        return
 
     def _to_mpmath(self, prec, allow_ints=True):
         # mpmath functions accept ints as input
@@ -1783,7 +1692,17 @@ class EvalfMixin:
             return make_mpf(self._as_mpf_val(prec))
         try:
             result = evalf(self, prec, {})
-            return quad_to_mpmath(result)
+            if result is S.ComplexInfinity:
+                raise NotImplementedError
+            re, im, _, _ = result
+            if im:
+                if not re:
+                    re = fzero
+                return make_mpc((re, im))
+            elif re:
+                return make_mpf(re)
+            else:
+                return make_mpf(fzero)
         except NotImplementedError:
             v = self._eval_evalf(prec)
             if v is None:
@@ -1831,55 +1750,3 @@ def N(x, n=15, **options):
     # by using rational=True, any evaluation of a string
     # will be done using exact values for the Floats
     return sympify(x, rational=True).evalf(n, **options)
-
-
-def _evalf_with_bounded_error(x: Expr, eps: Expr | None = None,
-                              m: int = 0,
-                              options: OPT_DICT | None = None) -> TMP_RES:
-    """
-    Evaluate *x* to within a bounded absolute error.
-
-    Parameters
-    ==========
-
-    x : Expr
-        The quantity to be evaluated.
-    eps : Expr, None, optional (default=None)
-        Positive real upper bound on the acceptable error.
-    m : int, optional (default=0)
-        If *eps* is None, then use 2**(-m) as the upper bound on the error.
-    options: OPT_DICT
-        As in the ``evalf`` function.
-
-    Returns
-    =======
-
-    A tuple ``(re, im, re_acc, im_acc)``, as returned by ``evalf``.
-
-    See Also
-    ========
-
-    evalf
-
-    """
-    if eps is not None:
-        if not (eps.is_Rational or eps.is_Float) or not eps > 0:
-            raise ValueError("eps must be positive")
-        r, _, _, _ = evalf(1/eps, 1, {})
-        m = fastlog(r)
-
-    c, d, _, _ = evalf(x, 1, {})
-    # Note: If x = a + b*I, then |a| <= 2|c| and |b| <= 2|d|, with equality
-    # only in the zero case.
-    # If a is non-zero, then |c| = 2**nc for some integer nc, and c has
-    # bitcount 1. Therefore 2**fastlog(c) = 2**(nc+1) = 2|c| is an upper bound
-    # on |a|. Likewise for b and d.
-    nr, ni = fastlog(c), fastlog(d)
-    n = max(nr, ni) + 1
-    # If x is 0, then n is MINUS_INF, and p will be 1. Otherwise,
-    # n - 1 bits get us past the integer parts of a and b, and +1 accounts for
-    # the factor of <= sqrt(2) that is |x|/max(|a|, |b|).
-    p = max(1, m + n + 1)
-
-    options = options or {}
-    return evalf(x, p, options)

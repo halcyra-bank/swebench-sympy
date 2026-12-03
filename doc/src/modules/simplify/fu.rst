@@ -2,7 +2,6 @@
 Hongguang Fu's Trigonometric Simplification
 ===========================================
 
-.. automodule:: sympy.simplify.fu
 .. currentmodule:: sympy.simplify.fu
 
 Implementation of the trigsimp algorithm by Fu et al.
@@ -66,7 +65,7 @@ Set-up for examples below:
 
     >>> eq = cos(x + y)/cos(x)
     >>> TR10i(eq.expand(trig=True))
-    cos(y) - sin(x)*sin(y)/cos(x)
+    -sin(x)*sin(y)/cos(x) + cos(y)
 
 If the expression is put in "normal" form (with a common denominator) then
 the transformation is successful:
@@ -112,7 +111,7 @@ In the expanded state, there are nearly 1000 trig functions:
     >>> L(expr)
     932
 
-If the expression were factored first, this would take time but the
+If the expression where factored first, this would take time but the
 resulting expression would be transformed very quickly:
 
     >>> def clock(f, n=2):
@@ -244,7 +243,7 @@ References
 .. [1] Fu, Hongguang, Xiuqin Zhong, and Zhenbing Zeng.
     "Automated and readable simplification of trigonometric expressions."
     Mathematical and computer modelling 44.11 (2006): 1169-1177.
-    https://citeseerx.ist.psu.edu/document?repid=rep1&type=pdf&doi=718d67a8d1ce0a23808c1cc265612f81977357e4
+    http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.657.2478&rep=rep1&type=pdf
 
 .. [2] A formula sheet for trigonometric functions.
-    https://web.archive.org/web/20210510064738/http://www.sosmath.com/trig/Trig5/trig5/pdf/pdf.html
+    http://www.sosmath.com/trig/Trig5/trig5/pdf/pdf.html

@@ -1,8 +1,7 @@
-from __future__ import annotations
 from sympy.concrete.summations import (Sum, summation)
 from sympy.core.basic import Basic
 from sympy.core.cache import cacheit
-from sympy.core.function import Lambda, PoleError
+from sympy.core.function import Lambda
 from sympy.core.numbers import I
 from sympy.core.relational import (Eq, Ne)
 from sympy.core.singleton import S
@@ -167,8 +166,7 @@ class SingleDiscreteDistribution(DiscreteDistribution, NamedArgsMixin):
 
                 return result
 
-            except (PolynomialError, NotImplementedError, PoleError):
-                # An MGF may not have a Taylor series at zero.
+            except PolynomialError:
                 return summation(expr * self.pdf(var),
                                  (var, self.set.inf, self.set.sup), **kwargs)
 
@@ -279,7 +277,7 @@ class DiscretePSpace(PSpace):
         return DiscretePSpace(domain, density)
 
 class ProductDiscreteDomain(ProductDomain, DiscreteDomain):
-    def as_boolean(self):
+     def as_boolean(self):
         return And(*[domain.as_boolean for domain in self.domains])
 
 class SingleDiscretePSpace(DiscretePSpace, SinglePSpace):

@@ -1,5 +1,3 @@
-from __future__ import annotations
-from itertools import pairwise
 from sympy.core import S, Basic, Dict, Symbol, Tuple, sympify
 from sympy.core.symbol import Str
 from sympy.sets import Set, FiniteSet, EmptySet
@@ -302,7 +300,7 @@ class CompositeMorphism(Morphism):
 
         normalised_components = Tuple()
 
-        for current, following in pairwise(components):
+        for current, following in zip(components, components[1:]):
             if not isinstance(current, Morphism) or \
                     not isinstance(following, Morphism):
                 raise TypeError("All components must be morphisms.")
@@ -611,8 +609,8 @@ class Diagram(Basic):
     >>> pprint(premises_keys, use_unicode=False)
     [g*f:A-->C, id:A-->A, id:B-->B, id:C-->C, f:A-->B, g:B-->C]
     >>> pprint(d.premises, use_unicode=False)
-    {g*f:A-->C: EmptySet, id:A-->A: EmptySet, id:B-->B: EmptySet,
-     id:C-->C: EmptySet, f:A-->B: EmptySet, g:B-->C: EmptySet}
+    {g*f:A-->C: EmptySet, id:A-->A: EmptySet, id:B-->B: EmptySet, id:C-->C: EmptyS
+    et, f:A-->B: EmptySet, g:B-->C: EmptySet}
     >>> d = Diagram([f, g], {g * f: "unique"})
     >>> pprint(d.conclusions,use_unicode=False)
     {g*f:A-->C: {unique}}
@@ -777,7 +775,8 @@ class Diagram(Basic):
                         Diagram._add_morphism_closure(
                             conclusions, morphism, empty, add_identities=False,
                             recurse_composites=False)
-            elif isinstance(conclusions_arg, (dict, Dict)):
+            elif isinstance(conclusions_arg, dict) or \
+                    isinstance(conclusions_arg, Dict):
                 # The user has supplied a dictionary of morphisms and
                 # their properties.
                 for morphism, props in conclusions_arg.items():

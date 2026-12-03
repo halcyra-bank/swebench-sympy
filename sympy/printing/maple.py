@@ -7,10 +7,9 @@ Maple expressions, using the functions defined in the Maple objects where possib
 
 FIXME: This module is still under actively developed. Some functions may be not completed.
 """
-from __future__ import annotations
 
 from sympy.core import S
-from sympy.core.numbers import Integer, IntegerConstant, equal_valued
+from sympy.core.numbers import Integer, IntegerConstant
 from sympy.printing.codeprinter import CodePrinter
 from sympy.printing.precedence import precedence, PRECEDENCE
 
@@ -89,20 +88,17 @@ class MapleCodePrinter(CodePrinter):
     printmethod = "_maple"
     language = "maple"
 
-    _operators = {
-        'and': 'and',
-        'or': 'or',
-        'not': 'not ',
-    }
-
-    _default_settings = dict(CodePrinter._default_settings, **{
+    _default_settings = {
+        'order': None,
+        'full_prec': 'auto',
+        'human': True,
         'inline': True,
         'allow_unknown_functions': True,
-    })
+    }
 
     def __init__(self, settings=None):
         if settings is None:
-            settings = {}
+            settings = dict()
         super().__init__(settings)
         self.known_functions = dict(known_functions)
         userfuncs = settings.get('user_functions', {})
@@ -134,11 +130,11 @@ class MapleCodePrinter(CodePrinter):
 
     def _print_Pow(self, expr, **kwargs):
         PREC = precedence(expr)
-        if equal_valued(expr.exp, -1):
+        if expr.exp == -1:
             return '1/%s' % (self.parenthesize(expr.base, PREC))
-        elif equal_valued(expr.exp, 0.5):
+        elif expr.exp in (0.5, S.Half):
             return 'sqrt(%s)' % self._print(expr.base)
-        elif equal_valued(expr.exp, -0.5):
+        elif expr.exp in (-0.5, -S.Half):
             return '1/sqrt(%s)' % self._print(expr.base)
         else:
             return '{base}^{exp}'.format(
@@ -183,6 +179,9 @@ class MapleCodePrinter(CodePrinter):
 
     def _print_Infinity(self, expr):
         return 'infinity'
+
+    def _print_Idx(self, expr):
+        return self._print(expr.label)
 
     def _print_BooleanTrue(self, expr):
         return "true"
@@ -247,15 +246,14 @@ class MapleCodePrinter(CodePrinter):
         return '*'.join(self.parenthesize(_m, PREC) for _m in _fact_list)
 
     def _print_Derivative(self, expr):
-        diff_args = []
-        for var, order in expr.variable_count:
-            if order != 1:
-                diff_args.append('{var}${order}'.format(var=self._print(var),
-                                                        order=self._print(order)))
-            else:
-                diff_args.append('{var}'.format(var=self._print(var)))
-        return 'diff({func_expr}, {sec_args})'.format(func_expr=self._print(expr.expr),
-                                                      sec_args=', '.join(diff_args))
+        _f, (_var, _order) = expr.args
+
+        if _order != 1:
+            _second_arg = '{var}${order}'.format(var=self._print(_var),
+                                                 order=self._print(_order))
+        else:
+            _second_arg = '{var}'.format(var=self._print(_var))
+        return 'diff({func_expr}, {sec_arg})'.format(func_expr=self._print(_f), sec_arg=_second_arg)
 
 
 def maple_code(expr, assign_to=None, **settings):
@@ -305,7 +303,8 @@ def print_maple_code(expr, **settings):
     Examples
     ========
 
-    >>> from sympy import print_maple_code, symbols
+    >>> from sympy.printing.maple import print_maple_code
+    >>> from sympy import symbols
     >>> x, y = symbols('x y')
     >>> print_maple_code(x, assign_to=y)
     y := x

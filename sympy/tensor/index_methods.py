@@ -9,7 +9,6 @@
     objects instead.  When things stabilize this could be a useful
     refactoring.
 """
-from __future__ import annotations
 
 from functools import reduce
 
@@ -190,7 +189,7 @@ def _get_indices_Add(expr):
         return set(), {}
 
     if not all(x == non_scalars[0] for x in non_scalars[1:]):
-        raise IndexConformanceException(f"Indices are not consistent: {expr}")
+        raise IndexConformanceException("Indices are not consistent: %s" % expr)
     if not reduce(lambda x, y: x != y or y, syms):
         symmetries = syms[0]
     else:
@@ -230,12 +229,11 @@ def get_indices(expr):
 
     :Exceptions:
 
-    An IndexConformanceException means that the terms are not compatible, e.g.
+    An IndexConformanceException means that the terms ar not compatible, e.g.
 
-    >>> get_indices(x[i] + y[j])
-    Traceback (most recent call last):
-    ...
-    IndexConformanceException: Indices are not consistent: x[i] + y[j]
+    >>> get_indices(x[i] + y[j])                #doctest: +SKIP
+            (...)
+    IndexConformanceException: Indices are not consistent: x(i) + y(j)
 
     .. warning::
        The concept of *outer* indices applies recursively, starting on the deepest
@@ -282,7 +280,7 @@ def get_indices(expr):
             return set(), {}
         elif isinstance(expr, Function):
             # Support ufunc like behaviour by returning indices from arguments.
-            # Functions do not interpret repeated indices across arguments
+            # Functions do not interpret repeated indices across argumnts
             # as summation
             ind0 = set()
             for arg in expr.args:
@@ -294,7 +292,7 @@ def get_indices(expr):
         elif not expr.has(Indexed):
             return set(), {}
         raise NotImplementedError(
-            f"FIXME: No specialized handling of type {type(expr)}")
+            "FIXME: No specialized handling of type %s" % type(expr))
 
 
 def get_contraction_structure(expr):
@@ -468,4 +466,4 @@ def get_contraction_structure(expr):
     elif not expr.has(Indexed):
         return {None: {expr}}
     raise NotImplementedError(
-        f"FIXME: No specialized handling of type {type(expr)}")
+        "FIXME: No specialized handling of type %s" % type(expr))

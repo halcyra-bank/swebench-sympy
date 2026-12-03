@@ -1,6 +1,6 @@
-======
-Optics
-======
+==============
+Optics Module
+==============
 
 .. topic:: Abstract
 
@@ -8,10 +8,10 @@ Optics
 
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   gaussopt.rst
-   medium.rst
-   polarization.rst
-   utils.rst
-   waves.rst
+    gaussopt.rst
+    medium.rst
+    polarization.rst
+    utils.rst
+    waves.rst

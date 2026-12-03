@@ -1,15 +1,8 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING, overload
-
-if TYPE_CHECKING:
-    from typing import Literal
-    from sympy.core.expr import Expr
-
 from contextlib import contextmanager
 from threading import local
 
 from sympy.core.function import expand_mul
+from sympy.simplify.simplify import dotprodsimp as _dotprodsimp
 
 
 class DotProdSimpState(local):
@@ -27,17 +20,6 @@ def dotprodsimp(x):
         yield
     finally:
         _dotprodsimp_state.state = old
-
-@overload
-def _dotprodsimp(expr: Expr, withsimp: Literal[False] = False) -> Expr: ...
-@overload
-def _dotprodsimp(expr: Expr, withsimp: Literal[True]) -> tuple[Expr, bool]: ...
-
-def _dotprodsimp(expr: Expr, withsimp: bool = False) -> Expr | tuple[Expr, bool]:
-    """Wrapper for simplify.dotprodsimp to avoid circular imports."""
-    from sympy.simplify.simplify import dotprodsimp as dps
-    return dps(expr, withsimp=withsimp)
-
 
 def _get_intermediate_simp(deffunc=lambda x: x, offfunc=lambda x: x,
         onfunc=_dotprodsimp, dotprodsimp=None):
@@ -59,7 +41,6 @@ def _get_intermediate_simp(deffunc=lambda x: x, offfunc=lambda x: x,
 
     return deffunc # None, None
 
-
 def _get_intermediate_simp_bool(default=False, dotprodsimp=None):
     """Same as ``_get_intermediate_simp`` but returns bools instead of functions
     by default."""
@@ -67,7 +48,7 @@ def _get_intermediate_simp_bool(default=False, dotprodsimp=None):
     return _get_intermediate_simp(default, False, True, dotprodsimp)
 
 
-def _iszero(x: Expr) -> bool | None:
+def _iszero(x):
     """Returns True if x is zero."""
     return getattr(x, 'is_zero', None)
 
@@ -76,9 +57,3 @@ def _is_zero_after_expand_mul(x):
     """Tests by expand_mul only, suitable for polynomials and rational
     functions."""
     return expand_mul(x) == 0
-
-
-def _simplify(expr: Expr) -> Expr:
-    """ Wrapper to avoid circular imports. """
-    from sympy.simplify.simplify import simplify
-    return simplify(expr)

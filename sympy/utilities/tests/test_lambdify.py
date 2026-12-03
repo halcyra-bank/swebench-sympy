@@ -1,67 +1,48 @@
-from __future__ import annotations
 from itertools import product
 import math
 import inspect
-import linecache
-import gc
 
 import mpmath
-import cmath
-
-from sympy.testing.pytest import raises, warns_deprecated_sympy
+from sympy.testing.pytest import raises
 from sympy.concrete.summations import Sum
 from sympy.core.function import (Function, Lambda, diff)
-from sympy.core.numbers import (E, Float, I, Rational, all_close, oo, pi)
+from sympy.core.numbers import (E, Float, I, Rational, oo, pi)
 from sympy.core.relational import Eq
 from sympy.core.singleton import S
 from sympy.core.symbol import (Dummy, symbols)
 from sympy.functions.combinatorial.factorials import (RisingFactorial, factorial)
-from sympy.functions.combinatorial.numbers import bernoulli, harmonic
-from sympy.functions.elementary.complexes import Abs, sign
-from sympy.functions.elementary.exponential import exp, log
-from sympy.functions.elementary.hyperbolic import asinh,acosh,atanh
-from sympy.functions.elementary.integers import floor, frac
+from sympy.functions.elementary.complexes import Abs
+from sympy.functions.elementary.exponential import exp
+from sympy.functions.elementary.hyperbolic import acosh
+from sympy.functions.elementary.integers import floor
 from sympy.functions.elementary.miscellaneous import (Max, Min, sqrt)
 from sympy.functions.elementary.piecewise import Piecewise
-from sympy.functions.elementary.trigonometric import (asin, acos, atan, cos, cot, sin,
-                                                      sinc, tan)
-from sympy.functions import sinh,cosh,tanh
-from sympy.functions.special.bessel import (besseli, besselj, besselk, bessely, jn, yn)
+from sympy.functions.elementary.trigonometric import (acos, cos, sin, sinc, tan)
+from sympy.functions.special.bessel import (besseli, besselj, besselk, bessely)
 from sympy.functions.special.beta_functions import (beta, betainc, betainc_regularized)
-from sympy.functions.special.delta_functions import (Heaviside)
-from sympy.functions.special.error_functions import (Ei, erf, erfc, fresnelc, fresnels, Si, Ci)
-from sympy.functions.special.gamma_functions import (digamma, gamma, loggamma, polygamma)
-from sympy.functions.special.zeta_functions import zeta
+from sympy.functions.special.error_functions import (erf, erfc, fresnelc, fresnels)
+from sympy.functions.special.gamma_functions import (digamma, gamma, loggamma)
 from sympy.integrals.integrals import Integral
 from sympy.logic.boolalg import (And, false, ITE, Not, Or, true)
 from sympy.matrices.expressions.dotproduct import DotProduct
-from sympy.simplify.cse_main import cse
-from sympy.stats import MultivariateNormal
-from sympy.tensor.array import derive_by_array, Array
-from sympy.tensor.array.expressions import ArraySymbol
-from sympy.tensor.indexed import IndexedBase, Idx
+from sympy.tensor.indexed import IndexedBase
 from sympy.utilities.lambdify import lambdify
-from sympy.utilities.iterables import numbered_symbols
-from sympy.vector import CoordSys3D
 from sympy.core.expr import UnevaluatedExpr
-from sympy.codegen.cfunctions import expm1, log1p, exp2, log2, log10, hypot, isnan, isinf
-from sympy.codegen.numpy_nodes import logaddexp, logaddexp2, amin, amax, minimum, maximum
-from sympy.codegen.scipy_nodes import cosm1, powm1
+from sympy.codegen.cfunctions import expm1, log1p, exp2, log2, log10, hypot
+from sympy.codegen.numpy_nodes import logaddexp, logaddexp2
+from sympy.codegen.scipy_nodes import cosm1
 from sympy.functions.elementary.complexes import re, im, arg
 from sympy.functions.special.polynomials import \
     chebyshevt, chebyshevu, legendre, hermite, laguerre, gegenbauer, \
     assoc_legendre, assoc_laguerre, jacobi
 from sympy.matrices import Matrix, MatrixSymbol, SparseMatrix
-from sympy.printing.codeprinter import PrintMethodNotImplementedError
 from sympy.printing.lambdarepr import LambdaPrinter
 from sympy.printing.numpy import NumPyPrinter
 from sympy.utilities.lambdify import implemented_function, lambdastr
 from sympy.testing.pytest import skip
-from sympy.external.mpmath import conserve_mpmath_dps
-from sympy.utilities.exceptions import ignore_warnings
+from sympy.utilities.decorator import conserve_mpmath_dps
 from sympy.external import import_module
 from sympy.functions.special.gamma_functions import uppergamma, lowergamma
-
 
 import sympy
 
@@ -73,9 +54,6 @@ scipy = import_module('scipy', import_kwargs={'fromlist': ['sparse']})
 numexpr = import_module('numexpr')
 tensorflow = import_module('tensorflow')
 cupy = import_module('cupy')
-jax = import_module('jax')
-numba = import_module('numba')
-uncertainties = import_module('uncertainties')
 
 if tensorflow:
     # Hide Tensorflow warnings
@@ -205,22 +183,6 @@ def test_mpmath_lambda():
     raises(TypeError, lambda: f(x))
            # if this succeeds, it can't be a mpmath function
 
-    ref2 = (mpmath.mpf("1e-30")
-            - mpmath.mpf("1e-45")/2
-            + 5*mpmath.mpf("1e-60")/6
-            - 3*mpmath.mpf("1e-75")/4
-            + 33*mpmath.mpf("1e-90")/40
-            )
-    f2a = lambdify((x, y), x**y - 1, "mpmath")
-    f2b = lambdify((x, y), powm1(x, y), "mpmath")
-    f2c = lambdify((x,), expm1(x*log1p(x)), "mpmath")
-    ans2a = f2a(mpmath.mpf("1")+mpmath.mpf("1e-15"), mpmath.mpf("1e-15"))
-    ans2b = f2b(mpmath.mpf("1")+mpmath.mpf("1e-15"), mpmath.mpf("1e-15"))
-    ans2c = f2c(mpmath.mpf("1e-15"))
-    assert abs(ans2a - ref2) < 1e-51
-    assert abs(ans2b - ref2) < 1e-67
-    assert abs(ans2c - ref2) < 1e-80
-
 
 @conserve_mpmath_dps
 def test_number_precision():
@@ -229,17 +191,6 @@ def test_number_precision():
     f = lambdify(x, sin02, "mpmath")
     prec = 1e-49  # mpmath precision is around 50 decimal places
     assert -prec < f(0) - sin02 < prec
-
-def test_mpmath_log2_precedence():
-    expressions = (log2(x), log2(x)**2, 1/log2(x), x/log2(x))
-    functions = [lambdify(x, expr, 'mpmath') for expr in expressions]
-    with mpmath.workdps(50):
-        for value in (mpmath.mpf(8), mpmath.mpf('0.25'), mpmath.mpc(2, 3)):
-            logarithm = mpmath.log(value, 2)
-            expected = (logarithm, logarithm**2, 1/logarithm, value/logarithm)
-            for function, result in zip(functions, expected):
-                assert mpmath.almosteq(function(value), result)
-
 
 @conserve_mpmath_dps
 def test_mpmath_precision():
@@ -317,195 +268,6 @@ def test_numexpr_printer():
         assert f(*(1, )*nargs) is not None
 
 
-def test_cmath_float():
-    f = lambdify(x, x + 2.5, 'cmath')
-    assert f(1) == 3.5
-    assert f(1j) == 2.5 + 1j
-    g = lambdify(x, sqrt(x + 2.5), 'cmath')
-    assert g(-6.5) == 2j
-
-
-def test_cmath_sqrt():
-    f = lambdify(x, sqrt(x), "cmath")
-    assert f(0) == 0
-    assert f(1) == 1
-    assert f(4) == 2
-    assert abs(f(2) - 1.414) < 0.001
-    assert f(-1) == 1j
-    assert f(-4) == 2j
-
-
-def test_cmath_log():
-    f = lambdify(x, log(x), "cmath")
-    assert abs(f(1) - 0) < 1e-15
-    assert abs(f(cmath.e) - 1) < 1e-15
-    assert abs(f(-1) - cmath.log(-1)) < 1e-15
-
-
-def test_cmath_sinh():
-    f = lambdify(x, sinh(x), "cmath")
-    assert abs(f(0) - cmath.sinh(0)) < 1e-15
-    assert abs(f(pi) - cmath.sinh(pi)) < 1e-15
-    assert abs(f(-pi) - cmath.sinh(-pi)) < 1e-15
-    assert abs(f(1j) - cmath.sinh(1j)) < 1e-15
-
-
-def test_cmath_cosh():
-    f = lambdify(x, cosh(x), "cmath")
-    assert abs(f(0) - cmath.cosh(0)) < 1e-15
-    assert abs(f(pi) - cmath.cosh(pi)) < 1e-15
-    assert abs(f(-pi) - cmath.cosh(-pi)) < 1e-15
-    assert abs(f(1j) - cmath.cosh(1j)) < 1e-15
-
-
-def test_cmath_tanh():
-    f = lambdify(x, tanh(x), "cmath")
-    assert abs(f(0) - cmath.tanh(0)) < 1e-15
-    assert abs(f(pi) - cmath.tanh(pi)) < 1e-15
-    assert abs(f(-pi) - cmath.tanh(-pi)) < 1e-15
-    assert abs(f(1j) - cmath.tanh(1j)) < 1e-15
-
-
-def test_cmath_sin():
-    f = lambdify(x, sin(x), "cmath")
-    assert abs(f(0) - cmath.sin(0)) < 1e-15
-    assert abs(f(pi) - cmath.sin(pi)) < 1e-15
-    assert abs(f(-pi) - cmath.sin(-pi)) < 1e-15
-    assert abs(f(1j) - cmath.sin(1j)) < 1e-15
-
-
-def test_cmath_cos():
-    f = lambdify(x, cos(x), "cmath")
-    assert abs(f(0) - cmath.cos(0)) < 1e-15
-    assert abs(f(pi) - cmath.cos(pi)) < 1e-15
-    assert abs(f(-pi) - cmath.cos(-pi)) < 1e-15
-    assert abs(f(1j) - cmath.cos(1j)) < 1e-15
-
-
-def test_cmath_tan():
-    f = lambdify(x, tan(x), "cmath")
-    assert abs(f(0) - cmath.tan(0)) < 1e-15
-    assert abs(f(1j) - cmath.tan(1j)) < 1e-15
-
-
-def test_cmath_asin():
-    f = lambdify(x, asin(x), "cmath")
-    assert abs(f(0) - cmath.asin(0)) < 1e-15
-    assert abs(f(1) - cmath.asin(1)) < 1e-15
-    assert abs(f(-1) - cmath.asin(-1)) < 1e-15
-    assert abs(f(2) - cmath.asin(2)) < 1e-15
-    assert abs(f(1j) - cmath.asin(1j)) < 1e-15
-
-
-def test_cmath_acos():
-    f = lambdify(x, acos(x), "cmath")
-    assert abs(f(1) - cmath.acos(1)) < 1e-15
-    assert abs(f(-1) - cmath.acos(-1)) < 1e-15
-    assert abs(f(2) - cmath.acos(2)) < 1e-15
-    assert abs(f(1j) - cmath.acos(1j)) < 1e-15
-
-
-def test_cmath_atan():
-    f = lambdify(x, atan(x), "cmath")
-    assert abs(f(0) - cmath.atan(0)) < 1e-15
-    assert abs(f(1) - cmath.atan(1)) < 1e-15
-    assert abs(f(-1) - cmath.atan(-1)) < 1e-15
-    assert abs(f(2) - cmath.atan(2)) < 1e-15
-    assert abs(f(2j) - cmath.atan(2j)) < 1e-15
-
-
-def test_cmath_asinh():
-    f = lambdify(x, asinh(x), "cmath")
-    assert abs(f(0) - cmath.asinh(0)) < 1e-15
-    assert abs(f(1) - cmath.asinh(1)) < 1e-15
-    assert abs(f(-1) - cmath.asinh(-1)) < 1e-15
-    assert abs(f(2) - cmath.asinh(2)) < 1e-15
-    assert abs(f(2j) - cmath.asinh(2j)) < 1e-15
-
-
-def test_cmath_acosh():
-    f = lambdify(x, acosh(x), "cmath")
-    assert abs(f(1) - cmath.acosh(1)) < 1e-15
-    assert abs(f(2) - cmath.acosh(2)) < 1e-15
-    assert abs(f(-1) - cmath.acosh(-1)) < 1e-15
-    assert abs(f(2j) - cmath.acosh(2j)) < 1e-15
-
-
-def test_cmath_atanh():
-    f = lambdify(x, atanh(x), "cmath")
-    assert abs(f(0) - cmath.atanh(0)) < 1e-15
-    assert abs(f(0.5) - cmath.atanh(0.5)) < 1e-15
-    assert abs(f(-0.5) - cmath.atanh(-0.5)) < 1e-15
-    assert abs(f(2) - cmath.atanh(2)) < 1e-15
-    assert abs(f(-2) - cmath.atanh(-2)) < 1e-15
-    assert abs(f(2j) - cmath.atanh(2j)) < 1e-15
-
-
-def test_cmath_complex_identities():
-    # Define symbol
-    z = symbols('z')
-
-    # Trigonometric identity using re(z) and im(z)
-    expr = cos(z) - cos(re(z)) * cosh(im(z)) + I * sin(re(z)) * sinh(im(z))
-    func = lambdify([z], expr, modules=["cmath", "math"])
-    hpi = math.pi / 2
-    assert abs(func(hpi + 1j * hpi)) < 4e-16
-
-    # Euler's Formula: e^(i*z) = cos(z) + i*sin(z)
-    func = lambdify([z], exp(I * z) - (cos(z) + I * sin(z)), modules=["cmath", "math"])
-    assert abs(func(hpi)) < 4e-16
-
-    # Exponential Identity: e^z = e^(Re(z)) * (cos(Im(z)) + i*sin(Im(z)))
-    func_exp = lambdify([z], exp(z) - exp(re(z)) * (cos(im(z)) + I * sin(im(z))),
-                        modules=["cmath", "math"])
-    assert abs(func_exp(hpi + 1j * hpi)) < 4e-16
-
-    # Complex Cosine Identity: cos(z) = cos(Re(z)) * cosh(Im(z)) - i*sin(Re(z)) * sinh(Im(z))
-    func_cos = lambdify([z], cos(z) - (cos(re(z)) * cosh(im(z)) - I * sin(re(z)) * sinh(im(z))),
-                        modules=["cmath", "math"])
-    assert abs(func_cos(hpi + 1j * hpi)) < 4e-16
-
-    # Complex Sine Identity: sin(z) = sin(Re(z)) * cosh(Im(z)) + i*cos(Re(z)) * sinh(Im(z))
-    func_sin = lambdify([z], sin(z) - (sin(re(z)) * cosh(im(z)) + I * cos(re(z)) * sinh(im(z))),
-                        modules=["cmath", "math"])
-    assert abs(func_sin(hpi + 1j * hpi)) < 4e-16
-
-    # Complex Hyperbolic Cosine Identity: cosh(z) = cosh(Re(z)) * cos(Im(z)) + i*sinh(Re(z)) * sin(Im(z))
-    func_cosh_1 = lambdify([z], cosh(z) - (cosh(re(z)) * cos(im(z)) + I * sinh(re(z)) * sin(im(z))),
-                         modules=["cmath", "math"])
-    assert abs(func_cosh_1(hpi + 1j * hpi)) < 4e-16
-
-    # Complex Hyperbolic Sine Identity: sinh(z) = sinh(Re(z)) * cos(Im(z)) + i*cosh(Re(z)) * sin(Im(z))
-    func_sinh = lambdify([z], sinh(z) - (sinh(re(z)) * cos(im(z)) + I * cosh(re(z)) * sin(im(z))),
-                         modules=["cmath", "math"])
-    assert abs(func_sinh(hpi + 1j * hpi)) < 4e-16
-
-    # cosh(z) = (e^z + e^(-z)) / 2
-    func_cosh_2 = lambdify([z], cosh(z) - (exp(z) + exp(-z)) / 2, modules=["cmath", "math"])
-    assert abs(func_cosh_2(hpi)) < 4e-16
-
-    # Additional expressions testing log and exp with real and imaginary parts
-    expr1 = log(re(z)) + log(im(z)) - log(re(z) * im(z))
-    expr2 = exp(re(z)) * exp(im(z) * I) - exp(z)
-    expr3 = log(exp(re(z))) - re(z)
-    expr4 = exp(log(re(z))) - re(z)
-    expr5 = log(exp(re(z) + im(z))) - (re(z) + im(z))
-    expr6 = exp(log(re(z) + im(z))) - (re(z) + im(z))
-    func1 = lambdify([z], expr1, modules=["cmath", "math"])
-    func2 = lambdify([z], expr2, modules=["cmath", "math"])
-    func3 = lambdify([z], expr3, modules=["cmath", "math"])
-    func4 = lambdify([z], expr4, modules=["cmath", "math"])
-    func5 = lambdify([z], expr5, modules=["cmath", "math"])
-    func6 = lambdify([z], expr6, modules=["cmath", "math"])
-    test_value = 3 + 4j
-    assert abs(func1(test_value)) < 4e-16
-    assert abs(func2(test_value)) < 4e-16
-    assert abs(func3(test_value)) < 4e-16
-    assert abs(func4(test_value)) < 4e-16
-    assert abs(func5(test_value)) < 4e-16
-    assert abs(func6(test_value)) < 4e-16
-
-
 def test_issue_9334():
     if not numexpr:
         skip("numexpr not installed.")
@@ -517,13 +279,14 @@ def test_issue_9334():
     foo, bar = numpy.random.random((2, 4))
     func_numexpr(foo, bar)
 
-
 def test_issue_12984():
+    import warnings
     if not numexpr:
         skip("numexpr not installed.")
     func_numexpr = lambdify((x,y,z), Piecewise((y, x >= 0), (z, x > -1)), numexpr)
-    with ignore_warnings(RuntimeWarning):
-        assert func_numexpr(1, 24, 42) == 24
+    assert func_numexpr(1, 24, 42) == 24
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
         assert str(func_numexpr(-1, 24, 42)) == 'nan'
 
 
@@ -569,8 +332,6 @@ def test_trig():
 
 
 def test_integral():
-    if numpy and not scipy:
-        skip("scipy not installed.")
     f = Lambda(x, exp(-x**2))
     l = lambdify(y, Integral(f(x), (x, y, oo)))
     d = l(-oo)
@@ -578,25 +339,11 @@ def test_integral():
 
 
 def test_double_integral():
-    if numpy and not scipy:
-        skip("scipy not installed.")
     # example from http://mpmath.org/doc/current/calculus/integration.html
     i = Integral(1/(1 - x**2*y**2), (x, 0, 1), (y, 0, z))
     l = lambdify([z], i)
     d = l(1)
     assert 1.23370055 < d < 1.233700551
-
-def test_spherical_bessel():
-    if numpy and not scipy:
-        skip("scipy not installed.")
-    test_point = 4.2 #randomly selected
-    x = symbols("x")
-    jtest = jn(2, x)
-    assert abs(lambdify(x,jtest)(test_point) -
-            jtest.subs(x,test_point).evalf()) < 1e-8
-    ytest = yn(2, x)
-    assert abs(lambdify(x,ytest)(test_point) -
-            ytest.subs(x,test_point).evalf()) < 1e-8
 
 
 #================== Test vectors ===================================
@@ -688,7 +435,7 @@ def test_numpy_matrix():
     inp = numpy.zeros((17, 3))
     assert numpy.all(f_dot1(inp) == 0)
 
-    strict_kw = {"allow_unknown_functions": False, "inline": True, "fully_qualified_modules": False}
+    strict_kw = dict(allow_unknown_functions=False, inline=True, fully_qualified_modules=False)
     p2 = NumPyPrinter(dict(user_functions={'dot': 'dot'}, **strict_kw))
     f_dot2 = lambdify(x, x_dot_mtx, printer=p2)
     assert numpy.all(f_dot2(inp) == 0)
@@ -736,83 +483,28 @@ def test_numpy_old_matrix():
     A = Matrix([[x, x*y], [sin(z) + 4, x**z]])
     sol_arr = numpy.array([[1, 2], [numpy.sin(3) + 4, 1]])
     f = lambdify((x, y, z), A, [{'ImmutableDenseMatrix': numpy.matrix}, 'numpy'])
-    with ignore_warnings(PendingDeprecationWarning):
-        numpy.testing.assert_allclose(f(1, 2, 3), sol_arr)
-        assert isinstance(f(1, 2, 3), numpy.matrix)
+    numpy.testing.assert_allclose(f(1, 2, 3), sol_arr)
+    assert isinstance(f(1, 2, 3), numpy.matrix)
 
 
-def test_scipy_sparse_array():
+def test_scipy_sparse_matrix():
     if not scipy:
         skip("scipy not installed.")
     A = SparseMatrix([[x, 0], [0, y]])
     f = lambdify((x, y), A, modules="scipy")
     B = f(1, 2)
-    assert isinstance(B, scipy.sparse.coo_array)
+    assert isinstance(B, scipy.sparse.coo_matrix)
 
-
-
-def test_umath_basic_math():
-    if not uncertainties:
-        skip("uncertainties not installed.")
-    if not numpy:
-        skip("numpy not installed.")
-
-    x, y, z = symbols("x y z")
-    f = lambdify((x, y, z), x**2 + y * z, "umath")
-
-    res = f(uncertainties.ufloat(2.0, 0.1), uncertainties.ufloat(3.0, 0.2), uncertainties.ufloat(4.0, 0.3))
-
-    numpy.testing.assert_allclose([res.nominal_value, res.std_dev], [16, 1.268857754044952])
-
-def test_umath_functions():
-    if not uncertainties:
-        skip("uncertainties not installed.")
-    if not numpy:
-        skip("numpy not installed.")
-
-    x = symbols("x")
-    f = lambdify((x,), log(x, 2), "umath")
-    res = f(uncertainties.ufloat(8, 0.25))
-
-    numpy.testing.assert_allclose([res.nominal_value, res.std_dev], [3, 0.045084220027780106])
-
-    f = lambdify((x,), sin(x)**2 + cos(x)**2, "umath")
-    res = f(uncertainties.ufloat(1, 1))
-
-    numpy.testing.assert_allclose([res.nominal_value, res.std_dev], [1, 0])
-
-    f = lambdify((x,), sin(x * pi), "umath")
-    res = f(uncertainties.ufloat(2, 1.0))
-
-    numpy.testing.assert_allclose([res.nominal_value, res.std_dev], [0, float(pi)], atol=1e-15)
-
-def test_unumpy_vectorized():
-    if not uncertainties:
-        skip("uncertainties not installed.")
-    if not numpy:
-        skip("numpy not installed.")
-
-    x, y = symbols("x y")
-    f = lambdify((x, y), Matrix([x + y, x**2, sqrt(y)]), "unumpy")
-    res = f(uncertainties.ufloat(5, 0.1), uncertainties.ufloat(1, 0.5)) * 1
-
-    assert len(res) == 3
-    numpy.testing.assert_allclose(uncertainties.unumpy.nominal_values(res), [ [6], [25], [1] ])
-    numpy.testing.assert_allclose(uncertainties.unumpy.std_devs(res), [ [0.5099019513492785], [1], [0.25] ])
-
-    f = lambdify((x, y), Matrix([sin(x), cos(x)]).dot(Matrix([1, 2])), "unumpy")
-    res = f(uncertainties.ufloat(pi, 0.2), uncertainties.ufloat(pi/2, 0.2)) * 1
-
-    numpy.testing.assert_allclose([ res.nominal_value, res.std_dev ], [ -2, 0.2 ])
 
 def test_python_div_zero_issue_11306():
     if not numpy:
         skip("numpy not installed.")
     p = Piecewise((1 / x, y < -1), (x, y < 1), (1 / x, True))
     f = lambdify([x, y], p, modules='numpy')
-    with numpy.errstate(divide='ignore'):
-        assert float(f(numpy.array(0), numpy.array(0.5))) == 0
-        assert float(f(numpy.array(0), numpy.array(1))) == float('inf')
+    numpy.seterr(divide='ignore')
+    assert float(f(numpy.array([0]),numpy.array([0.5]))) == 0
+    assert str(float(f(numpy.array([0]),numpy.array([1])))) == 'inf'
+    numpy.seterr(divide='warn')
 
 
 def test_issue9474():
@@ -1092,6 +784,12 @@ def test_namespace_order():
 
     assert if2(1) == 'function g'
 
+def test_namespace_type():
+    # lambdify had a bug where it would reject modules of type unicode
+    # on Python 2.
+    x = sympy.Symbol('x')
+    lambdify(x, x, modules='math')
+
 
 def test_imps():
     # Here we check if the default returned functions are anonymous - in
@@ -1192,17 +890,6 @@ def test_dummification():
     raises(SyntaxError, lambda: lambdify(2 * F(t), 4 * F(t) + 5))
 
 
-def test_lambdify__arguments_with_invalid_python_identifiers():
-    # see sympy/sympy#26690
-    N = CoordSys3D('N')
-    xn, yn, zn = N.base_scalars()
-    expr = xn + yn
-    f = lambdify([xn, yn], expr)
-    res = f(0.2, 0.3)
-    ref = 0.2 + 0.3
-    assert abs(res-ref) < 1e-15
-
-
 def test_curly_matrix_symbol():
     # Issue #15009
     curlyv = sympy.MatrixSymbol("{v}", 2, 1)
@@ -1242,18 +929,6 @@ def test_lambdify_docstring():
     ).splitlines()
     assert func.__doc__.splitlines()[:len(ref)] == ref
 
-
-def test_lambdify_linecache():
-    func = lambdify(x, x + 1)
-    source = 'def _lambdifygenerated(x):\n    return x + 1\n'
-    assert inspect.getsource(func) == source
-    filename = inspect.getsourcefile(func)
-    assert filename.startswith('<lambdifygenerated-')
-    assert filename in linecache.cache
-    assert linecache.cache[filename] == (len(source), None, source.splitlines(True), filename)
-    del func
-    gc.collect()
-    assert filename not in linecache.cache
 
 #================== Test special printers ==========================
 
@@ -1332,48 +1007,6 @@ def test_Min_Max():
     assert lambdify((x, y, z), Max(x, y, z))(1, 2, 3) == 3
 
 
-def test_amin_amax_minimum_maximum():
-    if not numpy:
-        skip("numpy not installed")
-
-    a234 = numpy.array([2, 3, 4])
-    a152 = numpy.array([1, 5, 2])
-
-    a254 = numpy.array([2, 5, 4])
-    a132 = numpy.array([1, 3, 2])
-    # 2 args
-    assert numpy.all(lambdify((x, y), maximum(x, y))(a234, a152) == a254)
-    assert numpy.all(lambdify((x, y), minimum(x, y))(a234, a152) == a132)
-
-    # 3 args
-    assert numpy.all(lambdify((x, y, z), maximum(x, y, z))(a234, a152, a234) == a254)
-    assert numpy.all(lambdify((x, y, z), minimum(x, y, z))(a234, a152, a234) == a132)
-
-    # 1 arg
-    assert numpy.all(lambdify((x,), maximum(x))(a234) == a234)
-    assert numpy.all(lambdify((x,), minimum(x))(a234) == a234)
-
-    # 4 args, mixed length
-    assert numpy.all(lambdify((x, y, z, w), maximum(x, y, z, w))(a234, a152, a234, 3) == [3, 5, 4])
-    assert numpy.all(lambdify((x, y, z, w), minimum(x, y, z, w))(a234, a152, a234, 2) == [1, 2, 2])
-
-    # amin & amax
-    assert lambdify((x, y), [amin(x), amax(y)])(a234, a152) == [2, 5]
-    A = numpy.array([
-        [0, 4, 8],
-        [1, 5, 9],
-        [2, 6, 10],
-    ])
-    min_, max_ = lambdify((x,), [amin(x, axis=0), amax(x, axis=1)])(A)
-    assert numpy.all(min_ == numpy.amin(A, axis=0))
-    assert numpy.all(max_ == numpy.amax(A, axis=1))
-
-    # see gh-25659
-    assert numpy.all(lambdify((x, y), Max(x, y))([1, 2, 3], [3, 2, 1]) == [3, 2, 3])
-    assert numpy.all(lambdify((x), Min(2, x))([1, 2, 3]) == [1, 2, 2])
-
-
-
 def test_Indexed():
     # Issue #10934
     if not numpy:
@@ -1383,19 +1016,6 @@ def test_Indexed():
     i, j = symbols('i j')
     b = numpy.array([[1, 2], [3, 4]])
     assert lambdify(a, Sum(a[x, y], (x, 0, 1), (y, 0, 1)))(b) == 10
-
-def test_Sum():
-    e = Sum(z, (y, 0, x), (x, 0, 10))
-    ref = 66*z
-    assert e.doit() == ref
-    assert lambdify([z], e)(7) == ref.subs(z, 7)
-
-def test_Idx():
-    # Issue 26888
-    a = IndexedBase('a')
-    i = Idx('i')
-    b = [1,2,3]
-    assert lambdify([a, i], a[i])(b, 2) == 3
 
 
 def test_issue_12173():
@@ -1453,10 +1073,10 @@ def test_scipy_fns():
     if not scipy:
         skip("scipy not installed")
 
-    single_arg_sympy_fns = [Ei, erf, erfc, factorial, gamma, loggamma, digamma, Si, Ci]
-    single_arg_scipy_fns = [scipy.special.expi, scipy.special.erf, scipy.special.erfc,
+    single_arg_sympy_fns = [erf, erfc, factorial, gamma, loggamma, digamma]
+    single_arg_scipy_fns = [scipy.special.erf, scipy.special.erfc,
         scipy.special.factorial, scipy.special.gamma, scipy.special.gammaln,
-                            scipy.special.psi, scipy.special.sici, scipy.special.sici]
+        scipy.special.psi]
     numpy.random.seed(0)
     for (sympy_fn, scipy_fn) in zip(single_arg_sympy_fns, single_arg_scipy_fns):
         f = lambdify(x, sympy_fn(x), modules="scipy")
@@ -1476,31 +1096,22 @@ def test_scipy_fns():
             if sympy_fn == digamma:
                 tv = numpy.real(tv)
             sympy_result = sympy_fn(tv).evalf()
-            scipy_result = scipy_fn(tv)
-            # SciPy's sici returns a tuple with both Si and Ci present in it
-            # which needs to be unpacked
-            if sympy_fn == Si:
-                scipy_result = scipy_fn(tv)[0]
-            if sympy_fn == Ci:
-                scipy_result = scipy_fn(tv)[1]
             assert abs(f(tv) - sympy_result) < 1e-13*(1 + abs(sympy_result))
-            assert abs(f(tv) - scipy_result) < 1e-13*(1 + abs(sympy_result))
+            assert abs(f(tv) - scipy_fn(tv)) < 1e-13*(1 + abs(sympy_result))
 
     double_arg_sympy_fns = [RisingFactorial, besselj, bessely, besseli,
-                            besselk, polygamma]
+        besselk]
     double_arg_scipy_fns = [scipy.special.poch, scipy.special.jv,
-                            scipy.special.yv, scipy.special.iv, scipy.special.kv, scipy.special.polygamma]
+        scipy.special.yv, scipy.special.iv, scipy.special.kv]
     for (sympy_fn, scipy_fn) in zip(double_arg_sympy_fns, double_arg_scipy_fns):
         f = lambdify((x, y), sympy_fn(x, y), modules="scipy")
         for i in range(20):
             # SciPy supports only real orders of Bessel functions
             tv1 = numpy.random.uniform(-10, 10)
             tv2 = numpy.random.uniform(-10, 10) + 1j*numpy.random.uniform(-5, 5)
-            # SciPy requires a real valued 2nd argument for: poch, polygamma
-            if sympy_fn in (RisingFactorial, polygamma):
+            # SciPy supports poch for real arguments only
+            if sympy_fn == RisingFactorial:
                 tv2 = numpy.real(tv2)
-            if sympy_fn == polygamma:
-                tv1 = abs(int(tv1))  # first argument to polygamma must be a non-negative integer.
             sympy_result = sympy_fn(tv1, tv2).evalf()
             assert abs(f(tv1, tv2) - sympy_result) < 1e-13*(1 + abs(sympy_result))
             assert abs(f(tv1, tv2) - scipy_fn(tv1, tv2)) < 1e-13*(1 + abs(sympy_result))
@@ -1566,6 +1177,7 @@ def test_scipy_polys():
                     )
 
 
+
 def test_lambdify_inspect():
     f = lambdify(x, x**2)
     # Test that inspect.getsource works but don't hard-code implementation
@@ -1583,8 +1195,6 @@ def test_issue_14941():
     # test tuple
     f2 = lambdify([x, y], (y, x), 'sympy')
     assert f2(2, 3) == (3, 2)
-    f2b = lambdify([], (1,))  # gh-23224
-    assert f2b() == (1,)
 
     # test list
     f3 = lambdify([x, y], [y, x], 'sympy')
@@ -1596,71 +1206,12 @@ def test_lambdify_Derivative_arg_issue_16468():
     fx = f.diff()
     assert lambdify((f, fx), f + fx)(10, 5) == 15
     assert eval(lambdastr((f, fx), f/fx))(10, 5) == 2
-    raises(Exception, lambda:
+    raises(SyntaxError, lambda:
         eval(lambdastr((f, fx), f/fx, dummify=False)))
     assert eval(lambdastr((f, fx), f/fx, dummify=True))(10, 5) == 2
     assert eval(lambdastr((fx, f), f/fx, dummify=True))(S(10), 5) == S.Half
     assert lambdify(fx, 1 + fx)(41) == 42
     assert eval(lambdastr(fx, 1 + fx, dummify=True))(41) == 42
-
-
-def test_lambdify_Derivative_zeta():
-    # This is related to gh-11802 (and to lesser extent gh-26663)
-    expr1 = zeta(x).diff(x, evaluate=False)
-    f1 = lambdify(x, expr1, modules=['mpmath'])
-    ans1 = f1(2)
-    ref1 = (zeta(2+1e-8).evalf()-zeta(2).evalf())/1e-8
-    assert abs(ans1 - ref1)/abs(ref1) < 1e-7
-
-    expr2 = zeta(x**2).diff(x)
-    f2 = lambdify(x, expr2, modules=['mpmath'])
-    ans2 = f2(2**0.5)
-    ref2 = 2*2**0.5*ref1
-    assert abs(ans2-ref2)/abs(ref2) < 1e-7
-
-
-def test_lambdify_Derivative_custom_printer():
-    func1 = Function('func1')
-    func2 = Function('func2')
-
-    class MyPrinter(NumPyPrinter):
-
-        def _print_Derivative_func1(self, args, seq_orders):
-            arg, = args
-            order, = seq_orders
-            return '42'
-
-    expr1 = func1(x).diff(x)
-    raises(PrintMethodNotImplementedError, lambda: lambdify([x], expr1))
-    f1 = lambdify([x], expr1, printer=MyPrinter)
-    assert f1(7) == 42
-
-    expr2 = func2(x).diff(x)
-    raises(PrintMethodNotImplementedError, lambda: lambdify([x], expr2, printer=MyPrinter))
-
-
-def test_lambdify_derivative_and_functions_as_arguments():
-    # see: https://github.com/sympy/sympy/issues/26663#issuecomment-2157179517
-    t, a, b = symbols('t, a, b')
-    f = Function('f')(t)
-    args = f.diff(t, 2), f.diff(t), f, a, b
-    expr1 = a*f.diff(t, 2) + b*f.diff(t) + a*b*f + a**2
-    num_args = 2.0, 3.0, 4.0, 5.0, 6.0
-    ref1 = 5*2 + 6*3 + 5*6*4 + 5**2
-
-    expr2 = a*f.diff(t, 2) + b*f.diff(t) - a*b*f + b**2 - a**2
-    ref2 = 5*2 + 6*3 - 5*6*4 + 6**2 - 5**2
-
-    for dummify, _cse in product([False, None, True], [False, True]):
-        func1 = lambdify(args, expr1, cse=_cse, dummify=dummify)
-        res1 = func1(*num_args)
-        assert abs(res1 - ref1) < 1e-12
-
-        func12 = lambdify(args, [expr1, expr2], cse=_cse, dummify=dummify)
-        res12 = func12(*num_args)
-        assert len(res12) == 2
-        assert abs(res12[0] - ref1) < 1e-12
-        assert abs(res12[1] - ref2) < 1e-12
 
 
 def test_imag_real():
@@ -1770,64 +1321,6 @@ def test_issue_16536():
     assert abs(uppergamma(1, 3) - F(1, 3)) <= 1e-10
 
 
-def test_issue_22726():
-    if not numpy:
-        skip("numpy not installed")
-
-    x1, x2 = symbols('x1 x2')
-    f = Max(S.Zero, Min(x1, x2))
-    g = derive_by_array(f, (x1, x2))
-    G = lambdify((x1, x2), g, modules='numpy')
-    point = {x1: 1, x2: 2}
-    assert (abs(g.subs(point) - G(*point.values())) <= 1e-10).all()
-
-
-def test_issue_22739():
-    if not numpy:
-        skip("numpy not installed")
-
-    x1, x2 = symbols('x1 x2')
-    f = Heaviside(Min(x1, x2))
-    F = lambdify((x1, x2), f, modules='numpy')
-    point = {x1: 1, x2: 2}
-    assert abs(f.subs(point) - F(*point.values())) <= 1e-10
-
-
-def test_issue_22992():
-    if not numpy:
-        skip("numpy not installed")
-
-    a, t = symbols('a t')
-    expr = a*(log(cot(t/2)) - cos(t))
-    F = lambdify([a, t], expr, 'numpy')
-
-    point = {a: 10, t: 2}
-
-    assert abs(expr.subs(point) - F(*point.values())) <= 1e-10
-
-    # Standard math
-    F = lambdify([a, t], expr)
-
-    assert abs(expr.subs(point) - F(*point.values())) <= 1e-10
-
-
-def test_issue_19764():
-    if not numpy:
-        skip("numpy not installed")
-
-    expr = Array([x, x**2])
-    f = lambdify(x, expr, 'numpy')
-
-    assert f(1).__class__ == numpy.ndarray
-
-def test_issue_20070():
-    if not numba:
-        skip("numba not installed")
-
-    f = lambdify(x, sin(x), 'numpy')
-    assert numba.jit(f, nopython=True)(1)==0.8414709848078965
-
-
 def test_fresnel_integrals_scipy():
     if not scipy:
         skip("scipy not installed")
@@ -1857,7 +1350,6 @@ def test_beta_math():
 
     assert abs(beta(1.3, 2.3) - F(1.3, 2.3)) <= 1e-10
 
-
 def test_betainc_scipy():
     if not scipy:
         skip("scipy not installed")
@@ -1866,7 +1358,6 @@ def test_betainc_scipy():
     F = lambdify((w, x, y, z), f, modules='scipy')
 
     assert abs(betainc(1.4, 3.1, 0.1, 0.5) - F(1.4, 3.1, 0.1, 0.5)) <= 1e-10
-
 
 def test_betainc_regularized_scipy():
     if not scipy:
@@ -1910,30 +1401,6 @@ def test_scipy_special_math():
     cm1 = lambdify((x,), cosm1(x), modules='scipy')
     assert abs(cm1(1e-20) + 5e-41) < 1e-200
 
-    have_scipy_1_10plus = tuple(map(int, scipy.version.version.split('.')[:2])) >= (1, 10)
-
-    if have_scipy_1_10plus:
-        cm2 = lambdify((x, y), powm1(x, y), modules='scipy')
-        assert abs(cm2(1.2, 1e-9) - 1.82321557e-10)  < 1e-17
-
-
-def test_scipy_bernoulli():
-    if not scipy:
-        skip("scipy not installed")
-
-    bern = lambdify((x,), bernoulli(x), modules='scipy')
-    assert bern(1) == 0.5
-
-
-def test_scipy_harmonic():
-    if not scipy:
-        skip("scipy not installed")
-
-    hn = lambdify((x,), harmonic(x), modules='scipy')
-    assert hn(2) == 1.5
-    hnm = lambdify((x, y), harmonic(x, y), modules='scipy')
-    assert hnm(2, 2) == 1.25
-
 
 def test_cupy_array_arg():
     if not cupy:
@@ -1947,7 +1414,7 @@ def test_cupy_array_arg():
 
 def test_cupy_array_arg_using_numpy():
     # numpy functions can be run on cupy arrays
-    # unclear if we can "officially" support this,
+    # unclear if we can "officialy" support this,
     # depends on numpy __array_function__ support
     if not cupy:
         skip("CuPy not installed")
@@ -1974,50 +1441,9 @@ def test_cupy_dotproduct():
         cupy.array([14])
 
 
-def test_jax_array_arg():
-    if not jax:
-        skip("JAX not installed")
-
-    f = lambdify([[x, y]], x*x + y, 'jax')
-    result = f(jax.numpy.array([2.0, 1.0]))
-    assert result == 5
-    assert "jax" in str(type(result))
-
-
-def test_jax_array_arg_using_numpy():
-    if not jax:
-        skip("JAX not installed")
-
-    f = lambdify([[x, y]], x*x + y, 'numpy')
-    result = f(jax.numpy.array([2.0, 1.0]))
-    assert result == 5
-    assert "jax" in str(type(result))
-
-
-def test_jax_dotproduct():
-    if not jax:
-        skip("JAX not installed")
-
-    A = Matrix([x, y, z])
-    f1 = lambdify([x, y, z], DotProduct(A, A), modules='jax')
-    f2 = lambdify([x, y, z], DotProduct(A, A.T), modules='jax')
-    f3 = lambdify([x, y, z], DotProduct(A.T, A), modules='jax')
-    f4 = lambdify([x, y, z], DotProduct(A, A.T), modules='jax')
-
-    assert f1(1, 2, 3) == \
-        f2(1, 2, 3) == \
-        f3(1, 2, 3) == \
-        f4(1, 2, 3) == \
-        jax.numpy.array([14])
-
-
 def test_lambdify_cse():
-    def no_op_cse(exprs):
-        return (), exprs
-
     def dummy_cse(exprs):
-        from sympy.simplify.cse_main import cse
-        return cse(exprs, symbols=numbered_symbols(cls=Dummy))
+        return (), exprs
 
     def minmem(exprs):
         from sympy.simplify.cse_main import cse_release_variables, cse
@@ -2099,259 +1525,7 @@ def test_lambdify_cse():
     for case in cases:
         if not numpy and case.requires_numpy:
             continue
-        for _cse in [False, True, minmem, no_op_cse, dummy_cse]:
-            f = case.lambdify(cse=_cse)
+        for cse in [False, True, minmem, dummy_cse]:
+            f = case.lambdify(cse=cse)
             result = f(*case.num_args)
             case.assertAllClose(result)
-
-def test_issue_25288():
-    syms = numbered_symbols(cls=Dummy)
-    ok = lambdify(x, [x**2, sin(x**2)], cse=lambda e: cse(e, symbols=syms))(2)
-    assert ok
-
-
-def test_deprecated_set():
-    with warns_deprecated_sympy():
-        lambdify({x, y}, x + y)
-
-def test_issue_13881():
-    if not numpy:
-        skip("numpy not installed.")
-
-    X = MatrixSymbol('X', 3, 1)
-
-    f = lambdify(X, X.T*X, 'numpy')
-    assert f(numpy.array([1, 2, 3])) == 14
-    assert f(numpy.array([3, 2, 1])) == 14
-
-    f = lambdify(X, X*X.T, 'numpy')
-    assert f(numpy.array([1, 2, 3])) == 14
-    assert f(numpy.array([3, 2, 1])) == 14
-
-    f = lambdify(X, (X*X.T)*X, 'numpy')
-    arr1 = numpy.array([[1], [2], [3]])
-    arr2 = numpy.array([[14],[28],[42]])
-
-    assert numpy.array_equal(f(arr1), arr2)
-
-
-def test_23536_lambdify_cse_dummy():
-
-    f = Function('x')(y)
-    g = Function('w')(y)
-    expr = z + (f**4 + g**5)*(f**3 + (g*f)**3)
-    expr = expr.expand()
-    eval_expr = lambdify(((f, g), z), expr, cse=True)
-    ans = eval_expr((1.0, 2.0), 3.0)  # shouldn't raise NameError
-    assert ans == 300.0  # not a list and value is 300
-
-
-class LambdifyDocstringTestCase:
-    SIGNATURE = None
-    EXPR = None
-    SRC = None
-
-    def __init__(self, docstring_limit, expected_redacted):
-        self.docstring_limit = docstring_limit
-        self.expected_redacted = expected_redacted
-
-    @property
-    def expected_expr(self):
-        expr_redacted_msg = "EXPRESSION REDACTED DUE TO LENGTH, (see lambdify's `docstring_limit`)"
-        return self.EXPR if not self.expected_redacted else expr_redacted_msg
-
-    @property
-    def expected_src(self):
-        src_redacted_msg = "SOURCE CODE REDACTED DUE TO LENGTH, (see lambdify's `docstring_limit`)"
-        return self.SRC if not self.expected_redacted else src_redacted_msg
-
-    @property
-    def expected_docstring(self):
-        expected_docstring = (
-            f'Created with lambdify. Signature:\n\n'
-            f'func({self.SIGNATURE})\n\n'
-            f'Expression:\n\n'
-            f'{self.expected_expr}\n\n'
-            f'Source code:\n\n'
-            f'{self.expected_src}\n\n'
-            f'Imported modules:\n\n'
-        )
-        return expected_docstring
-
-    def __len__(self):
-        return len(self.expected_docstring)
-
-    def __repr__(self):
-        return (
-            f'{self.__class__.__name__}('
-            f'docstring_limit={self.docstring_limit}, '
-            f'expected_redacted={self.expected_redacted})'
-        )
-
-
-def test_lambdify_docstring_size_limit_simple_symbol():
-
-    class SimpleSymbolTestCase(LambdifyDocstringTestCase):
-        SIGNATURE = 'x'
-        EXPR = 'x'
-        SRC = (
-            'def _lambdifygenerated(x):\n'
-            '    return x\n'
-        )
-
-    x = symbols('x')
-
-    test_cases = (
-        SimpleSymbolTestCase(docstring_limit=None, expected_redacted=False),
-        SimpleSymbolTestCase(docstring_limit=100, expected_redacted=False),
-        SimpleSymbolTestCase(docstring_limit=1, expected_redacted=False),
-        SimpleSymbolTestCase(docstring_limit=0, expected_redacted=True),
-        SimpleSymbolTestCase(docstring_limit=-1, expected_redacted=True),
-    )
-    for test_case in test_cases:
-        lambdified_expr = lambdify(
-            [x],
-            x,
-            'sympy',
-            docstring_limit=test_case.docstring_limit,
-        )
-        assert lambdified_expr.__doc__ == test_case.expected_docstring
-
-
-def test_lambdify_docstring_size_limit_nested_expr():
-
-    class ExprListTestCase(LambdifyDocstringTestCase):
-        SIGNATURE = 'x, y, z'
-        EXPR = (
-            '[x, [y], z, x**3 + 3*x**2*y + 3*x**2*z + 3*x*y**2 + 6*x*y*z '
-            '+ 3*x*z**2 +...'
-        )
-        SRC = (
-            'def _lambdifygenerated(x, y, z):\n'
-            '    return [x, [y], z, x**3 + 3*x**2*y + 3*x**2*z + 3*x*y**2 '
-            '+ 6*x*y*z + 3*x*z**2 + y**3 + 3*y**2*z + 3*y*z**2 + z**3]\n'
-        )
-
-    x, y, z = symbols('x, y, z')
-    expr = [x, [y], z, ((x + y + z)**3).expand()]
-
-    test_cases = (
-        ExprListTestCase(docstring_limit=None, expected_redacted=False),
-        ExprListTestCase(docstring_limit=200, expected_redacted=False),
-        ExprListTestCase(docstring_limit=50, expected_redacted=True),
-        ExprListTestCase(docstring_limit=0, expected_redacted=True),
-        ExprListTestCase(docstring_limit=-1, expected_redacted=True),
-    )
-    for test_case in test_cases:
-        lambdified_expr = lambdify(
-            [x, y, z],
-            expr,
-            'sympy',
-            docstring_limit=test_case.docstring_limit,
-        )
-        assert lambdified_expr.__doc__ == test_case.expected_docstring
-
-
-def test_lambdify_docstring_size_limit_matrix():
-
-    class MatrixTestCase(LambdifyDocstringTestCase):
-        SIGNATURE = 'x, y, z'
-        EXPR = (
-            'Matrix([[0, x], [x + y + z, x**3 + 3*x**2*y + 3*x**2*z + 3*x*y**2 '
-            '+ 6*x*y*z...'
-        )
-        SRC = (
-            'def _lambdifygenerated(x, y, z):\n'
-            '    return ImmutableDenseMatrix([[0, x], [x + y + z, x**3 '
-            '+ 3*x**2*y + 3*x**2*z + 3*x*y**2 + 6*x*y*z + 3*x*z**2 + y**3 '
-            '+ 3*y**2*z + 3*y*z**2 + z**3]])\n'
-        )
-
-    x, y, z = symbols('x, y, z')
-    expr = Matrix([[S.Zero, x], [x + y + z, ((x + y + z)**3).expand()]])
-
-    test_cases = (
-        MatrixTestCase(docstring_limit=None, expected_redacted=False),
-        MatrixTestCase(docstring_limit=200, expected_redacted=False),
-        MatrixTestCase(docstring_limit=50, expected_redacted=True),
-        MatrixTestCase(docstring_limit=0, expected_redacted=True),
-        MatrixTestCase(docstring_limit=-1, expected_redacted=True),
-    )
-    for test_case in test_cases:
-        lambdified_expr = lambdify(
-            [x, y, z],
-            expr,
-            'sympy',
-            docstring_limit=test_case.docstring_limit,
-        )
-        assert lambdified_expr.__doc__ == test_case.expected_docstring
-
-
-def test_lambdify_empty_tuple():
-    a = symbols("a")
-    expr = ((), (a,))
-    f = lambdify(a, expr)
-    result = f(1)
-    assert result == ((), (1,)), "Lambdify did not handle the empty tuple correctly."
-
-
-def test_assoc_legendre_numerical_evaluation():
-
-    tol = 1e-10
-
-    sympy_result_integer = assoc_legendre(1, 1/2, 0.1).evalf()
-    sympy_result_complex = assoc_legendre(2, 1, 3).evalf()
-    mpmath_result_integer = -0.474572528387641
-    mpmath_result_complex = -25.45584412271571*I
-
-    assert all_close(sympy_result_integer, mpmath_result_integer, tol)
-    assert all_close(sympy_result_complex, mpmath_result_complex, tol)
-
-
-def test_Piecewise():
-
-    modules = [math]
-    if numpy:
-        modules.append('numpy')
-
-    for mod in modules:
-        # test isinf
-        f = lambdify(x, Piecewise((7.0, isinf(x)), (3.0, True)), mod)
-        assert f(+float('inf')) == +7.0
-        assert f(-float('inf')) == +7.0
-        assert f(42.) == 3.0
-
-        f2 = lambdify(x, Piecewise((7.0*sign(x), isinf(x)), (3.0, True)), mod)
-        assert f2(+float('inf')) == +7.0
-        assert f2(-float('inf')) == -7.0
-        assert f2(42.) == 3.0
-
-        # test isnan (gh-26784)
-        g = lambdify(x, Piecewise((7.0, isnan(x)), (3.0, True)), mod)
-        assert g(float('nan')) == 7.0
-        assert g(42.) == 3.0
-
-
-def test_array_symbol():
-    if not numpy:
-        skip("numpy not installed.")
-    a = ArraySymbol('a', (3,))
-    f = lambdify((a), a)
-    assert numpy.all(f(numpy.array([1,2,3])) == numpy.array([1,2,3]))
-
-
-def test_issue_28803_jointrandonsymbol_recursion():
-    """Test that JointRandomSymbol doesn't cause infinite recursion in lambdify."""
-
-    # Used to cause infinite recursion
-    K = MatrixSymbol("K", 4, 4)
-    z = MultivariateNormal("z", [0] * 4, K)
-    a = symbols("a")
-
-    # Should not raise RecursionError
-    lambdify(a, z * a)
-
-
-def test_frac_math():
-    f = lambdify(x, [2*frac(x), -frac(x), frac(x)**2], 'math')
-    assert f(1.75) == [1.5, -0.75, 0.5625]

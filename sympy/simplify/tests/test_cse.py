@@ -1,13 +1,10 @@
-from __future__ import annotations
 from functools import reduce
 import itertools
 from operator import add
 
-from sympy.codegen.matrix_nodes import MatrixSolve
 from sympy.core.add import Add
 from sympy.core.containers import Tuple
-from sympy.core.expr import UnevaluatedExpr
-from sympy.core.function import Derivative, Function
+from sympy.core.function import Function
 from sympy.core.mul import Mul
 from sympy.core.power import Pow
 from sympy.core.relational import Eq
@@ -19,13 +16,11 @@ from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.piecewise import Piecewise
 from sympy.functions.elementary.trigonometric import (cos, sin)
 from sympy.matrices.dense import Matrix
-from sympy.matrices.expressions import Inverse, MatAdd, MatMul, Transpose
 from sympy.polys.rootoftools import CRootOf
 from sympy.series.order import O
-from sympy.simplify.cse_main import cse, cse_to_functions
+from sympy.simplify.cse_main import cse
 from sympy.simplify.simplify import signsimp
 from sympy.tensor.indexed import (Idx, IndexedBase)
-from sympy.tensor.array.expressions import ArraySymbol
 
 from sympy.core.function import count_ops
 from sympy.simplify.cse_opts import sub_pre, sub_post
@@ -248,14 +243,6 @@ def test_issue_6263():
     assert cse(e, optimizations='basic') == ([], [True])
 
 
-def test_issue_25043():
-    c = symbols("c")
-    x = symbols("x0", real=True)
-    cse_expr = cse(c*x**2 + c*(x**4 - x**2))[-1][-1]
-    free = cse_expr.free_symbols
-    assert len(free) == len({i.name for i in free})
-
-
 def test_dont_cse_tuples():
     from sympy.core.function import Subs
     f = Function("f")
@@ -297,87 +284,6 @@ def test_pow_invpow():
         ([(x0, x**(-2))], [x0*(x0 + 1)])
     assert cse(x**(2*y) + x**(-2*y)) == \
         ([(x0, x**(2*y))], [x0 + 1/x0])
-
-
-def test_cse_to_functions():
-    from sympy import Derivative
-    from sympy.simplify.cse_main import cse_to_functions
-
-    f = Function('f')
-    F = Function('x0')
-    expr = f(x)**2 + Derivative(f(x), x)
-    assert cse(expr, postprocess=cse_to_functions) == (
-        [(F(x), f(x))], [F(x)**2 + Derivative(F(x), x)])
-
-    expr = Matrix([[f(x), Derivative(f(x), x)], [f(x)**2, f(x)]])
-    assert cse(expr, postprocess=cse_to_functions) == (
-        [(F(x), f(x))],
-        [Matrix([[F(x), Derivative(F(x), x)], [F(x)**2, F(x)]])])
-
-
-def test_cse_to_functions_dependencies_and_collision():
-    from sympy import Derivative
-    from sympy.simplify.cse_main import cse_to_functions
-
-    x0, x1 = symbols('x0 x1')
-    F0, F1 = Function('x0'), Function('x1')
-    assert cse_to_functions(
-        [(x0, x + y), (x1, x0**2)], [Derivative(x1, x)]) == (
-        [(F0(x), x + y), (F1(x), F0(x)**2)],
-        [Derivative(F1(x), x)])
-
-    existing = F0(x)
-    renamed = Function('x0_')(x)
-    assert cse_to_functions(
-        [(x0, sin(x))], [existing + Derivative(x0, x)]) == (
-        [(renamed, sin(x))],
-        [existing + Derivative(renamed, x)])
-
-
-def test_cse_symbol_like_not_eliminated():
-    # Symbol-like objects are not computations to be extracted by CSE.
-    from sympy import Indexed, MatrixSymbol
-
-    i = Symbol('i')
-    X = ArraySymbol('X', (3,))
-    M = MatrixSymbol('M', 3, 3)
-    for symbol_like in (Indexed('X', i), X[i], M[i, 0]):
-        assert symbol_like.is_symbol
-        assert cse([symbol_like, symbol_like]) == (
-            [], [symbol_like, symbol_like])
-
-
-def test_cse_to_functions_array_derivative():
-    i = Symbol('i')
-    X = ArraySymbol('X', (3,))
-    f = Function('f')
-    expr = f(X[i])**2 + Derivative(f(X[i]), X[i])
-    F = Function('x0')(X[i])
-    replacements, reduced = cse(expr, postprocess=cse_to_functions)
-    assert replacements == [(F, f(X[i]))]
-    assert reduced == [F**2 + Derivative(F, X[i])]
-    assert reduced[0].doit() == reduced[0]
-
-
-def test_cse_to_functions_derivative_argument_order():
-    derivative = Derivative(Function('f')(x, y), (y, 2), x)
-    F = Function('x0')(y, x)
-    assert cse_to_functions([(x0, derivative + z)], [x0]) == (
-        [(F, derivative + z)], [F])
-
-
-def test_cse_to_functions_parameters():
-    f = Function('f')
-    F0, F1 = Function('x0'), Function('x1')
-    assert cse_to_functions(
-        [(x0, y*f(x)), (x1, z + y)], [Derivative(x0 + x1, x)]) == (
-        [(F0(x), y*f(x)), (F1(), z + y)],
-        [Derivative(F0(x) + F1(), x)])
-
-    existing = F0(x)
-    renamed = Function('x0_')()
-    assert cse_to_functions([(x0, y + z)], [existing + x0]) == (
-        [(renamed, y + z)], [existing + renamed])
 
 
 def test_postprocess():
@@ -440,10 +346,6 @@ def test_cse_MatrixSymbol():
     n = symbols('n', integer=True)
     B = MatrixSymbol("B", n, n)
     assert cse(B) == ([], [B])
-
-    assert cse(A[0] * A[0]) == ([], [A[0]*A[0]])
-
-    assert cse(A[0,0]*A[0,1] + A[0,0]*A[0,1]*A[0,2]) == ([(x0, A[0, 0]*A[0, 1])], [x0*A[0, 2] + x0])
 
 def test_cse_MatrixExpr():
     A = MatrixSymbol('A', 3, 3)
@@ -586,7 +488,7 @@ def test_issue_11577():
     def check(eq):
         r, c = cse(eq)
         assert eq.count_ops() >= \
-            len(r) + sum(i[1].count_ops() for i in r) + \
+            len(r) + sum([i[1].count_ops() for i in r]) + \
             count_ops(c)
 
     eq = x**5*y**2 + x**5*y + x**5
@@ -617,7 +519,6 @@ def test_cse_ignore():
     assert not any(y in sub.free_symbols for _, sub in subst2), "Sub-expressions containing y must be ignored"
     assert any(sub - sqrt(x + 1) == 0 for _, sub in subst2), "cse failed to identify sqrt(x + 1) as sub-expression"
 
-
 def test_cse_ignore_issue_15002():
     l = [
         w*exp(x)*exp(-z),
@@ -626,23 +527,6 @@ def test_cse_ignore_issue_15002():
     substs, reduced = cse(l, ignore=(x,))
     rl = [e.subs(reversed(substs)) for e in reduced]
     assert rl == l
-
-
-def test_cse_unevaluated():
-    xp1 = UnevaluatedExpr(x + 1)
-    # This used to cause RecursionError
-    [(x0, ue)], [red] = cse([(-1 - xp1) / (1 - xp1)])
-    if ue == xp1:
-        assert red == (-1 - x0) / (1 - x0)
-    elif ue == -xp1:
-        assert red == (-1 + x0) / (1 + x0)
-    else:
-        msg = f'Expected common subexpression {xp1} or {-xp1}, instead got {ue}'
-        assert False, msg
-
-    p = Pow(x, 1, evaluate=False)
-    assert cse([p, p]) == ([(x0, p)], [x0, x0])
-
 
 def test_cse__performance():
     nexprs, nterms = 3, 20
@@ -661,7 +545,7 @@ def test_cse__performance():
 def test_issue_12070():
     exprs = [x + y, 2 + x + y, x + y + z, 3 + x + y + z]
     subst, red = cse(exprs)
-    assert 6 >= (len(subst) + sum(v.count_ops() for k, v in subst) +
+    assert 6 >= (len(subst) + sum([v.count_ops() for k, v in subst]) +
                  count_ops(red))
 
 
@@ -680,7 +564,6 @@ def test_unevaluated_mul():
     eq = Mul(x + y, x + y, evaluate=False)
     assert cse(eq) == ([(x0, x + y)], [x0**2])
 
-
 def test_cse_release_variables():
     from sympy.simplify.cse_main import cse_release_variables
     _0, _1, _2, _3, _4 = symbols('_:5')
@@ -694,9 +577,7 @@ def test_cse_release_variables():
     (_3, x0/x2 + x1), (_4, x2**x0), (x2, None), (_0, x1),
     (x1, None), (_2, x0), (x0, None), (_1, x)], (_0, _1, _2, _3, _4))
     r.reverse()
-    r = [(s, v) for s, v in r if v is not None]
     assert eqs == [i.subs(r) for i in e]
-
 
 def test_cse_list():
     _cse = lambda x: cse(x, list=False)
@@ -718,130 +599,3 @@ def test_issue_18991():
 def test_unevaluated_Mul():
     m = [Mul(1, 2, evaluate=False)]
     assert cse(m) == ([], m)
-
-
-def test_cse_matrix_expression_inverse():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    x = Inverse(A)
-    cse_expr = cse(x)
-    assert cse_expr == ([], [Inverse(A)])
-
-
-def test_cse_matrix_expression_matmul_inverse():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    b = ImmutableDenseMatrix(symbols('b:2'))
-    x = MatMul(Inverse(A), b)
-    cse_expr = cse(x)
-    assert cse_expr == ([], [x])
-
-
-def test_cse_matrix_negate_matrix():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    x = MatMul(S.NegativeOne, A)
-    cse_expr = cse(x)
-    assert cse_expr == ([], [x])
-
-
-def test_cse_matrix_negate_matmul_not_extracted():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    B = ImmutableDenseMatrix(symbols('B:4')).reshape(2, 2)
-    x = MatMul(S.NegativeOne, A, B)
-    cse_expr = cse(x)
-    assert cse_expr == ([], [x])
-
-
-@XFAIL  # No simplification rule for nested associative operations
-def test_cse_matrix_nested_matmul_collapsed():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    B = ImmutableDenseMatrix(symbols('B:4')).reshape(2, 2)
-    x = MatMul(S.NegativeOne, MatMul(A, B))
-    cse_expr = cse(x)
-    assert cse_expr == ([], [MatMul(S.NegativeOne, A, B)])
-
-
-def test_cse_matrix_optimize_out_single_argument_mul():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    x = MatMul(MatMul(MatMul(A)))
-    cse_expr = cse(x)
-    assert cse_expr == ([], [A])
-
-
-@XFAIL  # Multiple simplification passed not supported in CSE
-def test_cse_matrix_optimize_out_single_argument_mul_combined():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    x = MatAdd(MatMul(MatMul(MatMul(A))), MatMul(MatMul(A)), MatMul(A), A)
-    cse_expr = cse(x)
-    assert cse_expr == ([], [MatMul(4, A)])
-
-
-def test_cse_matrix_optimize_out_single_argument_add():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    x = MatAdd(MatAdd(MatAdd(MatAdd(A))))
-    cse_expr = cse(x)
-    assert cse_expr == ([], [A])
-
-
-@XFAIL  # Multiple simplification passed not supported in CSE
-def test_cse_matrix_optimize_out_single_argument_add_combined():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    x = MatMul(MatAdd(MatAdd(MatAdd(A))), MatAdd(MatAdd(A)), MatAdd(A), A)
-    cse_expr = cse(x)
-    assert cse_expr == ([], [MatMul(4, A)])
-
-
-def test_cse_matrix_expression_matrix_solve():
-    A = ImmutableDenseMatrix(symbols('A:4')).reshape(2, 2)
-    b = ImmutableDenseMatrix(symbols('b:2'))
-    x = MatrixSolve(A, b)
-    cse_expr = cse(x)
-    assert cse_expr == ([], [x])
-
-
-def test_cse_matrix_matrix_expression():
-    X = ImmutableDenseMatrix(symbols('X:4')).reshape(2, 2)
-    y = ImmutableDenseMatrix(symbols('y:2'))
-    b = MatMul(Inverse(MatMul(Transpose(X), X)), Transpose(X), y)
-    cse_expr = cse(b)
-    x0 = MatrixSymbol('x0', 2, 2)
-    reduced_expr_expected = MatMul(Inverse(MatMul(x0, X)), x0, y)
-    assert cse_expr == ([(x0, Transpose(X))], [reduced_expr_expected])
-
-
-def test_cse_matrix_kalman_filter():
-    """Kalman Filter example from Matthew Rocklin's SciPy 2013 talk.
-
-    Talk titled: "Matrix Expressions and BLAS/LAPACK; SciPy 2013 Presentation"
-
-    Video: https://pyvideo.org/scipy-2013/matrix-expressions-and-blaslapack-scipy-2013-pr.html
-
-    Notes
-    =====
-
-    Equations are:
-
-    new_mu = mu + Sigma*H.T * (R + H*Sigma*H.T).I * (H*mu - data)
-           = MatAdd(mu, MatMul(Sigma, Transpose(H), Inverse(MatAdd(R, MatMul(H, Sigma, Transpose(H)))), MatAdd(MatMul(H, mu), MatMul(S.NegativeOne, data))))
-    new_Sigma = Sigma - Sigma*H.T * (R + H*Sigma*H.T).I * H * Sigma
-              = MatAdd(Sigma, MatMul(S.NegativeOne, Sigma, Transpose(H)), Inverse(MatAdd(R, MatMul(H*Sigma*Transpose(H)))), H, Sigma))
-
-    """
-    N = 2
-    mu = ImmutableDenseMatrix(symbols(f'mu:{N}'))
-    Sigma = ImmutableDenseMatrix(symbols(f'Sigma:{N * N}')).reshape(N, N)
-    H = ImmutableDenseMatrix(symbols(f'H:{N * N}')).reshape(N, N)
-    R = ImmutableDenseMatrix(symbols(f'R:{N * N}')).reshape(N, N)
-    data = ImmutableDenseMatrix(symbols(f'data:{N}'))
-    new_mu = MatAdd(mu, MatMul(Sigma, Transpose(H), Inverse(MatAdd(R, MatMul(H, Sigma, Transpose(H)))), MatAdd(MatMul(H, mu), MatMul(S.NegativeOne, data))))
-    new_Sigma = MatAdd(Sigma, MatMul(S.NegativeOne, Sigma, Transpose(H), Inverse(MatAdd(R, MatMul(H, Sigma, Transpose(H)))), H, Sigma))
-    cse_expr = cse([new_mu, new_Sigma])
-    x0 = MatrixSymbol('x0', N, N)
-    x1 = MatrixSymbol('x1', N, N)
-    replacements_expected = [
-        (x0, Transpose(H)),
-        (x1, Inverse(MatAdd(R, MatMul(H, Sigma, x0)))),
-    ]
-    reduced_exprs_expected = [
-        MatAdd(mu, MatMul(Sigma, x0, x1, MatAdd(MatMul(H, mu), MatMul(S.NegativeOne, data)))),
-        MatAdd(Sigma, MatMul(S.NegativeOne, Sigma, x0, x1, H, Sigma)),
-    ]
-    assert cse_expr == (replacements_expected, reduced_exprs_expected)

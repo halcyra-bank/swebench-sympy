@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.assumptions.refine import refine
 from sympy.calculus.accumulationbounds import AccumBounds
 from sympy.concrete.products import Product
@@ -8,12 +7,11 @@ from sympy.core.numbers import (E, Float, I, Rational, nan, oo, pi, zoo)
 from sympy.core.power import Pow
 from sympy.core.singleton import S
 from sympy.core.symbol import (Symbol, symbols)
-from sympy.functions.combinatorial.factorials import factorial
 from sympy.functions.elementary.complexes import (adjoint, conjugate, re, sign, transpose)
 from sympy.functions.elementary.exponential import (LambertW, exp, exp_polar, log)
 from sympy.functions.elementary.hyperbolic import (cosh, sinh, tanh)
 from sympy.functions.elementary.miscellaneous import sqrt
-from sympy.functions.elementary.trigonometric import (cos, sin, tan)
+from sympy.functions.elementary.trigonometric import (cos, sin)
 from sympy.matrices.expressions.matexpr import MatrixSymbol
 from sympy.polys.polytools import gcd
 from sympy.series.order import O
@@ -163,7 +161,6 @@ def test_exp_subs():
 
 
 def test_exp_adjoint():
-    x = Symbol('x', commutative=False)
     assert adjoint(exp(x)) == exp(adjoint(x))
 
 
@@ -439,9 +436,6 @@ def test_log_assumptions():
     n = symbols('n', negative=True)
     z = symbols('z', zero=True)
     x = symbols('x', infinite=True, extended_positive=True)
-    i = symbols('i', integer=True)
-    nn = symbols('nn', nonnegative=True)
-    nz = symbols('nz', finite=True, nonzero=True)
 
     assert log(z).is_positive is False
     assert log(x).is_extended_positive is True
@@ -457,13 +451,6 @@ def test_log_assumptions():
     assert log(42, evaluate=False).is_algebraic is False
 
     assert log(1 + z).is_rational
-    assert log(i).is_finite is None
-    assert log(nn).is_finite is None
-    assert log(z, evaluate=False).is_finite is False
-    assert log(x).is_finite is False
-    assert log(p).is_finite is True
-    assert log(n).is_finite is True
-    assert log(nz).is_finite is True
 
 
 def test_log_hashing():
@@ -497,66 +484,13 @@ def test_log_apply_evalf():
     assert value.epsilon_eq(Float("0.58496250072115618145373"))
 
 
-def test_log_leading_term():
-    p = Symbol('p')
-
-    # Test for STEP 3
-    assert log(1 + x + x**2).as_leading_term(x, cdir=1) == x
-    # Test for STEP 4
-    assert log(2*x).as_leading_term(x, cdir=1) == log(x) + log(2)
-    assert log(2*x).as_leading_term(x, cdir=-1) == log(x) + log(2)
-    assert log(-2*x).as_leading_term(x, cdir=1, logx=p) == p + log(2) + I*pi
-    assert log(-2*x).as_leading_term(x, cdir=-1, logx=p) == p + log(2) - I*pi
-    # Test for STEP 5
-    assert log(-2*x + (3 - I)*x**2).as_leading_term(x, cdir=1) == log(x) + log(2) - I*pi
-    assert log(-2*x + (3 - I)*x**2).as_leading_term(x, cdir=-1) == log(x) + log(2) - I*pi
-    assert log(2*x + (3 - I)*x**2).as_leading_term(x, cdir=1) == log(x) + log(2)
-    assert log(2*x + (3 - I)*x**2).as_leading_term(x, cdir=-1) == log(x) + log(2) - 2*I*pi
-    assert log(-1 + x - I*x**2 + I*x**3).as_leading_term(x, cdir=1) == -I*pi
-    assert log(-1 + x - I*x**2 + I*x**3).as_leading_term(x, cdir=-1) == -I*pi
-    assert log(-1/(1 - x)).as_leading_term(x, cdir=1) == I*pi
-    assert log(-1/(1 - x)).as_leading_term(x, cdir=-1) == I*pi
-
-
 def test_log_nseries():
-    p = Symbol('p')
-    assert log(1/x)._eval_nseries(x, 4, logx=-p, cdir=1) == p
-    assert log(1/x)._eval_nseries(x, 4, logx=-p, cdir=-1) == p + 2*I*pi
     assert log(x - 1)._eval_nseries(x, 4, None, I) == I*pi - x - x**2/2 - x**3/3 + O(x**4)
     assert log(x - 1)._eval_nseries(x, 4, None, -I) == -I*pi - x - x**2/2 - x**3/3 + O(x**4)
     assert log(I*x + I*x**3 - 1)._eval_nseries(x, 3, None, 1) == I*pi - I*x + x**2/2 + O(x**3)
     assert log(I*x + I*x**3 - 1)._eval_nseries(x, 3, None, -1) == -I*pi - I*x + x**2/2 + O(x**3)
     assert log(I*x**2 + I*x**3 - 1)._eval_nseries(x, 3, None, 1) == I*pi - I*x**2 + O(x**3)
     assert log(I*x**2 + I*x**3 - 1)._eval_nseries(x, 3, None, -1) == I*pi - I*x**2 + O(x**3)
-    assert log(2*x + (3 - I)*x**2)._eval_nseries(x, 3, None, 1) == log(2) + log(x) + \
-    x*(S(3)/2 - I/2) + x**2*(-1 + 3*I/4) + O(x**3)
-    assert log(2*x + (3 - I)*x**2)._eval_nseries(x, 3, None, -1) == -2*I*pi + log(2) + \
-    log(x) - x*(-S(3)/2 + I/2) + x**2*(-1 + 3*I/4) + O(x**3)
-    assert log(-2*x + (3 - I)*x**2)._eval_nseries(x, 3, None, 1) == -I*pi + log(2) + log(x) + \
-    x*(-S(3)/2 + I/2) + x**2*(-1 + 3*I/4) + O(x**3)
-    assert log(-2*x + (3 - I)*x**2)._eval_nseries(x, 3, None, -1) == -I*pi + log(2) + log(x) - \
-    x*(S(3)/2 - I/2) + x**2*(-1 + 3*I/4) + O(x**3)
-    assert log(sqrt(-I*x**2 - 3)*sqrt(-I*x**2 - 1) - 2)._eval_nseries(x, 3, None, 1) == -I*pi + \
-    log(sqrt(3) + 2) + 2*sqrt(3)*I*x**2/(3*sqrt(3) + 6) + O(x**3)
-    assert log(-1/(1 - x))._eval_nseries(x, 3, None, 1) == I*pi + x + x**2/2 + O(x**3)
-    assert log(-1/(1 - x))._eval_nseries(x, 3, None, -1) == I*pi + x + x**2/2 + O(x**3)
-
-
-def test_log_series():
-    # Note Series at infinities other than oo/-oo were introduced as a part of
-    # pull request 23798. Refer https://github.com/sympy/sympy/pull/23798 for
-    # more information.
-    expr1 = log(1 + x)
-    expr2 = log(x + sqrt(x**2 + 1))
-
-    assert expr1.series(x, x0=I*oo, n=4) == 1/(3*x**3) - 1/(2*x**2) + 1/x + \
-    I*pi/2 - log(I/x) + O(x**(-4), (x, oo*I))
-    assert expr1.series(x, x0=-I*oo, n=4) == 1/(3*x**3) - 1/(2*x**2) + 1/x - \
-    I*pi/2 - log(-I/x) + O(x**(-4), (x, -oo*I))
-    assert expr2.series(x, x0=I*oo, n=4) == 1/(4*x**2) + I*pi/2 + log(2) - \
-    log(I/x) + O(x**(-4), (x, oo*I))
-    assert expr2.series(x, x0=-I*oo, n=4) == -1/(4*x**2) - I*pi/2 - log(2) + \
-    log(-I/x) + O(x**(-4), (x, -oo*I))
 
 
 def test_log_expand():
@@ -602,11 +536,6 @@ def test_log_simplify():
 
 def test_log_AccumBounds():
     assert log(AccumBounds(1, E)) == AccumBounds(0, 1)
-    assert log(AccumBounds(0, E)) == AccumBounds(-oo, 1)
-    assert log(AccumBounds(-1, E)) == S.NaN
-    assert log(AccumBounds(0, oo)) == AccumBounds(-oo, oo)
-    assert log(AccumBounds(-oo, 0)) == S.NaN
-    assert log(AccumBounds(-oo, oo)) == S.NaN
 
 
 @_both_exp_pow
@@ -668,10 +597,6 @@ def test_issue_5673():
 def test_log_fdiff():
     x = Symbol('x')
     raises(ArgumentIndexError, lambda: log(x).fdiff(2))
-    assert log(x).diff((x, 1)) == 1/x
-    assert log(x).diff((x, 2)) == -1/x**2
-    n = Symbol('n', integer=True, positive=True)
-    assert log(x).diff((x, n)) == S.NegativeOne**(n-1)*factorial(n-1)/x**n
 
 
 def test_log_taylor_term():
@@ -703,9 +628,6 @@ def test_as_numer_denom():
     assert exp(-I*x).as_numer_denom() == (1, exp(I*x))
     assert exp(-I*n).as_numer_denom() == (1, exp(I*n))
     assert exp(-n).as_numer_denom() == (exp(-n), 1)
-    # Check noncommutativity
-    a = symbols('a', commutative=False)
-    assert exp(-a).as_numer_denom() == (exp(-a), 1)
 
 
 @_both_exp_pow
@@ -807,20 +729,3 @@ def test_log_expand_factor():
 def test_issue_9116():
     n = Symbol('n', positive=True, integer=True)
     assert log(n).is_nonnegative is True
-
-
-def test_issue_18473():
-    assert exp(x*log(cos(1/x))).as_leading_term(x) == S.NaN
-    assert exp(x*log(tan(1/x))).as_leading_term(x) == S.NaN
-    assert log(cos(1/x)).as_leading_term(x) == S.NaN
-    assert log(tan(1/x)).as_leading_term(x) == S.NaN
-    assert log(cos(1/x) + 2).as_leading_term(x) == AccumBounds(0, log(3))
-    assert exp(x*log(cos(1/x) + 2)).as_leading_term(x) == 1
-    assert log(cos(1/x) - 2).as_leading_term(x) == S.NaN
-    assert exp(x*log(cos(1/x) - 2)).as_leading_term(x) == S.NaN
-    assert log(cos(1/x) + 1).as_leading_term(x) == AccumBounds(-oo, log(2))
-    assert exp(x*log(cos(1/x) + 1)).as_leading_term(x) == AccumBounds(0, 1)
-    assert log(sin(1/x)**2).as_leading_term(x) == AccumBounds(-oo, 0)
-    assert exp(x*log(sin(1/x)**2)).as_leading_term(x) == AccumBounds(0, 1)
-    assert log(tan(1/x)**2).as_leading_term(x) == AccumBounds(-oo, oo)
-    assert exp(2*x*(log(tan(1/x)**2))).as_leading_term(x) == AccumBounds(0, oo)

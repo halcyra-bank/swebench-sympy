@@ -1,27 +1,21 @@
 """User-friendly public interface to polynomial functions. """
 
-from __future__ import annotations
-
-from typing import TYPE_CHECKING, overload, Literal, Any, cast, Callable
 
 from functools import wraps, reduce
 from operator import mul
-from collections import Counter, defaultdict
 
 from sympy.core import (
     S, Expr, Add, Tuple
 )
 from sympy.core.basic import Basic
-from sympy.core.sorting import default_sort_key
 from sympy.core.decorators import _sympifyit
 from sympy.core.exprtools import Factors, factor_nc, factor_terms
-from sympy.core.evalf import (
-    pure_complex, evalf, fastlog, _evalf_with_bounded_error, quad_to_mpmath)
+from sympy.core.evalf import pure_complex
 from sympy.core.function import Derivative
 from sympy.core.mul import Mul, _keep_coeff
-from sympy.core.intfunc import ilcm
-from sympy.core.numbers import I, Integer, equal_valued, NegativeInfinity
+from sympy.core.numbers import ilcm, I, Integer
 from sympy.core.relational import Relational, Equality
+from sympy.core.sorting import ordered
 from sympy.core.symbol import Dummy, Symbol
 from sympy.core.sympify import sympify, _sympify
 from sympy.core.traversal import preorder_traversal, bottom_up
@@ -56,21 +50,16 @@ from sympy.polys.polyutils import (
 from sympy.polys.rationaltools import together
 from sympy.polys.rootisolation import dup_isolate_real_roots_list
 from sympy.utilities import group, public, filldedent
-from sympy.utilities.exceptions import sympy_deprecation_warning
-from sympy.utilities.iterables import iterable, sift, numbered_symbols
-from sympy.utilities.misc import as_int
+from sympy.utilities.exceptions import SymPyDeprecationWarning
+from sympy.utilities.iterables import iterable, sift
+
 
 # Required to avoid errors
 import sympy.polys
-from sympy.external.mpmath import local_workdps, NoConvergence
 
+import mpmath
+from mpmath.libmp.libhyper import NoConvergence
 
-if TYPE_CHECKING:
-    from sympy.core.basic import Tbasic
-    from sympy.core.expr import Texpr
-    from sympy.polys.domains.domain import Domain
-    from collections.abc import Iterator, Mapping
-    from typing import Self
 
 
 def _polifyit(func):
@@ -78,9 +67,6 @@ def _polifyit(func):
     def wrapper(f, g):
         g = _sympify(g)
         if isinstance(g, Poly):
-            return func(f, g)
-        elif isinstance(g, Integer):
-            g = f.from_expr(g, *f.gens, domain=f.domain)
             return func(f, g)
         elif isinstance(g, Expr):
             try:
@@ -91,16 +77,11 @@ def _polifyit(func):
                 expr_method = getattr(f.as_expr(), func.__name__)
                 result = expr_method(g)
                 if result is not NotImplemented:
-                    sympy_deprecation_warning(
-                        """
-                        Mixing Poly with non-polynomial expressions in binary
-                        operations is deprecated. Either explicitly convert
-                        the non-Poly operand to a Poly with as_poly() or
-                        convert the Poly to an Expr with as_expr().
-                        """,
+                    SymPyDeprecationWarning(
+                        feature="Mixing Poly with non-polynomial expressions in binary operations",
+                        issue=18613,
                         deprecated_since_version="1.6",
-                        active_deprecations_target="deprecated-poly-nonpoly-binary-operations",
-                    )
+                        useinstead="the as_expr or as_poly method to convert types").warn()
                 return result
             else:
                 return func(f, g)
@@ -119,12 +100,6 @@ class Poly(Basic):
 
     Poly is a subclass of Basic rather than Expr but instances can be
     converted to Expr with the :py:meth:`~.Poly.as_expr` method.
-
-    .. deprecated:: 1.6
-
-       Combining Poly with non-Poly objects in binary operations is
-       deprecated. Explicitly convert both objects to either Poly or Expr
-       first. See :ref:`deprecated-poly-nonpoly-binary-operations`.
 
     Examples
     ========
@@ -171,10 +146,7 @@ class Poly(Basic):
     is_Poly = True
     _op_priority = 10.001
 
-    rep: DMP
-    gens: tuple[Expr, ...]
-
-    def __new__(cls, rep, *gens, **args) -> Self:
+    def __new__(cls, rep, *gens, **args):
         """Create a new polynomial instance out of something useful. """
         opt = options.build_options(gens, args)
 
@@ -189,7 +161,7 @@ class Poly(Basic):
             else:
                 return cls._from_list(list(rep), opt)
         else:
-            rep = sympify(rep, evaluate=type(rep) is not str) # type: ignore
+            rep = sympify(rep)
 
             if rep.is_Poly:
                 return cls._from_poly(rep, opt)
@@ -231,18 +203,8 @@ class Poly(Basic):
     def _hashable_content(self):
         return (self.rep,) + self.gens
 
-    if TYPE_CHECKING:
-
-        @overload
-        def xreplace(self, rule: Mapping[Texpr, Expr]) -> Self: ...
-        @overload
-        def xreplace(self, rule: Mapping[Tbasic, Basic]) -> Basic: ...
-
-        def xreplace(self, rule: Mapping[Tbasic, Basic]) -> Basic:
-            ...
-
     @classmethod
-    def from_dict(cls, rep: dict[tuple[int, ...], Any] | dict[int, Any], *gens, **args):
+    def from_dict(cls, rep, *gens, **args):
         """Construct a polynomial from a ``dict``. """
         opt = options.build_options(gens, args)
         return cls._from_dict(rep, opt)
@@ -266,7 +228,7 @@ class Poly(Basic):
         return cls._from_expr(rep, opt)
 
     @classmethod
-    def _from_dict(cls, rep: dict[tuple[int, ...], Any] | dict[int, Any], opt):
+    def _from_dict(cls, rep, opt):
         """Construct a polynomial from a ``dict``. """
         gens = opt.gens
 
@@ -278,22 +240,12 @@ class Poly(Basic):
         domain = opt.domain
 
         if domain is None:
-            domain, rep_d = construct_domain(rep, opt=opt)
+            domain, rep = construct_domain(rep, opt=opt)
         else:
-            convert = domain.convert
-            rep_d = {monom: convert(coeff) for monom, coeff in rep.items()}
+            for monom, coeff in rep.items():
+                rep[monom] = domain.convert(coeff)
 
-        # rep_d could be dict[tuple[int, ...], Er] or dict[int, Er]
-        n = None
-        for n in rep_d: # type: ignore
-            break
-
-        if isinstance(n, int):
-            raw_dict = cast(dict[int, Any], rep_d)
-            return cls.new(DMP.from_raw_dict(raw_dict, domain), *gens)
-        else:
-            multi_dict = cast(dict[tuple[int, ...], Any], rep_d)
-            return cls.new(DMP.from_dict(multi_dict, level, domain), *gens)
+        return cls.new(DMP.from_dict(rep, level, domain), *gens)
 
     @classmethod
     def _from_list(cls, rep, opt):
@@ -470,7 +422,12 @@ class Poly(Basic):
         """Return one polynomial with ``self``'s properties. """
         return self.new(self.rep.one(self.rep.lev, self.rep.dom), *self.gens)
 
-    def unify(f, g: Poly | Expr | complex) -> tuple[Poly, Poly]:
+    @property
+    def unit(self):
+        """Return unit polynomial with ``self``'s properties. """
+        return self.new(self.rep.unit(self.rep.lev, self.rep.dom), *self.gens)
+
+    def unify(f, g):
         """
         Make ``f`` and ``g`` belong to the same domain.
 
@@ -498,21 +455,19 @@ class Poly(Basic):
         _, per, F, G = f._unify(g)
         return per(F), per(G)
 
-    def _unify(f, g: Poly | Expr | complex) -> tuple[Domain, Callable[[DMP], Poly], DMP, DMP]:
-        gs = cast('Poly | Expr', sympify(g))
+    def _unify(f, g):
+        g = sympify(g)
 
-        if not isinstance(gs, Poly):
+        if not g.is_Poly:
             try:
-                g_coeff = f.rep.dom.from_sympy(gs)
+                return f.rep.dom, f.per, f.rep, f.rep.per(f.rep.dom.from_sympy(g))
             except CoercionFailed:
-                raise UnificationFailed("Cannot unify %s with %s" % (f, gs))
-            else:
-                return f.rep.dom, f.per, f.rep, f.rep.ground_new(g_coeff)
+                raise UnificationFailed("Cannot unify %s with %s" % (f, g))
 
-        if isinstance(f.rep, DMP) and isinstance(gs.rep, DMP):
-            gens = _unify_gens(f.gens, gs.gens)
+        if isinstance(f.rep, DMP) and isinstance(g.rep, DMP):
+            gens = _unify_gens(f.gens, g.gens)
 
-            dom, lev = f.rep.dom.unify(gs.rep.dom, gens), len(gens) - 1
+            dom, lev = f.rep.dom.unify(g.rep.dom, gens), len(gens) - 1
 
             if f.gens != gens:
                 f_monoms, f_coeffs = _dict_reorder(
@@ -521,22 +476,22 @@ class Poly(Basic):
                 if f.rep.dom != dom:
                     f_coeffs = [dom.convert(c, f.rep.dom) for c in f_coeffs]
 
-                F = DMP.from_dict(dict(list(zip(f_monoms, f_coeffs))), lev, dom)
+                F = DMP(dict(list(zip(f_monoms, f_coeffs))), dom, lev)
             else:
                 F = f.rep.convert(dom)
 
-            if gs.gens != gens:
+            if g.gens != gens:
                 g_monoms, g_coeffs = _dict_reorder(
-                    gs.rep.to_dict(), gs.gens, gens)
+                    g.rep.to_dict(), g.gens, gens)
 
-                if gs.rep.dom != dom:
-                    g_coeffs = [dom.convert(c, gs.rep.dom) for c in g_coeffs]
+                if g.rep.dom != dom:
+                    g_coeffs = [dom.convert(c, g.rep.dom) for c in g_coeffs]
 
-                G = DMP.from_dict(dict(list(zip(g_monoms, g_coeffs))), lev, dom)
+                G = DMP(dict(list(zip(g_monoms, g_coeffs))), dom, lev)
             else:
-                G = gs.rep.convert(dom)
+                G = g.rep.convert(dom)
         else:
-            raise UnificationFailed("Cannot unify %s with %s" % (f, gs))
+            raise UnificationFailed("Cannot unify %s with %s" % (f, g))
 
         cls = f.__class__
 
@@ -551,18 +506,7 @@ class Poly(Basic):
 
         return dom, per, F, G
 
-    @overload
-    def per(
-        f, rep: DMP, gens: tuple[Expr, ...] | None = None, *, remove: int
-    ) -> Poly | Expr: ...
-    @overload
-    def per(
-        f, rep: DMP, gens: tuple[Expr, ...] | None = None, remove: None = None
-    ) -> Poly: ...
-
-    def per(
-        f, rep: DMP, gens: tuple[Expr, ...] | None = None, remove: int | None = None
-    ) -> Poly | Expr:
+    def per(f, rep, gens=None, remove=None):
         """
         Create a Poly out of the given representation.
 
@@ -666,7 +610,11 @@ class Poly(Basic):
 
         """
         J, new = f.rep.exclude()
-        gens = [gen for j, gen in enumerate(f.gens) if j not in J]
+        gens = []
+
+        for j in range(len(f.gens)):
+            if j not in J:
+                gens.append(f.gens[j])
 
         return f.per(new, gens=gens)
 
@@ -733,7 +681,7 @@ class Poly(Basic):
 
         rep = dict(list(zip(*_dict_reorder(f.rep.to_dict(), f.gens, gens))))
 
-        return f.per(DMP.from_dict(rep, len(gens) - 1, f.rep.dom), gens=gens)
+        return f.per(DMP(rep, f.rep.dom, len(gens) - 1), gens=gens)
 
     def ltrim(f, gen):
         """
@@ -1904,7 +1852,7 @@ class Poly(Basic):
                 raise PolynomialError(
                     "a valid generator expected, got %s" % gen)
 
-    def degree(f, gen: int = 0) -> int | NegativeInfinity:
+    def degree(f, gen=0):
         """
         Returns degree of ``f`` in ``x_j``.
 
@@ -1927,14 +1875,11 @@ class Poly(Basic):
         j = f._gen_to_level(gen)
 
         if hasattr(f.rep, 'degree'):
-            d = f.rep.degree(j)
-            if d < 0:
-                return S.NegativeInfinity
-            return d
+            return f.rep.degree(j)
         else:  # pragma: no cover
             raise OperationNotSupported(f, 'degree')
 
-    def degree_list(f) -> tuple[int | NegativeInfinity, ...]:
+    def degree_list(f):
         """
         Returns a list of degrees of ``f``.
 
@@ -1949,12 +1894,11 @@ class Poly(Basic):
 
         """
         if hasattr(f.rep, 'degree_list'):
-            degrees = f.rep.degree_list()
-            return tuple(d if d >= 0 else S.NegativeInfinity for d in degrees)
+            return f.rep.degree_list()
         else:  # pragma: no cover
             raise OperationNotSupported(f, 'degree_list')
 
-    def total_degree(f) -> int | NegativeInfinity:
+    def total_degree(f):
         """
         Returns the total degree of ``f``.
 
@@ -1971,8 +1915,7 @@ class Poly(Basic):
 
         """
         if hasattr(f.rep, 'total_degree'):
-            d = f.rep.total_degree()
-            return d if d >= 0 else S.NegativeInfinity
+            return f.rep.total_degree()
         else:  # pragma: no cover
             raise OperationNotSupported(f, 'total_degree')
 
@@ -2164,11 +2107,7 @@ class Poly(Basic):
         if hasattr(f.rep, 'nth'):
             if len(N) != len(f.gens):
                 raise ValueError('exponent of each generator must be specified')
-            for n in N:
-                if isinstance(n, int):
-                    continue
-                raise TypeError('expecting integer exponent(s), got %s' % n)
-            result = f.rep.nth(*N)
+            result = f.rep.nth(*list(map(int, N)))
         else:  # pragma: no cover
             raise OperationNotSupported(f, 'nth')
 
@@ -2409,7 +2348,7 @@ class Poly(Basic):
             rep = f.rep
 
             for spec in specs:
-                if isinstance(spec, tuple):
+                if type(spec) is tuple:
                     gen, m = spec
                 else:
                     gen, m = spec, 1
@@ -2447,7 +2386,7 @@ class Poly(Basic):
             rep = f.rep
 
             for spec in specs:
-                if isinstance(spec, tuple):
+                if type(spec) is tuple:
                     gen, m = spec
                 else:
                     gen, m = spec, 1
@@ -2621,7 +2560,7 @@ class Poly(Basic):
 
         return per(s), per(t), per(h)
 
-    def invert(f, g: Poly, auto: bool = True) -> Poly:
+    def invert(f, g, auto=True):
         """
         Invert ``f`` modulo ``g`` when possible.
 
@@ -2652,7 +2591,7 @@ class Poly(Basic):
 
         return per(result)
 
-    def revert(f, n: int) -> Poly:
+    def revert(f, n):
         """
         Compute ``f**(-1)`` mod ``x**n``.
 
@@ -2948,7 +2887,7 @@ class Poly(Basic):
 
         return per(h), per(cff), per(cfg)
 
-    def gcd(f, g: Poly | Expr | complex) -> Poly:
+    def gcd(f, g):
         """
         Returns the polynomial GCD of ``f`` and ``g``.
 
@@ -2971,7 +2910,7 @@ class Poly(Basic):
 
         return per(result)
 
-    def lcm(f, g: Poly | Expr | complex) -> Poly:
+    def lcm(f, g):
         """
         Returns polynomial LCM of ``f`` and ``g``.
 
@@ -2994,7 +2933,7 @@ class Poly(Basic):
 
         return per(result)
 
-    def trunc(f, p: Expr | int) -> Poly:
+    def trunc(f, p):
         """
         Reduce ``f`` modulo a constant ``p``.
 
@@ -3017,7 +2956,7 @@ class Poly(Basic):
 
         return f.per(result)
 
-    def monic(self, auto: bool = True) -> Poly:
+    def monic(self, auto=True):
         """
         Divides all coefficients by ``LC(f)``.
 
@@ -3088,7 +3027,7 @@ class Poly(Basic):
 
         return f.rep.dom.to_sympy(cont), f.per(result)
 
-    def compose(f, g: Poly | Expr) -> Poly:
+    def compose(f, g):
         """
         Computes the functional composition of ``f`` and ``g``.
 
@@ -3111,7 +3050,7 @@ class Poly(Basic):
 
         return per(result)
 
-    def decompose(f) -> list[Poly]:
+    def decompose(f):
         """
         Computes a functional decomposition of ``f``.
 
@@ -3132,7 +3071,7 @@ class Poly(Basic):
 
         return list(map(f.per, result))
 
-    def shift(f, a: Expr) -> Poly:
+    def shift(f, a):
         """
         Efficiently compute Taylor shift ``f(x + a)``.
 
@@ -3145,35 +3084,15 @@ class Poly(Basic):
         >>> Poly(x**2 - 2*x + 1, x).shift(2)
         Poly(x**2 + 2*x + 1, x, domain='ZZ')
 
-        See Also
-        ========
-
-        shift_list: Analogous method for multivariate polynomials.
         """
-        return f.per(f.rep.shift(a))
+        if hasattr(f.rep, 'shift'):
+            result = f.rep.shift(a)
+        else:  # pragma: no cover
+            raise OperationNotSupported(f, 'shift')
 
-    def shift_list(f, a: list[Expr]) -> Poly:
-        """
-        Efficiently compute Taylor shift ``f(X + A)``.
+        return f.per(result)
 
-        Examples
-        ========
-
-        >>> from sympy import Poly
-        >>> from sympy.abc import x, y
-
-        >>> Poly(x*y, [x,y]).shift_list([1, 2]) == Poly((x+1)*(y+2), [x,y])
-        True
-
-        See Also
-        ========
-
-        shift: Analogous method for univariate polynomials.
-        """
-        return f.per(f.rep.shift_list(a))
-
-    def transform(f, p: Poly, q: Poly) -> Poly:
-
+    def transform(f, p, q):
         """
         Efficiently evaluate the functional transformation ``q**n * f(p/q)``.
 
@@ -3303,7 +3222,7 @@ class Poly(Basic):
         >>> s, f, r = Poly(x**2 + 1, x, extension=[sqrt(3)]).sqf_norm()
 
         >>> s
-        [1]
+        1
         >>> f
         Poly(x**2 - 2*sqrt(3)*x + 4, x, domain='QQ<sqrt(3)>')
         >>> r
@@ -3400,7 +3319,7 @@ class Poly(Basic):
 
         return [(f.per(g), k) for g, k in factors]
 
-    def factor_list(f) -> tuple[Expr, list[tuple[Poly, int]]]:
+    def factor_list(f):
         """
         Returns a list of irreducible factors of ``f``.
 
@@ -3421,10 +3340,7 @@ class Poly(Basic):
             try:
                 coeff, factors = f.rep.factor_list()
             except DomainError:
-                if f.degree() == 0:
-                    return f.as_expr(), []
-                else:
-                    return S.One, [(f, 1)]
+                return S.One, [(f, 1)]
         else:  # pragma: no cover
             raise OperationNotSupported(f, 'factor_list')
 
@@ -3666,8 +3582,6 @@ class Poly(Basic):
         """
         Return a list of real roots with multiplicities.
 
-        See :func:`real_roots` for more explanation.
-
         Examples
         ========
 
@@ -3678,6 +3592,7 @@ class Poly(Basic):
         [-1/2, 2, 2]
         >>> Poly(x**3 + x + 1).real_roots()
         [CRootOf(x**3 + x + 1, 0)]
+
         """
         reals = sympy.polys.rootoftools.CRootOf.real_roots(f, radicals=radicals)
 
@@ -3686,22 +3601,9 @@ class Poly(Basic):
         else:
             return group(reals, multiple=False)
 
-    @overload
-    def all_roots(
-        f, multiple: Literal[True] = True, radicals: bool = True
-    ) -> list[Expr]: ...
-    @overload
-    def all_roots(
-        f, multiple: Literal[False], *, radicals: bool = True
-    ) -> list[tuple[Expr, int]]: ...
-
-    def all_roots(
-        f, multiple: bool = True, radicals: bool = True
-    ) -> list[Expr] | list[tuple[Expr, int]]:
+    def all_roots(f, multiple=True, radicals=True):
         """
         Return a list of real and complex roots with multiplicities.
-
-        See :func:`all_roots` for more explanation.
 
         Examples
         ========
@@ -3749,6 +3651,7 @@ class Poly(Basic):
         [-1.73205080756887729352744634151, 1.73205080756887729352744634151]
 
         """
+        from sympy.functions.elementary.complexes import sign
         if f.is_multivariate:
             raise MultivariatePolynomialError(
                 "Cannot compute numerical roots of %s" % f)
@@ -3766,41 +3669,40 @@ class Poly(Basic):
             fac = ilcm(*denoms)
             coeffs = [int(coeff*fac) for coeff in f.all_coeffs()]
         else:
-            coeffs = [coeff.evalf(n=n).as_real_imag() for coeff in f.all_coeffs()]
-            with local_workdps(n) as ctx:
-                try:
-                    coeffs = [ctx.mpc(*coeff) for coeff in coeffs]
-                except TypeError:
-                    raise DomainError("Numerical domain expected, got %s" % f.rep.dom)
-
-        from sympy.functions.elementary.complexes import sign
-        opts = {'maxsteps': maxsteps, 'cleanup': cleanup, 'error': False}
-
-        # mpmath 1.4 deprecates calling polyroots without the 'asc' argument
-        # and apparently prefers asc=True which reverses the order compared to
-        # default behaviour for mpmath < 1.4.
-        from mpmath import __version__ as mpver
-        if not any(mpver.startswith(prefix) for prefix in ('0.', '1.0.', '1.1.', '1.2.', '1.3.')):
-            # This should be the code when mpmath 1.4.0 is the minimum version:
-            opts['asc'] = True
-            coeffs = coeffs[::-1]
-
-        for prec in [f.degree()*10, f.degree()*15]:
+            coeffs = [coeff.evalf(n=n).as_real_imag()
+                    for coeff in f.all_coeffs()]
             try:
-                with local_workdps(n) as ctx:
-                    roots = ctx.polyroots(coeffs, **opts, extraprec=prec)
-                    # Mpmath puts real roots first, then complex ones (as does
-                    # all_roots) so we make sure this convention holds here,
-                    # too.
-                    key = lambda r: (1 if r.imag else 0, r.real, abs(r.imag), sign(r.imag))
-                    roots = [sympify(r) for r in sorted(roots, key=key)]
-                    break
-            except NoConvergence:
-                continue
-        else:
-            msg = 'convergence to root failed; try n < %s or maxsteps > %s'
-            raise NoConvergence(msg % (n, maxsteps))
+                coeffs = [mpmath.mpc(*coeff) for coeff in coeffs]
+            except TypeError:
+                raise DomainError("Numerical domain expected, got %s" % \
+                        f.rep.dom)
 
+        dps = mpmath.mp.dps
+        mpmath.mp.dps = n
+
+        try:
+            # We need to add extra precision to guard against losing accuracy.
+            # 10 times the degree of the polynomial seems to work well.
+            roots = mpmath.polyroots(coeffs, maxsteps=maxsteps,
+                    cleanup=cleanup, error=False, extraprec=f.degree()*10)
+
+            # Mpmath puts real roots first, then complex ones (as does all_roots)
+            # so we make sure this convention holds here, too.
+            roots = list(map(sympify,
+                sorted(roots, key=lambda r: (1 if r.imag else 0, r.real, abs(r.imag), sign(r.imag)))))
+        except NoConvergence:
+            try:
+                # If roots did not converge try again with more extra precision.
+                roots = mpmath.polyroots(coeffs, maxsteps=maxsteps,
+                    cleanup=cleanup, error=False, extraprec=f.degree()*15)
+                roots = list(map(sympify,
+                    sorted(roots, key=lambda r: (1 if r.imag else 0, r.real, abs(r.imag), sign(r.imag)))))
+            except NoConvergence:
+                raise NoConvergence(
+                    'convergence to root failed; try n < %s or maxsteps > %s' % (
+                    n, maxsteps))
+        finally:
+            mpmath.mp.dps = dps
 
         return roots
 
@@ -3871,209 +3773,6 @@ class Poly(Basic):
 
         return r.replace(t, x)
 
-    def which_real_roots(f, candidates):
-        """
-        Find roots of a square-free polynomial ``f`` from ``candidates``.
-
-        Explanation
-        ===========
-
-        If ``f`` is a square-free polynomial and ``candidates`` is a superset
-        of the roots of ``f``, then ``f.which_real_roots(candidates)`` returns a
-        list containing exactly the set of roots of ``f``. The domain must be
-        :ref:`ZZ`, :ref:`QQ`, or :ref:`QQ(a)` and``f`` must be univariate and
-        square-free.
-
-        The list ``candidates`` must be a superset of the real roots of ``f``
-        and ``f.which_real_roots(candidates)`` returns the set of real roots
-        of ``f``. The output preserves the order of the order of ``candidates``.
-
-        Examples
-        ========
-
-        >>> from sympy import Poly, sqrt
-        >>> from sympy.abc import x
-
-        >>> f = Poly(x**4 - 1)
-        >>> f.which_real_roots([-1, 1, 0, -2, 2])
-        [-1, 1]
-        >>> f.which_real_roots([-1, 1, 1, 1, 1])
-        [-1, 1]
-
-        This method is useful as lifting to rational coefficients
-        produced extraneous roots, which we can filter out with
-        this method.
-
-        >>> f = Poly(sqrt(2)*x**3 + x**2 - 1, x, extension=True)
-        >>> f.lift()
-        Poly(-2*x**6 + x**4 - 2*x**2 + 1, x, domain='QQ')
-        >>> f.lift().real_roots()
-        [-sqrt(2)/2, sqrt(2)/2]
-        >>> f.which_real_roots(f.lift().real_roots())
-        [sqrt(2)/2]
-
-        This procedure is already done internally when calling
-        `.real_roots()` on a polynomial with algebraic coefficients.
-
-        >>> f.real_roots()
-        [sqrt(2)/2]
-
-        See Also
-        ========
-
-        same_root
-        which_all_roots
-        """
-        if f.is_multivariate:
-            raise MultivariatePolynomialError(
-                "Must be a univariate polynomial")
-
-        dom = f.get_domain()
-
-        if not (dom.is_ZZ or dom.is_QQ or dom.is_AlgebraicField):
-            raise NotImplementedError(
-                "root counting not supported over %s" % dom)
-
-        return f._which_roots(candidates, f.count_roots())
-
-    def which_all_roots(f, candidates):
-        """
-        Find roots of a square-free polynomial ``f`` from ``candidates``.
-
-        Explanation
-        ===========
-
-        If ``f`` is a square-free polynomial and ``candidates`` is a superset
-        of the roots of ``f``, then ``f.which_all_roots(candidates)`` returns a
-        list containing exactly the set of roots of ``f``. The polynomial``f``
-        must be univariate and square-free.
-
-        The list ``candidates`` must be a superset of the complex roots of
-        ``f`` and ``f.which_all_roots(candidates)`` returns exactly the
-        set of all complex roots of ``f``. The output preserves the order of
-        the order of ``candidates``.
-
-        Examples
-        ========
-
-        >>> from sympy import Poly, I
-        >>> from sympy.abc import x
-
-        >>> f = Poly(x**4 - 1)
-        >>> f.which_all_roots([-1, 1, -I, I, 0])
-        [-1, 1, -I, I]
-        >>> f.which_all_roots([-1, 1, -I, I, I, I])
-        [-1, 1, -I, I]
-
-        This method is useful as lifting to rational coefficients
-        produced extraneous roots, which we can filter out with
-        this method.
-
-        >>> f = Poly(x**2 + I*x - 1, x, extension=True)
-        >>> f.lift()
-        Poly(x**4 - x**2 + 1, x, domain='ZZ')
-        >>> f.lift().all_roots()
-        [CRootOf(x**4 - x**2 + 1, 0),
-        CRootOf(x**4 - x**2 + 1, 1),
-        CRootOf(x**4 - x**2 + 1, 2),
-        CRootOf(x**4 - x**2 + 1, 3)]
-        >>> f.which_all_roots(f.lift().all_roots())
-        [CRootOf(x**4 - x**2 + 1, 0), CRootOf(x**4 - x**2 + 1, 2)]
-
-        This procedure is already done internally when calling
-        `.all_roots()` on a polynomial with algebraic coefficients,
-        or polynomials with Gaussian domains.
-
-        >>> f.all_roots()
-        [CRootOf(x**4 - x**2 + 1, 0), CRootOf(x**4 - x**2 + 1, 2)]
-
-        See Also
-        ========
-
-        same_root
-        which_real_roots
-        """
-        if f.is_multivariate:
-            raise MultivariatePolynomialError(
-                "Must be a univariate polynomial")
-
-        return f._which_roots(candidates, f.degree())
-
-    def _which_roots(f, candidates, num_roots):
-        fe = f.as_expr()
-        x = f.gens[0]
-        prec = 10
-        candidates = list(Counter(candidates).keys())
-
-        while len(candidates) > num_roots:
-            potential_candidates = []
-            for r in candidates:
-                # If f(r) != 0 then f(r).evalf() gives a float/complex with precision.
-                f_r = fe.xreplace({x: r}).evalf(prec, maxn=2*prec)
-                if abs(f_r)._prec < 2:
-                    potential_candidates.append(r)
-
-            candidates = potential_candidates
-            prec *= 2
-
-        return candidates
-
-    def same_root(f, a, b):
-        """
-        Decide whether two roots of this polynomial are equal.
-
-        Examples
-        ========
-
-        >>> from sympy import Poly, cyclotomic_poly, exp, I, pi
-        >>> f = Poly(cyclotomic_poly(5))
-        >>> r0 = exp(2*I*pi/5)
-        >>> indices = [i for i, r in enumerate(f.all_roots()) if f.same_root(r, r0)]
-        >>> print(indices)
-        [3]
-
-        Raises
-        ======
-
-        DomainError
-            If the domain of the polynomial is not :ref:`ZZ`, :ref:`QQ`,
-            :ref:`RR`, or :ref:`CC`.
-        MultivariatePolynomialError
-            If the polynomial is not univariate.
-        PolynomialError
-            If the polynomial is of degree < 2.
-
-        See Also
-        ========
-
-        which_real_roots
-        which_all_roots
-        """
-        if f.is_multivariate:
-            raise MultivariatePolynomialError(
-                "Must be a univariate polynomial")
-
-        dom_delta_sq = f.rep.mignotte_sep_bound_squared()
-        delta_sq = f.domain.get_field().to_sympy(dom_delta_sq)
-        # We have delta_sq = delta**2, where delta is a lower bound on the
-        # minimum separation between any two roots of this polynomial.
-        # Let eps = delta/3, and define eps_sq = eps**2 = delta**2/9.
-        eps_sq = delta_sq / 9
-
-        r, _, _, _ = evalf(1/eps_sq, 1, {})
-        n = fastlog(r)
-        # Then 2^n > 1/eps**2.
-        m = (n // 2) + (n % 2)
-        # Then 2^(-m) < eps.
-        ev = lambda x: quad_to_mpmath(_evalf_with_bounded_error(x, m=m))
-
-        # Then for any complex numbers a, b we will have
-        # |a - ev(a)| < eps and |b - ev(b)| < eps.
-        # So if |ev(a) - ev(b)|**2 < eps**2, then
-        # |ev(a) - ev(b)| < eps, hence |a - b| < 3*eps = delta.
-        A, B = ev(a), ev(b)
-        return (A.real - B.real)**2 + (A.imag - B.imag)**2 < eps_sq
-
     def cancel(f, g, include=False):
         """
         Cancel common factors in a rational function ``f/g``.
@@ -4110,181 +3809,6 @@ class Poly(Basic):
             return cp/cq, per(p), per(q)
         else:
             return tuple(map(per, result))
-
-    def make_monic_over_integers_by_scaling_roots(f):
-        """
-        Turn any univariate polynomial over :ref:`QQ` or :ref:`ZZ` into a monic
-        polynomial over :ref:`ZZ`, by scaling the roots as necessary.
-
-        Explanation
-        ===========
-
-        This operation can be performed whether or not *f* is irreducible; when
-        it is, this can be understood as determining an algebraic integer
-        generating the same field as a root of *f*.
-
-        Examples
-        ========
-
-        >>> from sympy import Poly, S
-        >>> from sympy.abc import x
-        >>> f = Poly(x**2/2 + S(1)/4 * x + S(1)/8, x, domain='QQ')
-        >>> f.make_monic_over_integers_by_scaling_roots()
-        (Poly(x**2 + 2*x + 4, x, domain='ZZ'), 4)
-
-        Returns
-        =======
-
-        Pair ``(g, c)``
-            g is the polynomial
-
-            c is the integer by which the roots had to be scaled
-
-        """
-        if not f.is_univariate or f.domain not in [ZZ, QQ]:
-            raise ValueError('Polynomial must be univariate over ZZ or QQ.')
-        if f.is_monic and f.domain == ZZ:
-            return f, ZZ.one
-        else:
-            fm = f.monic()
-            c, _ = fm.clear_denoms()
-            return fm.transform(Poly(fm.gen), c).to_ring(), c
-
-    def galois_group(f, by_name=False, max_tries=30, randomize=False):
-        """
-        Compute the Galois group of this polynomial.
-
-        Examples
-        ========
-
-        >>> from sympy import Poly
-        >>> from sympy.abc import x
-        >>> f = Poly(x**4 - 2)
-        >>> G, _ = f.galois_group(by_name=True)
-        >>> print(G)
-        S4TransitiveSubgroups.D4
-
-        See Also
-        ========
-
-        sympy.polys.numberfields.galoisgroups.galois_group
-
-        """
-        from sympy.polys.numberfields.galoisgroups import (
-            _galois_group_degree_3, _galois_group_degree_4_lookup,
-            _galois_group_degree_5_lookup_ext_factor,
-            _galois_group_degree_6_lookup,
-        )
-        if (not f.is_univariate
-            or not f.is_irreducible
-            or f.domain not in [ZZ, QQ]
-        ):
-            raise ValueError('Polynomial must be irreducible and univariate over ZZ or QQ.')
-        gg = {
-            3: _galois_group_degree_3,
-            4: _galois_group_degree_4_lookup,
-            5: _galois_group_degree_5_lookup_ext_factor,
-            6: _galois_group_degree_6_lookup,
-        }
-        max_supported = max(gg.keys())
-        n = f.degree()
-        if n > max_supported:
-            raise ValueError(f"Only polynomials up to degree {max_supported} are supported.")
-        elif n < 1:
-            raise ValueError("Constant polynomial has no Galois group.")
-        elif n == 1:
-            from sympy.combinatorics.galois import S1TransitiveSubgroups
-            name, alt = S1TransitiveSubgroups.S1, True
-        elif n == 2:
-            from sympy.combinatorics.galois import S2TransitiveSubgroups
-            name, alt = S2TransitiveSubgroups.S2, False
-        else:
-            g, _ = f.make_monic_over_integers_by_scaling_roots()
-            name, alt = gg[n](g, max_tries=max_tries, randomize=randomize)
-        G = name if by_name else name.get_perm_group()
-        return G, alt
-
-    def hurwitz_conditions(f):
-        """
-        Compute the conditions that ensure ``f`` is a Hurwitz polynomial of
-        full degree.
-
-        Explanation
-        ===========
-
-        Returns expressions ``[e1, e2, ...]`` such that the leading coefficient
-        is nonzero and all roots of the polynomial have strictly negative real
-        part if and only if ``ei > 0`` for all ``i``.
-
-        Note
-        ====
-
-        If you need a fast computation of the conditions, consider using the
-        domain ``EXRAW``. Conditions may be less simplified, but the computation
-        will be a lot faster.
-
-        Examples
-        ========
-
-        >>> from sympy import symbols, Poly, reduce_inequalities
-        >>> x, k = symbols("x k")
-        >>> p3 = Poly(x**3 + x**2 + 2*k*x + 1 - k, x)
-        >>> conditions = p3.hurwitz_conditions()
-        >>> conditions
-        [1, 3*k - 1, 1 - k]
-        >>> reduce_inequalities([c > 0 for c in conditions])
-        (1/3 < k) & (k < 1)
-
-        References
-        ==========
-
-        .. [1] G. Meinsma: Elementary proof of the Routh-Hurwitz test.
-               Systems & Control Letters, Volume 25, Issue 4, 1995, Pages 237-242,
-               https://courses.washington.edu/mengr471/resources/Routh_Hurwitz_Proof.pdf
-
-
-        """
-        conds = f.rep.hurwitz_conditions()
-        return [f.domain.to_sympy(cond) for cond in conds]
-
-    def schur_conditions(f):
-        """
-        Compute the conditions that ensure ``f`` is a Schur stable polynomial.
-
-        Explanation
-        ===========
-
-        Returns expressions ``[e1, e2, ...]`` such that all roots of the
-        polynomial lie inside the unit circle if and only if ``ei > 0``
-        for all ``i``.
-
-        Note
-        ====
-
-        If you need a fast computation of the conditions, consider using the
-        domain ``EXRAW``. Conditions may be less simplified and there could be
-        some precision issues, but the computation will be a lot faster.
-
-        Examples
-        ========
-
-        >>> from sympy import symbols, Poly, reduce_inequalities
-        >>> x, k = symbols("x k")
-        >>> p3 = Poly(x**3 + x**2 + 2*k*x + 1 - k, x)
-        >>> conditions = p3.schur_conditions()
-        >>> conditions
-        [-15*k**2 + 20*k - 5, -8*k**2 - 8*k + 8, 3*k**2 + 8*k - 3]
-        >>> reduce_inequalities([c > 0 for c in conditions])
-        (1/3 < k) & (k < sqrt(5)/2 - 1/2)
-
-        References
-        ==========
-
-        .. [1] https://faculty.washington.edu/chx/teaching/me547/2_1_stability.pdf#:~:text=2.6%20Routh,plane%20Real
-
-        """
-        conds = f.rep.schur_conditions()
-        return [f.domain.to_sympy(cond) for cond in conds]
 
     @property
     def is_zero(f):
@@ -4683,105 +4207,6 @@ class Poly(Basic):
 class PurePoly(Poly):
     """Class for representing pure polynomials. """
 
-    def __new__(cls, rep, *gens, **args):
-        # A coefficient sequence defines a univariate polynomial without a
-        # named generator. Poly needs one for construction, but PurePoly
-        # discards it once the representation is built.
-        if not gens and isinstance(rep, (list, tuple)):
-            gens = (Dummy('x'),)
-        return super().__new__(cls, rep, *gens, **args)
-
-    @classmethod
-    def new(cls, rep, *gens):
-        """Build a PurePoly without retaining the construction generators."""
-        if not isinstance(rep, DMP):
-            raise PolynomialError(
-                "invalid polynomial representation: %s" % rep)
-        if gens and rep.lev != len(gens) - 1:
-            raise PolynomialError("invalid arguments: %s, %s" % (rep, gens))
-        obj = Basic.__new__(cls)
-        obj.rep = rep
-        return obj
-
-    @property
-    def args(self):
-        # Carry the coefficient domain through Basic reconstruction.
-        return (self.as_poly(),)
-
-    @property
-    def gens(self):
-        """Canonical generator placeholders, distinct from coefficient symbols."""
-        names = {s.name for s in self.free_symbols_in_domain
-                 if isinstance(s, Symbol)}
-        candidates = numbered_symbols('_')
-        return tuple(next(g for g in candidates if g.name not in names)
-                     for _ in range(self.rep.lev + 1))
-
-    @property
-    def bound_symbols(self):
-        return self.gens
-
-    def as_dummy(self):
-        # The generator placeholders are already canonical.
-        return self
-
-    def _eval_subs(self, old, new):
-        # The formal generators are not free variables. Only coefficients
-        # can be substituted.
-        if not (old.free_symbols & self.free_symbols):
-            return self
-        expr = self.as_expr().subs(old, new)
-        try:
-            return PurePoly(expr, *self.gens, domain=self.domain)
-        except (PolynomialError, CoercionFailed, DomainError):
-            return PurePoly(expr, *self.gens)
-
-    def __call__(self, *values):
-        """Instantiate generators simultaneously, retaining unbound ones."""
-        gens = self.gens
-        if len(values) > len(gens):
-            raise ValueError("too many values provided")
-        if not values:
-            return self
-        values = tuple(sympify(v) for v in values)
-        if len(values) == len(gens):
-            if len(gens) == 1:
-                from sympy.polys.rootoftools import ComplexRootOf
-                root = values[0]
-                if (isinstance(root, ComplexRootOf)
-                        and self.domain.characteristic() == 0
-                        and self.degree() >= root.poly.degree()):
-                    # A polynomial divisible by the root's defining
-                    # polynomial vanishes at that root. Avoid expanding
-                    # powers of RootOf just to discover this zero.
-                    try:
-                        if self.rem(PurePoly.new(root.poly.rep)).is_zero:
-                            return S.Zero
-                    except (CoercionFailed, DomainError, UnificationFailed):
-                        # Incompatible coefficient domains: retain the
-                        # ordinary symbolic evaluation.
-                        pass
-            return self.as_expr().xreplace(dict(zip(gens, values)))
-
-        # Use fresh placeholders for unbound generators so that supplied
-        # values can contain canonical generator names without capture.
-        remaining = tuple(Dummy() for _ in gens[len(values):])
-        expr = self.as_expr().xreplace(dict(zip(gens, values + remaining)))
-        try:
-            return PurePoly(expr, *remaining, domain=self.domain)
-        except (PolynomialError, CoercionFailed, DomainError):
-            return PurePoly(expr, *remaining)
-
-    def as_poly(self, *gens, **args):
-        if not gens:
-            gens = self.gens
-        if len(gens) != len(self.gens):
-            raise GeneratorsError("expected %d generators" % len(self.gens))
-        gens = options.Gens.preprocess(gens)
-        if args:
-            return Poly(self.as_expr(*gens), *gens, **args)
-        return Poly.new(self.rep, *gens)
-
     def _hashable_content(self):
         """Allow SymPy to hash Poly instances. """
         return (self.rep,)
@@ -4812,14 +4237,27 @@ class PurePoly(Poly):
 
     @_sympifyit('other', NotImplemented)
     def __eq__(self, other):
-        return (isinstance(other, PurePoly)
-                and self.rep.eq(other.rep, strict=True))
+        f, g = self, other
 
-    def dummy_eq(self, other, symbol=None):
-        """Compare polynomial coefficients without matching generator names."""
-        if isinstance(other, Poly):
-            return self.rep.eq(other.rep, strict=True)
-        return super().dummy_eq(other, symbol)
+        if not g.is_Poly:
+            try:
+                g = f.__class__(g, f.gens, domain=f.get_domain())
+            except (PolynomialError, DomainError, CoercionFailed):
+                return False
+
+        if len(f.gens) != len(g.gens):
+            return False
+
+        if f.rep.dom != g.rep.dom:
+            try:
+                dom = f.rep.dom.unify(g.rep.dom, f.gens)
+            except UnificationFailed:
+                return False
+
+            f = f.set_domain(dom)
+            g = g.set_domain(dom)
+
+        return f.rep == g.rep
 
     def _strict_eq(f, g):
         return isinstance(g, f.__class__) and f.rep.eq(g.rep, strict=True)
@@ -4915,6 +4353,8 @@ def parallel_poly_from_expr(exprs, *gens, **args):
 
 def _parallel_poly_from_expr(exprs, opt):
     """Construct polynomials from expressions. """
+    from sympy.functions.elementary.piecewise import Piecewise
+
     if len(exprs) == 2:
         f, g = exprs
 
@@ -4965,7 +4405,6 @@ def _parallel_poly_from_expr(exprs, opt):
     if not opt.gens:
         raise PolificationFailed(opt, origs, exprs, True)
 
-    from sympy.functions.elementary.piecewise import Piecewise
     for k in opt.gens:
         if isinstance(k, Piecewise):
             raise PolynomialError("Piecewise generators do not make sense")
@@ -5021,15 +4460,8 @@ def _update_args(args, key, value):
 def degree(f, gen=0):
     """
     Return the degree of ``f`` in the given variable.
-    When ``f`` is a univariate polynomial, it is not
-    necessary to pass a generator, but if the generator
-    is given as an int it refers to the gen-th generator
-    of the expression which must be passed as a Poly
-    instance.
 
-    The degree of 0 with respect to any variable is ``-oo``; if ``f``
-    is a numerical expression equal to 0, but not identically 0,
-    zero may be returned instead (because the variable does not appear).
+    The degree of 0 is negative infinity.
 
     Examples
     ========
@@ -5037,28 +4469,12 @@ def degree(f, gen=0):
     >>> from sympy import degree
     >>> from sympy.abc import x, y
 
-    >>> degree(x**2)
-    2
     >>> degree(x**2 + y*x + 1, gen=x)
     2
     >>> degree(x**2 + y*x + 1, gen=y)
     1
     >>> degree(0, x)
     -oo
-
-    In contrast to the strict Poly method, if the specified generator is
-    not in Poly's generators, the Poly instance is recast in terms of the
-    generator instead of raising an error.
-
-    >>> from sympy import Poly
-    >>> p = Poly(x + y, x)
-    >>> p.degree(y)
-    Traceback (most recent call last):
-    ...
-    PolynomialError: a valid generator expected, got y
-
-    >>> degree(p, y)
-    1
 
     See also
     ========
@@ -5067,34 +4483,36 @@ def degree(f, gen=0):
     degree_list
     """
 
-    _degree = lambda x: Integer(x) if type(x) is int else x
-
     f = sympify(f, strict=True)
-    if type(gen) is int:
-        if isinstance(f, Poly):
-            return _degree(f.degree(gen))
-        if f.is_Number:
-            return S.NegativeInfinity if f.is_zero else S.Zero
-        try:
-            p = Poly(f, expand=False)
-        except GeneratorsNeeded:  # e.g. f = (1+I)**2/2
-            gens = ()  # do not guess what the user intended
-        else:
-            gens = p.gens
-        free = f.free_symbols
-        if not (gen == 0 and len(gens) == 1 and len(free) < 2 and f.is_polynomial(
-                gen := next(iter(gens))) and # <-- assigns gen
-                gen.is_Atom):  # e.g. x or pi
-            raise TypeError(filldedent('''
-                To avoid ambiguity, this expression requires either
-                a symbol (not int) generator or a Poly (which identifies
-                the generators).'''))
-        return p.degree(gen)
+    gen_is_Num = sympify(gen, strict=True).is_Number
+    if f.is_Poly:
+        p = f
+        isNum = p.as_expr().is_Number
+    else:
+        isNum = f.is_Number
+        if not isNum:
+            if gen_is_Num:
+                p, _ = poly_from_expr(f)
+            else:
+                p, _ = poly_from_expr(f, gen)
 
-    gen = sympify(gen, strict=True)
-    if not isinstance(f, Poly) or gen not in f.gens:
-        f = poly_from_expr(f, gen)[0]
-    return _degree(f.degree(gen))
+    if isNum:
+        return S.Zero if f else S.NegativeInfinity
+
+    if not gen_is_Num:
+        if f.is_Poly and gen not in p.gens:
+            # try recast without explicit gens
+            p, _ = poly_from_expr(f.as_expr())
+        if gen not in p.gens:
+            return S.Zero
+    elif not f.is_Poly and len(f.free_symbols) > 1:
+        raise TypeError(filldedent('''
+         A symbolic generator of interest is required for a multivariate
+         expression like func = %s, e.g. degree(func, gen = %s) instead of
+         degree(func, gen = %s).
+        ''' % (f, next(ordered(f.free_symbols)), gen)))
+    result = p.degree(gen)
+    return Integer(result) if isinstance(result, int) else S.NegativeInfinity
 
 
 @public
@@ -5531,15 +4949,7 @@ def half_gcdex(f, g, *gens, **args):
     >>> half_gcdex(x**4 - 2*x**3 - 6*x**2 + 12*x + 15, x**3 + x**2 - 4*x - 4)
     (3/5 - x/5, x + 1)
 
-    See Also
-    ========
-
-    sympy.polys.polytools.gcdex:
-        Extended Euclidean algorithm.
-    sympy.polys.polytools.gcdex_steps:
-        Intermediate steps of the Extended Euclidean algorithm.
     """
-
     options.allowed_flags(args, ['auto', 'polys'])
 
     try:
@@ -5562,202 +4972,6 @@ def half_gcdex(f, g, *gens, **args):
         return s, h
 
 
-def _gcdex_steps_domain(a, b, K):
-    """
-    Generator for intermediate steps in the extended euclidean algorithm
-    on domain elements. Helper function for `gcdex_steps`.
-    """
-    if not K.is_PID:
-        raise DomainError("gcdex_steps is only for Euclidean domains")
-
-    s1, s2 = K.one, K.zero
-    t1, t2 = K.zero, K.one
-
-    while b:
-        yield s2, t2, b
-
-        quotient, remainder = K.div(a, b)
-
-        a, b = b, remainder
-        s1, s2 = s2, s1 - quotient * s2
-        t1, t2 = t2, t1 - quotient * t2
-
-
-def _gcdex_steps_polynomial(f, g, auto):
-    """
-    Generator for intermediate steps of the extended euclidean algorithm
-    on polynomials. Helper function for `gcdex_steps`.
-    """
-    if auto and f.domain.is_Ring:
-        f, g = f.to_field(), g.to_field()
-
-    if not f.domain.is_Field:
-        raise DomainError("gcdex_steps is only for Euclidean domains")
-
-    if not f.is_univariate:
-        raise ValueError('univariate polynomial expected')
-
-    s1, s2 = f.one, f.zero
-    t1, t2 = f.zero, f.one
-    r1, r2 = f, g
-
-    if f.degree() < g.degree():
-        s1, t1 = t1, s1
-        s2, t2 = t2, s2
-        r1, r2 = r2, r1
-
-    for _ in range(max(f.degree(), g.degree()) + 1):
-        yield s2, t2, r2
-
-        quotient, remainder = divmod(r1, r2)
-        if remainder == 0:
-            break
-
-        r1, r2 = r2, remainder
-        s1, s2 = s2, s1 - quotient * s2
-        t1, t2 = t2, t1 - quotient * t2
-
-
-@overload
-def gcdex_steps(
-    f: Expr, g: Expr, *gens: Expr, polys: Literal[False] = False, **args: Any
-) -> Iterator[tuple[Expr, Expr, Expr]]:
-    ...
-
-@overload
-def gcdex_steps(
-    f: Expr, g: Expr, *gens: Expr, polys: Literal[True], **args: Any
-) -> Iterator[tuple[Poly, Poly, Poly]]:
-    ...
-
-@overload
-def gcdex_steps(
-    f: Poly, g: Poly, *gens: Expr, **args: Any
-) -> Iterator[tuple[Poly, Poly, Poly]]:
-    ...
-
-@public
-def gcdex_steps(
-    f: Expr | Poly, g: Expr | Poly, *gens: Expr, **args: Any
-) -> Iterator[tuple[Expr, Expr, Expr]] | Iterator[tuple[Poly, Poly, Poly]]:
-    """
-    Generator for intermediate steps in the extended Euclidean algorithm.
-
-    Description
-    ===========
-
-    Returns a generator to three polynomial sequences `s`, `t`, and `r` that
-    enumerate all solutions apart from the trivial `(s, t, r) = (1, 0, f)`,
-    and `(g, -f, 0)` (up to multiplicative constants) to the following
-    conditions::
-
-        f*s[i] + g*t[i] = r[i],
-        r[i].deg() > r[i + 1].deg()
-
-    In particular, the final value of `r = gcd(f, g)`, the greatest common
-    divisor of `f` and `g`.
-
-    The sequences `s`, `t`, and `r` also have the following properties (see
-    ref. [1] McEliece and Shearer)::
-
-        t[i]*r[i-1] - t[i-1]*r[i] = (-1)**i*f
-        s[i]*r[i-1] - s[i-1]*r[i] = (-1)**(i+1)*g
-        s[i]*t[i-1]- s[i-1]*t[i] = (-1)**(i+1)
-        s[i].degree() + r[i-1].degree() = b.degree()
-        t[i].degree() + r[i-1].degree() = a.degree()
-
-    Parameters
-    ==========
-
-    f : Poly
-        The first polynomial.
-    g : Poly
-        The second polynomial,
-
-    Returns
-    =======
-
-    steps : Iterator[tuple[Poly, Poly, Poly]] | Iterator[tuple[Expr, Expr, Expr]]
-        A generator to the sequences `s`, `t`, and `r`
-
-    Examples
-    ========
-
-    >>> from sympy.abc import x, y
-    >>> from sympy import simplify
-    >>> from sympy.polys.polytools import gcdex_steps
-
-    >>> f = x**4 - 2*x**3 - 6*x**2 + 12*x + 15
-    >>> g = x**3 + x**2 - 4*x - 4
-    >>> for step in gcdex_steps(f, g): print(step)
-    (0, 1, x**3 + x**2 - 4*x - 4)
-    (1, 3 - x, x**2 + 4*x + 3)
-    (3 - x, x**2 - 6*x + 10, 5*x + 5)
-
-    Each step `(s, t, r)` satisfies `f*s + g*t = r`
-
-    >>> for s, t, r in gcdex_steps(f, g): print(simplify(f*s + g*t - r))
-    0
-    0
-    0
-
-    The final output of `gcdex_steps(f, g)` is equivalent to `gcdex(f, g)`
-
-    >>> from sympy.polys.polytools import gcdex
-    >>> gcdex(f, g)
-    (3/5 - x/5, x**2/5 - 6*x/5 + 2, x + 1)
-
-    For multivariate polynomials, the variable must be specified. This example
-    treats the polynomials as univariate polynomials over `x`
-
-    >>> f = x**2*y - 2*x*y**2 + 1
-    >>> g = x + 2*y
-    >>> for step in gcdex_steps(f, g, gens=x): print(step)
-    (0, 1, x + 2*y)
-    (1, 4*y**2 - x*y, 8*y**3 + 1)
-
-    This example treats the same polynomials as univariate polynomials over `y`
-
-    >>> for step in gcdex_steps(f, g, gens=y): print(step)
-    (0, 1, x + 2*y)
-    (1, x*y - x**2, 1 - x**3)
-
-    See Also
-    ========
-
-    sympy.polys.polytools.gcdex:
-        Extended Euclidean algorithm witout intermediate steps.
-    sympy.polys.polytools.half_gcdex:
-        Half extended Euclidean algorithm.
-
-    References
-    ==========
-
-    .. [1] McEliece, R. J., & Shearer, J. B. (1978). A Property of Euclid's
-           Algorithm and an application to Pade Approximation. SIAM Journal on
-           Applied Mathematics, 34(4), 611-615. doi:10.1137/0134048
-    """
-    options.allowed_flags(args, ['auto', 'polys'])
-
-    try:
-        (F, G), opt = parallel_poly_from_expr((f, g), *gens, **args)
-    except PolificationFailed as exc:
-        domain, (a, b) = construct_domain(exc.exprs)
-
-        try:
-            for s, t, r in _gcdex_steps_domain(a, b, domain):
-                yield domain.to_sympy(s), domain.to_sympy(t), domain.to_sympy(r)
-            return
-        except DomainError as exc:
-            raise ComputationFailed('gcdex_steps', 2, exc)
-
-    for s, t, r in _gcdex_steps_polynomial(F, G, auto=opt.auto):
-        if opt.polys:
-            yield s, t, r
-        else:
-            yield s.as_expr(), t.as_expr(), r.as_expr()
-
-
 @public
 def gcdex(f, g, *gens, **args):
     """
@@ -5774,13 +4988,6 @@ def gcdex(f, g, *gens, **args):
     >>> gcdex(x**4 - 2*x**3 - 6*x**2 + 12*x + 15, x**3 + x**2 - 4*x - 4)
     (3/5 - x/5, x**2/5 - 6*x/5 + 2, x + 1)
 
-    See also
-    ========
-
-    sympy.polys.polytools.half_gcdex:
-        Half extended Euclidean algorithm.
-    sympy.polys.polytools.gcdex_steps:
-        Intermediate steps of the extended Euclidean algorithm.
     """
     options.allowed_flags(args, ['auto', 'polys'])
 
@@ -5824,7 +5031,7 @@ def invert(f, g, *gens, **args):
     NotInvertible: zero divisor
 
     For more efficient inversion of Rationals,
-    use the :obj:`sympy.core.intfunc.mod_inverse` function:
+    use the :obj:`~.mod_inverse` function:
 
     >>> mod_inverse(3, 5)
     2
@@ -5833,7 +5040,8 @@ def invert(f, g, *gens, **args):
 
     See Also
     ========
-    sympy.core.intfunc.mod_inverse
+
+    sympy.core.numbers.mod_inverse
 
     """
     options.allowed_flags(args, ['auto', 'polys'])
@@ -6148,12 +5356,12 @@ def lcm_list(seq, *gens, **args):
     """
     seq = sympify(seq)
 
-    def try_non_polynomial_lcm(seq) -> Expr | None:
+    def try_non_polynomial_lcm(seq):
         if not gens and not args:
             domain, numbers = construct_domain(seq)
 
             if not numbers:
-                return domain.to_sympy(domain.one)
+                return domain.one
             elif domain.is_Numerical:
                 result, numbers = numbers[0], numbers[1:]
 
@@ -6365,7 +5573,7 @@ def terms_gcd(f, *gens, **args):
         coeff = S.One
 
     term = Mul(*[x**j for x, j in zip(f.gens, J)])
-    if equal_valued(coeff, 1):
+    if coeff == 1:
         coeff = S.One
         if term == 1:
             return orig
@@ -6668,7 +5876,7 @@ def sqf_norm(f, *gens, **args):
     >>> from sympy.abc import x
 
     >>> sqf_norm(x**2 + 1, extension=[sqrt(3)])
-    ([1], x**2 - 2*sqrt(3)*x + 4, x**4 - 4*x**2 + 16)
+    (1, x**2 - 2*sqrt(3)*x + 4, x**4 - 4*x**2 + 16)
 
     """
     options.allowed_flags(args, ['polys'])
@@ -6680,12 +5888,10 @@ def sqf_norm(f, *gens, **args):
 
     s, g, r = F.sqf_norm()
 
-    s_expr = [Integer(si) for si in s]
-
     if not opt.polys:
-        return s_expr, g.as_expr(), r.as_expr()
+        return Integer(s), g.as_expr(), r.as_expr()
     else:
-        return s_expr, g, r
+        return Integer(s), g, r
 
 
 @public
@@ -6718,24 +5924,18 @@ def sqf_part(f, *gens, **args):
         return result
 
 
-def _poly_sort_key(poly):
-    """Sort a list of polys."""
-    rep = poly.rep.to_list()
-    return (len(rep), len(poly.gens), str(poly.domain), rep)
-
-
 def _sorted_factors(factors, method):
     """Sort a list of ``(expr, exp)`` pairs. """
     if method == 'sqf':
         def key(obj):
             poly, exp = obj
-            rep = poly.rep.to_list()
-            return (default_sort_key(exp), len(rep), len(poly.gens), str(poly.domain), rep)
+            rep = poly.rep.rep
+            return (exp, len(rep), len(poly.gens), str(poly.domain), rep)
     else:
         def key(obj):
             poly, exp = obj
-            rep = poly.rep.to_list()
-            return (len(rep), len(poly.gens), default_sort_key(exp), str(poly.domain), rep)
+            rep = poly.rep.rep
+            return (len(rep), len(poly.gens), exp, str(poly.domain), rep)
 
     return sorted(factors, key=key)
 
@@ -6799,11 +5999,8 @@ def _symbolic_factor_list(expr, opt, method):
     if method == 'sqf':
         factors = [(reduce(mul, (f for f, _ in factors if _ == k)), k)
                    for k in {i for _, i in factors}]
-    #collect duplicates
-    rv = defaultdict(int)
-    for k, v in factors:
-        rv[k] += v
-    return coeff, list(rv.items())
+
+    return coeff, factors
 
 
 def _symbolic_factor(expr, opt, method):
@@ -6840,7 +6037,7 @@ def _generic_factor_list(expr, gens, args, method):
         if fq and not opt.frac:
             raise PolynomialError("a polynomial expected, got %s" % expr)
 
-        _opt = opt.clone({"expand": True})
+        _opt = opt.clone(dict(expand=True))
 
         for factors in (fp, fq):
             for i, (f, k) in enumerate(factors):
@@ -6904,7 +6101,7 @@ def to_rational_coeffs(f):
     >>> p = Poly(((x**2-1)*(x-2)).subs({x:x*(1 + sqrt(2))}), x, domain='EX')
     >>> lc, r, _, g = to_rational_coeffs(p)
     >>> lc, r
-    (5*sqrt(2) + 7, 2 - 2*sqrt(2))
+    (7 + 5*sqrt(2), 2 - 2*sqrt(2))
     >>> g
     Poly(x**3 + x**2 - 1/4*x - 1/4, x, domain='QQ')
     >>> r1 = simplify(1/r)
@@ -7013,12 +6210,12 @@ def _torational_factor_list(p, x):
     >>> from sympy import sqrt, expand, Mul
     >>> p = expand(((x**2-1)*(x-2)).subs({x:x*(1 + sqrt(2))}))
     >>> factors = _torational_factor_list(p, x); factors
-    (-2, [(1 - x*(sqrt(2) + 1)/2, 1), (-x*(sqrt(2) + 1) - 1, 1), (1 - x*(sqrt(2) + 1), 1)])
+    (-2, [(-x*(1 + sqrt(2))/2 + 1, 1), (-x*(1 + sqrt(2)) - 1, 1), (-x*(1 + sqrt(2)) + 1, 1)])
     >>> expand(factors[0]*Mul(*[z[0] for z in factors[1]])) == p
     True
     >>> p = expand(((x**2-1)*(x-2)).subs({x:x + sqrt(2)}))
     >>> factors = _torational_factor_list(p, x); factors
-    (1, [(x + sqrt(2) - 2, 1), (x + sqrt(2) - 1, 1), (x + sqrt(2) + 1, 1)])
+    (1, [(x - 2 + sqrt(2), 1), (x - 1 + sqrt(2), 1), (x + 1 + sqrt(2), 1)])
     >>> expand(factors[0]*Mul(*[z[0] for z in factors[1]])) == p
     True
 
@@ -7191,11 +6388,11 @@ def factor(f, *gens, deep=False, **args):
 
     try:
         return _generic_factor(f, gens, args, method='factor')
-    except PolynomialError:
+    except PolynomialError as msg:
         if not f.is_commutative:
             return factor_nc(f)
         else:
-            raise
+            raise PolynomialError(msg)
 
 
 @public
@@ -7229,7 +6426,7 @@ def intervals(F, all=False, eps=None, inf=None, sup=None, strict=False, fast=Fal
             raise MultivariatePolynomialError
 
         for i, poly in enumerate(polys):
-            polys[i] = poly.rep.to_list()
+            polys[i] = poly.rep.rep
 
         if eps is not None:
             eps = opt.domain.convert(eps)
@@ -7317,351 +6514,21 @@ def count_roots(f, inf=None, sup=None):
 
 
 @public
-def all_roots(f, multiple=True, radicals=True, extension=False):
+def real_roots(f, multiple=True):
     """
-    Returns the real and complex roots of ``f`` with multiplicities.
-
-    Explanation
-    ===========
-
-    Finds all real and complex roots of a univariate polynomial with rational
-    coefficients of any degree exactly. The roots are represented in the form
-    given by :func:`~.rootof`. This is equivalent to using :func:`~.rootof` to
-    find each of the indexed roots.
-
-    Examples
-    ========
-
-    >>> from sympy import all_roots
-    >>> from sympy.abc import x, y
-
-    >>> print(all_roots(x**3 + 1))
-    [-1, 1/2 - sqrt(3)*I/2, 1/2 + sqrt(3)*I/2]
-
-    Simple radical formulae are used in some cases but the cubic and quartic
-    formulae are avoided. Instead most non-rational roots will be represented
-    as :class:`~.ComplexRootOf`:
-
-    >>> print(all_roots(x**3 + x + 1))
-    [CRootOf(x**3 + x + 1, 0), CRootOf(x**3 + x + 1, 1), CRootOf(x**3 + x + 1, 2)]
-
-    All roots of any polynomial with rational coefficients of any degree can be
-    represented using :py:class:`~.ComplexRootOf`. The use of
-    :py:class:`~.ComplexRootOf` bypasses limitations on the availability of
-    radical formulae for quintic and higher degree polynomials _[1]:
-
-    >>> p = x**5 - x - 1
-    >>> for r in all_roots(p): print(r)
-    CRootOf(x**5 - x - 1, 0)
-    CRootOf(x**5 - x - 1, 1)
-    CRootOf(x**5 - x - 1, 2)
-    CRootOf(x**5 - x - 1, 3)
-    CRootOf(x**5 - x - 1, 4)
-    >>> [r.evalf(3) for r in all_roots(p)]
-    [1.17, -0.765 - 0.352*I, -0.765 + 0.352*I, 0.181 - 1.08*I, 0.181 + 1.08*I]
-
-    Irrational algebraic coefficients are handled by :func:`all_roots`
-    if `extension=True` is set.
-
-    >>> from sympy import sqrt, expand
-    >>> p = expand((x - sqrt(2))*(x - sqrt(3)))
-    >>> print(p)
-    x**2 - sqrt(2)*x - sqrt(3)*x + sqrt(6)
-    >>> all_roots(p)
-    Traceback (most recent call last):
-    ...
-    NotImplementedError: sorted roots not supported over EX
-    >>> all_roots(p, extension=True)
-    [sqrt(2), sqrt(3)]
-
-    Algebraic coefficients can be complex as well.
-
-    >>> from sympy import I
-    >>> all_roots(x**2 - I, extension=True)
-    [-sqrt(2)/2 - sqrt(2)*I/2, sqrt(2)/2 + sqrt(2)*I/2]
-    >>> all_roots(x**2 - sqrt(2)*I, extension=True)
-    [-2**(3/4)/2 - 2**(3/4)*I/2, 2**(3/4)/2 + 2**(3/4)*I/2]
-
-    Transcendental coefficients cannot currently be handled by
-    :func:`all_roots`. In the case of algebraic or transcendental coefficients
-    :func:`~.ground_roots` might be able to find some roots by factorisation:
-
-    >>> from sympy import ground_roots
-    >>> ground_roots(p, x, extension=True)
-    {sqrt(2): 1, sqrt(3): 1}
-
-    If the coefficients are numeric then :func:`~.nroots` can be used to find
-    all roots approximately:
-
-    >>> from sympy import nroots
-    >>> nroots(p, 5)
-    [1.4142, 1.732]
-
-    If the coefficients are symbolic then :func:`sympy.polys.polyroots.roots`
-    or :func:`~.ground_roots` should be used instead:
-
-    >>> from sympy import roots, ground_roots
-    >>> p = x**2 - 3*x*y + 2*y**2
-    >>> roots(p, x)
-    {y: 1, 2*y: 1}
-    >>> ground_roots(p, x)
-    {y: 1, 2*y: 1}
-
-    Parameters
-    ==========
-
-    f : :class:`~.Expr` or :class:`~.Poly`
-        A univariate polynomial with rational (or ``Float``) coefficients.
-    multiple : ``bool`` (default ``True``).
-        Whether to return a ``list`` of roots or a list of root/multiplicity
-        pairs.
-    radicals : ``bool`` (default ``True``)
-        Use simple radical formulae rather than :py:class:`~.ComplexRootOf` for
-        some irrational roots.
-    extension: ``bool`` (default ``False``)
-        Whether to construct an algebraic extension domain before computing
-        the roots. Setting to ``True`` is necessary for finding roots of a
-        polynomial with (irrational) algebraic coefficients but can be slow.
-
-    Returns
-    =======
-
-    A list of :class:`~.Expr` (usually :class:`~.ComplexRootOf`) representing
-    the roots is returned with each root repeated according to its multiplicity
-    as a root of ``f``. The roots are always uniquely ordered with real roots
-    coming before complex roots. The real roots are in increasing order.
-    Complex roots are ordered by increasing real part and then increasing
-    imaginary part.
-
-    If ``multiple=False`` is passed then a list of root/multiplicity pairs is
-    returned instead.
-
-    If ``radicals=False`` is passed then all roots will be represented as
-    either rational numbers or :class:`~.ComplexRootOf`.
-
-    See also
-    ========
-
-    Poly.all_roots:
-        The underlying :class:`Poly` method used by :func:`~.all_roots`.
-    rootof:
-        Compute a single numbered root of a univariate polynomial.
-    real_roots:
-        Compute all the real roots using :func:`~.rootof`.
-    ground_roots:
-        Compute some roots in the ground domain by factorisation.
-    nroots:
-        Compute all roots using approximate numerical techniques.
-    sympy.polys.polyroots.roots:
-        Compute symbolic expressions for roots using radical formulae.
-
-    References
-    ==========
-
-    .. [1] https://en.wikipedia.org/wiki/Abel%E2%80%93Ruffini_theorem
-    """
-    try:
-        if isinstance(f, Poly):
-            if extension and not f.domain.is_AlgebraicField:
-                F = Poly(f.expr, extension=True)
-            else:
-                F = f
-        else:
-            if extension:
-                F = Poly(f, extension=True)
-            else:
-                F = Poly(f, greedy=False)
-
-        if not isinstance(f, Poly) and not F.gen.is_Symbol:
-            # root of sin(x) + 1 is -1 but when someone
-            # passes an Expr instead of Poly they may not expect
-            # that the generator will be sin(x), not x
-            raise PolynomialError("generator must be a Symbol")
-    except GeneratorsNeeded:
-        raise PolynomialError(
-            "Cannot compute real roots of %s, not a polynomial" % f)
-
-    return F.all_roots(multiple=multiple, radicals=radicals)
-
-
-@public
-def real_roots(f, multiple=True, radicals=True, extension=False):
-    """
-    Returns the real roots of ``f`` with multiplicities.
-
-    Explanation
-    ===========
-
-    Finds all real roots of a univariate polynomial with rational coefficients
-    of any degree exactly. The roots are represented in the form given by
-    :func:`~.rootof`. This is equivalent to using :func:`~.rootof` or
-    :func:`~.all_roots` and filtering out only the real roots. However if only
-    the real roots are needed then :func:`real_roots` is more efficient than
-    :func:`~.all_roots` because it computes only the real roots and avoids
-    costly complex root isolation routines.
+    Return a list of real roots with multiplicities of ``f``.
 
     Examples
     ========
 
     >>> from sympy import real_roots
-    >>> from sympy.abc import x, y
+    >>> from sympy.abc import x
 
     >>> real_roots(2*x**3 - 7*x**2 + 4*x + 4)
     [-1/2, 2, 2]
-    >>> real_roots(2*x**3 - 7*x**2 + 4*x + 4, multiple=False)
-    [(-1/2, 1), (2, 2)]
-
-    Real roots of any polynomial with rational coefficients of any degree can
-    be represented using :py:class:`~.ComplexRootOf`:
-
-    >>> p = x**9 + 2*x + 2
-    >>> print(real_roots(p))
-    [CRootOf(x**9 + 2*x + 2, 0)]
-    >>> [r.evalf(3) for r in real_roots(p)]
-    [-0.865]
-
-    All rational roots will be returned as rational numbers. Roots of some
-    simple factors will be expressed using radical or other formulae (unless
-    ``radicals=False`` is passed). All other roots will be expressed as
-    :class:`~.ComplexRootOf`.
-
-    >>> p = (x + 7)*(x**2 - 2)*(x**3 + x + 1)
-    >>> print(real_roots(p))
-    [-7, -sqrt(2), CRootOf(x**3 + x + 1, 0), sqrt(2)]
-    >>> print(real_roots(p, radicals=False))
-    [-7, CRootOf(x**2 - 2, 0), CRootOf(x**3 + x + 1, 0), CRootOf(x**2 - 2, 1)]
-
-    All returned root expressions will numerically evaluate to real numbers
-    with no imaginary part. This is in contrast to the expressions generated by
-    the cubic or quartic formulae as used by :func:`~.roots` which suffer from
-    casus irreducibilis [1]_:
-
-    >>> from sympy import roots
-    >>> p = 2*x**3 - 9*x**2 - 6*x + 3
-    >>> [r.evalf(5) for r in roots(p, multiple=True)]
-    [5.0365 - 0.e-11*I, 0.33984 + 0.e-13*I, -0.87636 + 0.e-10*I]
-    >>> [r.evalf(5) for r in real_roots(p, x)]
-    [-0.87636, 0.33984, 5.0365]
-    >>> [r.is_real for r in roots(p, multiple=True)]
-    [None, None, None]
-    >>> [r.is_real for r in real_roots(p)]
-    [True, True, True]
-
-    Using :func:`real_roots` is equivalent to using :func:`~.all_roots` (or
-    :func:`~.rootof`) and filtering out only the real roots:
-
-    >>> from sympy import all_roots
-    >>> r = [r for r in all_roots(p) if r.is_real]
-    >>> real_roots(p) == r
-    True
-
-    If only the real roots are wanted then using :func:`real_roots` is faster
-    than using :func:`~.all_roots`. Using :func:`real_roots` avoids complex root
-    isolation which can be a lot slower than real root isolation especially for
-    polynomials of high degree which typically have many more complex roots
-    than real roots.
-
-    Irrational algebraic coefficients are handled by :func:`real_roots`
-    if `extension=True` is set.
-
-    >>> from sympy import sqrt, expand
-    >>> p = expand((x - sqrt(2))*(x - sqrt(3)))
-    >>> print(p)
-    x**2 - sqrt(2)*x - sqrt(3)*x + sqrt(6)
-    >>> real_roots(p)
-    Traceback (most recent call last):
-    ...
-    NotImplementedError: sorted roots not supported over EX
-    >>> real_roots(p, extension=True)
-    [sqrt(2), sqrt(3)]
-
-    Transcendental coefficients cannot currently be handled by
-    :func:`real_roots`. In the case of algebraic or transcendental coefficients
-    :func:`~.ground_roots` might be able to find some roots by factorisation:
-
-    >>> from sympy import ground_roots
-    >>> ground_roots(p, x, extension=True)
-    {sqrt(2): 1, sqrt(3): 1}
-
-    If the coefficients are numeric then :func:`~.nroots` can be used to find
-    all roots approximately:
-
-    >>> from sympy import nroots
-    >>> nroots(p, 5)
-    [1.4142, 1.732]
-
-    If the coefficients are symbolic then :func:`sympy.polys.polyroots.roots`
-    or :func:`~.ground_roots` should be used instead.
-
-    >>> from sympy import roots, ground_roots
-    >>> p = x**2 - 3*x*y + 2*y**2
-    >>> roots(p, x)
-    {y: 1, 2*y: 1}
-    >>> ground_roots(p, x)
-    {y: 1, 2*y: 1}
-
-    Parameters
-    ==========
-
-    f : :class:`~.Expr` or :class:`~.Poly`
-        A univariate polynomial with rational (or ``Float``) coefficients.
-    multiple : ``bool`` (default ``True``).
-        Whether to return a ``list`` of roots or a list of root/multiplicity
-        pairs.
-    radicals : ``bool`` (default ``True``)
-        Use simple radical formulae rather than :py:class:`~.ComplexRootOf` for
-        some irrational roots.
-    extension: ``bool`` (default ``False``)
-        Whether to construct an algebraic extension domain before computing
-        the roots. Setting to ``True`` is necessary for finding roots of a
-        polynomial with (irrational) algebraic coefficients but can be slow.
-
-    Returns
-    =======
-
-    A list of :class:`~.Expr` (usually :class:`~.ComplexRootOf`) representing
-    the real roots is returned. The roots are arranged in increasing order and
-    are repeated according to their multiplicities as roots of ``f``.
-
-    If ``multiple=False`` is passed then a list of root/multiplicity pairs is
-    returned instead.
-
-    If ``radicals=False`` is passed then all roots will be represented as
-    either rational numbers or :class:`~.ComplexRootOf`.
-
-    See also
-    ========
-
-    Poly.real_roots:
-        The underlying :class:`Poly` method used by :func:`real_roots`.
-    rootof:
-        Compute a single numbered root of a univariate polynomial.
-    all_roots:
-        Compute all real and non-real roots using :func:`~.rootof`.
-    ground_roots:
-        Compute some roots in the ground domain by factorisation.
-    nroots:
-        Compute all roots using approximate numerical techniques.
-    sympy.polys.polyroots.roots:
-        Compute symbolic expressions for roots using radical formulae.
-
-    References
-    ==========
-
-    .. [1] https://en.wikipedia.org/wiki/Casus_irreducibilis
     """
     try:
-        if isinstance(f, Poly):
-            if extension and not f.domain.is_AlgebraicField:
-                F = Poly(f.expr, extension=True)
-            else:
-                F = f
-        else:
-            if extension:
-                F = Poly(f, extension=True)
-            else:
-                F = Poly(f, greedy=False)
-
+        F = Poly(f, greedy=False)
         if not isinstance(f, Poly) and not F.gen.is_Symbol:
             # root of sin(x) + 1 is -1 but when someone
             # passes an Expr instead of Poly they may not expect
@@ -7671,7 +6538,7 @@ def real_roots(f, multiple=True, radicals=True, extension=False):
         raise PolynomialError(
             "Cannot compute real roots of %s, not a polynomial" % f)
 
-    return F.real_roots(multiple=multiple, radicals=radicals)
+    return F.real_roots(multiple=multiple)
 
 
 @public
@@ -7805,6 +6672,7 @@ def cancel(f, *gens, _signsimp=True, **args):
     (x + 2)/2
     """
     from sympy.simplify.simplify import signsimp
+    from sympy.functions.elementary.piecewise import Piecewise
     from sympy.polys.rings import sring
     options.allowed_flags(args, ['polys'])
 
@@ -7815,7 +6683,7 @@ def cancel(f, *gens, _signsimp=True, **args):
     if 'polys' in args:
         opt['polys'] = args['polys']
 
-    if not isinstance(f, Tuple):
+    if not isinstance(f, (tuple, Tuple)):
         if f.is_Number or isinstance(f, Relational) or not isinstance(f, Expr):
             return f
         f = factor_terms(f, radical=True)
@@ -7828,16 +6696,17 @@ def cancel(f, *gens, _signsimp=True, **args):
             opt['domain'] = p.domain
             opt['polys'] = opt.get('polys', True)
         p, q = p.as_expr(), q.as_expr()
+    elif isinstance(f, Tuple):
+        return factor_terms(f)
     else:
         raise ValueError('unexpected argument: %s' % f)
 
-    from sympy.functions.elementary.piecewise import Piecewise
     try:
         if f.has(Piecewise):
             raise PolynomialError()
         R, (F, G) = sring((p, q), *gens, **args)
         if not R.ngens:
-            if not isinstance(f, Tuple):
+            if not isinstance(f, (tuple, Tuple)):
                 return f.expand()
             else:
                 return S.One, p, q
@@ -7856,7 +6725,8 @@ def cancel(f, *gens, _signsimp=True, **args):
             pot = preorder_traversal(f)
             next(pot)
             for e in pot:
-                if isinstance(e, BooleanAtom) or not isinstance(e, Expr):
+                # XXX: This should really skip anything that's not Expr.
+                if isinstance(e, (tuple, Tuple, BooleanAtom)):
                     continue
                 try:
                     reps.append((e, cancel(e)))
@@ -7869,7 +6739,7 @@ def cancel(f, *gens, _signsimp=True, **args):
     if opt.get('polys', False) and 'gens' not in opt:
         opt['gens'] = R.symbols
 
-    if not isinstance(f, Tuple):
+    if not isinstance(f, (tuple, Tuple)):
         return c*(P.as_expr()/Q.as_expr())
     else:
         P, Q = P.as_expr(), Q.as_expr()
@@ -7910,7 +6780,7 @@ def reduced(f, G, *gens, **args):
     retract = False
 
     if opt.auto and domain.is_Ring and not domain.is_Field:
-        opt = opt.clone({"domain": domain.get_field()})
+        opt = opt.clone(dict(domain=domain.get_field()))
         retract = True
 
     from sympy.polys.rings import xring
@@ -8009,38 +6879,6 @@ def is_zero_dimensional(F, *gens, **args):
 
     """
     return GroebnerBasis(F, *gens, **args).is_zero_dimensional
-
-
-@public
-def hurwitz_conditions(f, *gens, **args):
-    """
-    See :func:`~.Poly.hurwitz_conditions`.
-
-    """
-    options.allowed_flags(args, ['polys'])
-
-    try:
-        F, opt = poly_from_expr(f, *gens, **args)
-    except PolificationFailed as exc:
-        raise ComputationFailed('hurwitz_conditions', 1, exc)
-
-    return F.hurwitz_conditions()
-
-
-@public
-def schur_conditions(f, *gens, **args):
-    """
-    See :func:`~.Poly.schur_conditions`.
-
-    """
-    options.allowed_flags(args, ['polys'])
-
-    try:
-        F, opt = poly_from_expr(f, *gens, **args)
-    except PolificationFailed as exc:
-        raise ComputationFailed('schur_conditions', 1, exc)
-
-    return F.schur_conditions()
 
 
 @public
@@ -8208,10 +7046,10 @@ class GroebnerBasis(Basic):
         polys = list(self._basis)
         domain = opt.domain
 
-        opt = opt.clone({
-            "domain": domain.get_field(),
-            "order": dst_order,
-        })
+        opt = opt.clone(dict(
+            domain=domain.get_field(),
+            order=dst_order,
+        ))
 
         from sympy.polys.rings import xring
         _ring, _ = xring(opt.gens, opt.domain, src_order)
@@ -8235,13 +7073,13 @@ class GroebnerBasis(Basic):
 
         Given a polynomial ``f`` and a set of polynomials ``G = (g_1, ..., g_n)``,
         computes a set of quotients ``q = (q_1, ..., q_n)`` and the remainder ``r``
-        such that ``f = q_1*g_1 + ... + q_n*g_n + r``, where ``r`` vanishes or ``r``
+        such that ``f = q_1*f_1 + ... + q_n*f_n + r``, where ``r`` vanishes or ``r``
         is a completely reduced polynomial with respect to ``G``.
 
         Examples
         ========
 
-        >>> from sympy import groebner, expand, Poly
+        >>> from sympy import groebner, expand
         >>> from sympy.abc import x, y
 
         >>> f = 2*x**4 - x**2 + y**3 + y**2
@@ -8256,24 +7094,8 @@ class GroebnerBasis(Basic):
         >>> _ == f
         True
 
-        # Using Poly input
-        >>> f_poly = Poly(f, x, y)
-        >>> G = groebner([Poly(x**3 - x), Poly(y**3 - y)])
-
-        >>> G.reduce(f_poly)
-        ([Poly(2*x, x, y, domain='ZZ'), Poly(1, x, y, domain='ZZ')], Poly(x**2 + y**2 + y, x, y, domain='ZZ'))
-
         """
-        expr = _sympify(expr)
-        if isinstance(expr, Poly):
-
-            if expr.gens != self._options.gens:
-                raise ValueError("Polynomial generators don't match Groebner basis generators")
-            poly = expr.set_domain(self._options.domain)
-        else:
-
-            poly = Poly._from_expr(expr, self._options)
-
+        poly = Poly._from_expr(expr, self._options)
         polys = [poly] + list(self._basis)
 
         opt = self._options
@@ -8282,7 +7104,7 @@ class GroebnerBasis(Basic):
         retract = False
 
         if auto and domain.is_Ring and not domain.is_Field:
-            opt = opt.clone({"domain": domain.get_field()})
+            opt = opt.clone(dict(domain=domain.get_field()))
             retract = True
 
         from sympy.polys.rings import xring
@@ -8377,7 +7199,7 @@ def poly(expr, *gens, **args):
                     factor = Mul(*factors)
 
                     if factor.is_Number:
-                        product *= factor
+                        product = product.mul(factor)
                     else:
                         product = product.mul(Poly._from_expr(factor, opt))
 
@@ -8395,7 +7217,7 @@ def poly(expr, *gens, **args):
                 term = Add(*terms)
 
                 if term.is_Number:
-                    result += term
+                    result = result.add(term)
                 else:
                     result = result.add(Poly._from_expr(term, opt))
 
@@ -8412,41 +7234,3 @@ def poly(expr, *gens, **args):
     opt = options.build_options(gens, args)
 
     return _poly(expr, opt)
-
-
-def named_poly(n, f, K, name, x, polys):
-    r"""Common interface to the low-level polynomial generating functions
-    in orthopolys and appellseqs.
-
-    Parameters
-    ==========
-
-    n : int
-        Index of the polynomial, which may or may not equal its degree.
-    f : callable
-        Low-level generating function to use.
-    K : Domain or None
-        Domain in which to perform the computations. If None, use the smallest
-        field containing the rationals and the extra parameters of x (see below).
-    name : str
-        Name of an arbitrary individual polynomial in the sequence generated
-        by f, only used in the error message for invalid n.
-    x : seq
-        The first element of this argument is the main variable of all
-        polynomials in this sequence. Any further elements are extra
-        parameters required by f.
-    polys : bool, optional
-        If True, return a Poly, otherwise (default) return an expression.
-    """
-    n = as_int(n)
-    if n < 0:
-        raise ValueError("Cannot generate %s of index %s" % (name, n))
-    head, tail = x[0], x[1:]
-    if K is None:
-        K, tail = construct_domain(tail, field=True)
-    poly = DMP(f(n, *tail, K), K)
-    if head is None:
-        poly = PurePoly.new(poly, Dummy('x'))
-    else:
-        poly = Poly.new(poly, head)
-    return poly if polys else poly.as_expr()

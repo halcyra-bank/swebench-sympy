@@ -1,12 +1,15 @@
 """A module which implements predicates and assumption context."""
-from __future__ import annotations
 
 from contextlib import contextmanager
+import inspect
+from sympy.core.assumptions import ManagedProperties
 from sympy.core.symbol import Str
 from sympy.core.sympify import _sympify
 from sympy.logic.boolalg import Boolean, false, true
 from sympy.multipledispatch.dispatcher import Dispatcher, str_signature
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.utilities.iterables import is_sequence
+from sympy.utilities.source import get_class
 
 
 class AssumptionsContext(set):
@@ -69,7 +72,7 @@ class AssumptionsContext(set):
 
     def _sympystr(self, printer):
         if not self:
-            return f"{self.__class__.__name__}()"
+            return "%s()" % self.__class__.__name__
         return "{}({})".format(self.__class__.__name__, printer._print_set(self))
 
 global_assumptions = AssumptionsContext()
@@ -108,7 +111,7 @@ class AppliedPredicate(Boolean):
 
     def __new__(cls, predicate, *args):
         if not isinstance(predicate, Predicate):
-            raise TypeError(f"{predicate} is not a Predicate.")
+            raise TypeError("%s is not a Predicate." % predicate)
         args = map(_sympify, args)
         return super().__new__(cls, predicate, *args)
 
@@ -139,7 +142,7 @@ class AppliedPredicate(Boolean):
         """
         Return the predicate.
         """
-        # Will be changed to self.args[0] after args overriding is removed
+        # Will be changed to self.args[0] after args overridding is removed
         return self._args[0]
 
     @property
@@ -147,7 +150,7 @@ class AppliedPredicate(Boolean):
         """
         Return the arguments which are applied to the predicate.
         """
-        # Will be changed to self.args[1:] after args overriding is removed
+        # Will be changed to self.args[1:] after args overridding is removed
         return self._args[1:]
 
     def _eval_ask(self, assumptions):
@@ -169,12 +172,12 @@ class AppliedPredicate(Boolean):
         return set()
 
 
-class PredicateMeta(type):
+class PredicateMeta(ManagedProperties):
     def __new__(cls, clsname, bases, dct):
         # If handler is not defined, assign empty dispatcher.
         if "handler" not in dct:
             name = f"Ask{clsname.capitalize()}Handler"
-            handler = Dispatcher(name, doc=f"Handler for key {name}")
+            handler = Dispatcher(name, doc="Handler for key %s" % name)
             dct["handler"] = handler
 
         dct["_orig_doc"] = dct.get("__doc__", "")
@@ -190,20 +193,20 @@ class PredicateMeta(type):
             doc += "    =======\n\n"
 
             # Append the handler's doc without breaking sphinx documentation.
-            docs = [f"    Multiply dispatched method: {handler.name}"]
+            docs = ["    Multiply dispatched method: %s" % handler.name]
             if handler.doc:
                 for line in handler.doc.splitlines():
                     if not line:
                         continue
-                    docs.append(f"    {line}")
+                    docs.append("    %s" % line)
             other = []
             for sig in handler.ordering[::-1]:
                 func = handler.funcs[sig]
                 if func.__doc__:
-                    s = f"    Inputs: <{str_signature(sig)}>"
+                    s = '    Inputs: <%s>' % str_signature(sig)
                     lines = []
                     for line in func.__doc__.splitlines():
-                        lines.append(f"    {line}")
+                        lines.append("    %s" % line)
                     s += "\n".join(lines)
                     docs.append(s)
                 else:
@@ -211,7 +214,7 @@ class PredicateMeta(type):
             if other:
                 othersig = "    Other signatures:"
                 for line in other:
-                    othersig += f"\n        * {line}"
+                    othersig += "\n        * %s" % line
                 docs.append(othersig)
 
             doc += '\n\n'.join(docs)
@@ -293,7 +296,7 @@ class Predicate(Boolean, metaclass=PredicateMeta):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Predicate_%28mathematical_logic%29
+    .. [1] https://en.wikipedia.org/wiki/Predicate_(mathematical_logic)
     .. [2] https://en.wikipedia.org/wiki/Sexy_prime
 
     """
@@ -317,7 +320,7 @@ class Predicate(Boolean, metaclass=PredicateMeta):
         Register the signature to the handler.
         """
         if cls.handler is None:
-            raise TypeError(f"{type(cls)} cannot be dispatched.")
+            raise TypeError("%s cannot be dispatched." % type(cls))
         return cls.handler.register(*types, **kwargs)
 
     @classmethod
@@ -399,8 +402,55 @@ class UndefinedPredicate(Predicate):
     def __call__(self, expr):
         return AppliedPredicate(self, expr)
 
+    def add_handler(self, handler):
+        SymPyDeprecationWarning(
+            feature="Predicate.add_handler() method",
+            useinstead="multipledispatch handler of Predicate",
+            issue=20873,
+            deprecated_since_version="1.8"
+        ).warn()
+        self.handlers.append(handler)
+
+    def remove_handler(self, handler):
+        SymPyDeprecationWarning(
+            feature="Predicate.remove_handler() method",
+            useinstead="multipledispatch handler of Predicate",
+            issue=20873,
+            deprecated_since_version="1.8"
+        ).warn()
+        self.handlers.remove(handler)
+
     def eval(self, args, assumptions=True):
-        return None
+        # Support for deprecated design
+        # When old design is removed, this will always return None
+        SymPyDeprecationWarning(
+            feature="Evaluating UndefinedPredicate",
+            useinstead="multipledispatch handler of Predicate",
+            issue=20873,
+            deprecated_since_version="1.8"
+        ).warn()
+        expr, = args
+        res, _res = None, None
+        mro = inspect.getmro(type(expr))
+        for handler in self.handlers:
+            cls = get_class(handler)
+            for subclass in mro:
+                eval_ = getattr(cls, subclass.__name__, None)
+                if eval_ is None:
+                    continue
+                res = eval_(expr, assumptions)
+                # Do not stop if value returned is None
+                # Try to check for higher classes
+                if res is None:
+                    continue
+                if _res is None:
+                    _res = res
+                else:
+                    # only check consistency if both resolutors have concluded
+                    if _res != res:
+                        raise ValueError('incompatible resolutors')
+                break
+        return res
 
 
 @contextmanager
@@ -411,7 +461,7 @@ def assuming(*assumptions):
     Examples
     ========
 
-    >>> from sympy import assuming, Q, ask
+    >>> from sympy.assumptions import assuming, Q, ask
     >>> from sympy.abc import x, y
     >>> print(ask(Q.integer(x + y)))
     None

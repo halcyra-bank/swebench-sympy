@@ -1,16 +1,14 @@
 """Tests for classes defining properties of ground domains, e.g. ZZ, QQ, ZZ[x] ... """
-from __future__ import annotations
 
-from sympy.external.gmpy import GROUND_TYPES
-
-from sympy.core.numbers import (AlgebraicNumber, E, Float, I, Integer,
-    Rational, oo, pi, _illegal)
+from sympy.core.numbers import (E, Float, I, Integer, Rational, oo, pi)
 from sympy.core.singleton import S
 from sympy.functions.elementary.exponential import exp
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.trigonometric import sin
 from sympy.polys.polytools import Poly
 from sympy.abc import x, y, z
+
+from sympy.external.gmpy import HAS_GMPY
 
 from sympy.polys.domains import (ZZ, QQ, RR, CC, FF, GF, EX, EXRAW, ZZ_gmpy,
     ZZ_python, QQ_gmpy, QQ_python)
@@ -19,10 +17,8 @@ from sympy.polys.domains.gaussiandomains import ZZ_I, QQ_I
 from sympy.polys.domains.polynomialring import PolynomialRing
 from sympy.polys.domains.realfield import RealField
 
-from sympy.polys.numberfields.subfield import field_isomorphism
-from sympy.polys.rings import ring, PolyElement
-from sympy.polys.specialpolys import cyclotomic_poly
-from sympy.polys.fields import field, FracElement
+from sympy.polys.rings import ring
+from sympy.polys.fields import field
 
 from sympy.polys.agca.extensions import FiniteExtension
 
@@ -32,8 +28,9 @@ from sympy.polys.polyerrors import (
     CoercionFailed,
     NotInvertible,
     DomainError)
+from sympy.polys.polyutils import illegal
 
-from sympy.testing.pytest import raises, warns_deprecated_sympy
+from sympy.testing.pytest import raises
 
 from itertools import product
 
@@ -44,26 +41,18 @@ def unify(K0, K1):
 
 def test_Domain_unify():
     F3 = GF(3)
-    F5 = GF(5)
 
     assert unify(F3, F3) == F3
-    raises(UnificationFailed, lambda: unify(F3, ZZ))
-    raises(UnificationFailed, lambda: unify(F3, QQ))
-    raises(UnificationFailed, lambda: unify(F3, ZZ_I))
-    raises(UnificationFailed, lambda: unify(F3, QQ_I))
-    raises(UnificationFailed, lambda: unify(F3, ALG))
-    raises(UnificationFailed, lambda: unify(F3, RR))
-    raises(UnificationFailed, lambda: unify(F3, CC))
-    raises(UnificationFailed, lambda: unify(F3, ZZ[x]))
-    raises(UnificationFailed, lambda: unify(F3, ZZ.frac_field(x)))
-    raises(UnificationFailed, lambda: unify(F3, EX))
+    assert unify(F3, ZZ) == ZZ
+    assert unify(F3, QQ) == QQ
+    assert unify(F3, ALG) == ALG
+    assert unify(F3, RR) == RR
+    assert unify(F3, CC) == CC
+    assert unify(F3, ZZ[x]) == ZZ[x]
+    assert unify(F3, ZZ.frac_field(x)) == ZZ.frac_field(x)
+    assert unify(F3, EX) == EX
 
-    assert unify(F5, F5) == F5
-    raises(UnificationFailed, lambda: unify(F5, F3))
-    raises(UnificationFailed, lambda: unify(F5, F3[x]))
-    raises(UnificationFailed, lambda: unify(F5, F3.frac_field(x)))
-
-    raises(UnificationFailed, lambda: unify(ZZ, F3))
+    assert unify(ZZ, F3) == ZZ
     assert unify(ZZ, ZZ) == ZZ
     assert unify(ZZ, QQ) == QQ
     assert unify(ZZ, ALG) == ALG
@@ -73,7 +62,7 @@ def test_Domain_unify():
     assert unify(ZZ, ZZ.frac_field(x)) == ZZ.frac_field(x)
     assert unify(ZZ, EX) == EX
 
-    raises(UnificationFailed, lambda: unify(QQ, F3))
+    assert unify(QQ, F3) == QQ
     assert unify(QQ, ZZ) == QQ
     assert unify(QQ, QQ) == QQ
     assert unify(QQ, ALG) == ALG
@@ -83,7 +72,7 @@ def test_Domain_unify():
     assert unify(QQ, ZZ.frac_field(x)) == QQ.frac_field(x)
     assert unify(QQ, EX) == EX
 
-    raises(UnificationFailed, lambda: unify(ZZ_I, F3))
+    assert unify(ZZ_I, F3) == ZZ_I
     assert unify(ZZ_I, ZZ) == ZZ_I
     assert unify(ZZ_I, ZZ_I) == ZZ_I
     assert unify(ZZ_I, QQ) == QQ_I
@@ -96,7 +85,7 @@ def test_Domain_unify():
     assert unify(ZZ_I, ZZ_I.frac_field(x)) == ZZ_I.frac_field(x)
     assert unify(ZZ_I, EX) == EX
 
-    raises(UnificationFailed, lambda: unify(QQ_I, F3))
+    assert unify(QQ_I, F3) == QQ_I
     assert unify(QQ_I, ZZ) == QQ_I
     assert unify(QQ_I, ZZ_I) == QQ_I
     assert unify(QQ_I, QQ) == QQ_I
@@ -113,7 +102,7 @@ def test_Domain_unify():
     assert unify(QQ_I, QQ_I.frac_field(x)) == QQ_I.frac_field(x)
     assert unify(QQ_I, EX) == EX
 
-    raises(UnificationFailed, lambda: unify(RR, F3))
+    assert unify(RR, F3) == RR
     assert unify(RR, ZZ) == RR
     assert unify(RR, QQ) == RR
     assert unify(RR, ALG) == RR
@@ -124,7 +113,7 @@ def test_Domain_unify():
     assert unify(RR, EX) == EX
     assert RR[x].unify(ZZ.frac_field(y)) == RR.frac_field(x, y)
 
-    raises(UnificationFailed, lambda: unify(CC, F3))
+    assert unify(CC, F3) == CC
     assert unify(CC, ZZ) == CC
     assert unify(CC, QQ) == CC
     assert unify(CC, ALG) == CC
@@ -134,7 +123,7 @@ def test_Domain_unify():
     assert unify(CC, ZZ.frac_field(x)) == CC.frac_field(x)
     assert unify(CC, EX) == EX
 
-    raises(UnificationFailed, lambda: unify(ZZ[x], F3))
+    assert unify(ZZ[x], F3) == ZZ[x]
     assert unify(ZZ[x], ZZ) == ZZ[x]
     assert unify(ZZ[x], QQ) == QQ[x]
     assert unify(ZZ[x], ALG) == ALG[x]
@@ -144,7 +133,7 @@ def test_Domain_unify():
     assert unify(ZZ[x], ZZ.frac_field(x)) == ZZ.frac_field(x)
     assert unify(ZZ[x], EX) == EX
 
-    raises(UnificationFailed, lambda: unify(ZZ.frac_field(x), F3))
+    assert unify(ZZ.frac_field(x), F3) == ZZ.frac_field(x)
     assert unify(ZZ.frac_field(x), ZZ) == ZZ.frac_field(x)
     assert unify(ZZ.frac_field(x), QQ) == QQ.frac_field(x)
     assert unify(ZZ.frac_field(x), ALG) == ALG.frac_field(x)
@@ -154,7 +143,7 @@ def test_Domain_unify():
     assert unify(ZZ.frac_field(x), ZZ.frac_field(x)) == ZZ.frac_field(x)
     assert unify(ZZ.frac_field(x), EX) == EX
 
-    raises(UnificationFailed, lambda: unify(EX, F3))
+    assert unify(EX, F3) == EX
     assert unify(EX, ZZ) == EX
     assert unify(EX, QQ) == EX
     assert unify(EX, ALG) == EX
@@ -499,27 +488,6 @@ def test_Domain__contains__():
     assert (Rational(3, 2)*x/(y + 1) - z in QQ[x, y, z]) is False
 
 
-def test_issue_14433():
-    assert (Rational(2, 3)*x in QQ.frac_field(1/x)) is True
-    assert (1/x in QQ.frac_field(x)) is True
-    assert ((x**2 + y**2) in QQ.frac_field(1/x, 1/y)) is True
-    assert ((x + y) in QQ.frac_field(1/x, y)) is True
-    assert ((x - y) in QQ.frac_field(x, 1/y)) is True
-
-
-def test_Domain_is_field():
-    assert ZZ.is_Field is False
-    assert GF(5).is_Field is True
-    assert GF(6).is_Field is False
-    assert QQ.is_Field is True
-    assert RR.is_Field is True
-    assert CC.is_Field is True
-    assert EX.is_Field is True
-    assert ALG.is_Field is True
-    assert QQ[x].is_Field is False
-    assert ZZ.frac_field(x).is_Field is True
-
-
 def test_Domain_get_ring():
     assert ZZ.has_assoc_Ring is True
     assert QQ.has_assoc_Ring is True
@@ -576,81 +544,20 @@ def test_Domain_get_field():
     assert QQ[x, y].get_field() == QQ.frac_field(x, y)
 
 
-def test_Domain_set_domain():
-    doms = [GF(5), ZZ, QQ, ALG, RR, CC, EX, ZZ[z], QQ[z], RR[z], CC[z], EX[z]]
-    for D1 in doms:
-        for D2 in doms:
-            assert D1[x].set_domain(D2) == D2[x]
-            assert D1[x, y].set_domain(D2) == D2[x, y]
-            assert D1.frac_field(x).set_domain(D2) == D2.frac_field(x)
-            assert D1.frac_field(x, y).set_domain(D2) == D2.frac_field(x, y)
-            assert D1.old_poly_ring(x).set_domain(D2) == D2.old_poly_ring(x)
-            assert D1.old_poly_ring(x, y).set_domain(D2) == D2.old_poly_ring(x, y)
-            assert D1.old_frac_field(x).set_domain(D2) == D2.old_frac_field(x)
-            assert D1.old_frac_field(x, y).set_domain(D2) == D2.old_frac_field(x, y)
-
-
-def test_Domain_is_Exact():
-    exact = [GF(5), ZZ, QQ, ALG, EX]
-    inexact = [RR, CC]
-    for D in exact + inexact:
-        for R in D, D[x], D.frac_field(x), D.old_poly_ring(x), D.old_frac_field(x):
-            if D in exact:
-                assert R.is_Exact is True
-            else:
-                assert R.is_Exact is False
-
-
 def test_Domain_get_exact():
     assert EX.get_exact() == EX
     assert ZZ.get_exact() == ZZ
     assert QQ.get_exact() == QQ
     assert RR.get_exact() == QQ
-    assert CC.get_exact() == QQ_I
     assert ALG.get_exact() == ALG
     assert ZZ[x].get_exact() == ZZ[x]
     assert QQ[x].get_exact() == QQ[x]
-    assert RR[x].get_exact() == QQ[x]
-    assert CC[x].get_exact() == QQ_I[x]
     assert ZZ[x, y].get_exact() == ZZ[x, y]
     assert QQ[x, y].get_exact() == QQ[x, y]
-    assert RR[x, y].get_exact() == QQ[x, y]
-    assert CC[x, y].get_exact() == QQ_I[x, y]
     assert ZZ.frac_field(x).get_exact() == ZZ.frac_field(x)
     assert QQ.frac_field(x).get_exact() == QQ.frac_field(x)
-    assert RR.frac_field(x).get_exact() == QQ.frac_field(x)
-    assert CC.frac_field(x).get_exact() == QQ_I.frac_field(x)
     assert ZZ.frac_field(x, y).get_exact() == ZZ.frac_field(x, y)
     assert QQ.frac_field(x, y).get_exact() == QQ.frac_field(x, y)
-    assert RR.frac_field(x, y).get_exact() == QQ.frac_field(x, y)
-    assert CC.frac_field(x, y).get_exact() == QQ_I.frac_field(x, y)
-    assert ZZ.old_poly_ring(x).get_exact() == ZZ.old_poly_ring(x)
-    assert QQ.old_poly_ring(x).get_exact() == QQ.old_poly_ring(x)
-    assert RR.old_poly_ring(x).get_exact() == QQ.old_poly_ring(x)
-    assert CC.old_poly_ring(x).get_exact() == QQ_I.old_poly_ring(x)
-    assert ZZ.old_poly_ring(x, y).get_exact() == ZZ.old_poly_ring(x, y)
-    assert QQ.old_poly_ring(x, y).get_exact() == QQ.old_poly_ring(x, y)
-    assert RR.old_poly_ring(x, y).get_exact() == QQ.old_poly_ring(x, y)
-    assert CC.old_poly_ring(x, y).get_exact() == QQ_I.old_poly_ring(x, y)
-    assert ZZ.old_frac_field(x).get_exact() == ZZ.old_frac_field(x)
-    assert QQ.old_frac_field(x).get_exact() == QQ.old_frac_field(x)
-    assert RR.old_frac_field(x).get_exact() == QQ.old_frac_field(x)
-    assert CC.old_frac_field(x).get_exact() == QQ_I.old_frac_field(x)
-    assert ZZ.old_frac_field(x, y).get_exact() == ZZ.old_frac_field(x, y)
-    assert QQ.old_frac_field(x, y).get_exact() == QQ.old_frac_field(x, y)
-    assert RR.old_frac_field(x, y).get_exact() == QQ.old_frac_field(x, y)
-    assert CC.old_frac_field(x, y).get_exact() == QQ_I.old_frac_field(x, y)
-
-
-def test_Domain_characteristic():
-    for F, c in [(FF(3), 3), (FF(5), 5), (FF(7), 7)]:
-        for R in F, F[x], F.frac_field(x), F.old_poly_ring(x), F.old_frac_field(x):
-            assert R.has_CharacteristicZero is False
-            assert R.characteristic() == c
-    for D in ZZ, QQ, ZZ_I, QQ_I, ALG:
-        for R in D, D[x], D.frac_field(x), D.old_poly_ring(x), D.old_frac_field(x):
-            assert R.has_CharacteristicZero is True
-            assert R.characteristic() == 0
 
 
 def test_Domain_is_unit():
@@ -671,18 +578,13 @@ def test_Domain_is_unit():
 def test_Domain_convert():
 
     def check_element(e1, e2, K1, K2, K3):
-        if isinstance(e1, PolyElement):
-            assert isinstance(e2, PolyElement) and e1.ring == e2.ring
-        elif isinstance(e1, FracElement):
-            assert isinstance(e2, FracElement) and e1.field == e2.field
-        else:
-            assert type(e1) is type(e2), '%s, %s: %s %s -> %s' % (e1, e2, K1, K2, K3)
+        assert type(e1) is type(e2), '%s, %s: %s %s -> %s' % (e1, e2, K1, K2, K3)
         assert e1 == e2, '%s, %s: %s %s -> %s' % (e1, e2, K1, K2, K3)
 
     def check_domains(K1, K2):
         K3 = K1.unify(K2)
-        check_element(K3.convert_from(K1.one, K1),  K3.one,  K1, K2, K3)
-        check_element(K3.convert_from(K2.one, K2),  K3.one,  K1, K2, K3)
+        check_element(K3.convert_from( K1.one, K1),  K3.one, K1, K2, K3)
+        check_element(K3.convert_from( K2.one, K2),  K3.one, K1, K2, K3)
         check_element(K3.convert_from(K1.zero, K1), K3.zero, K1, K2, K3)
         check_element(K3.convert_from(K2.zero, K2), K3.zero, K1, K2, K3)
 
@@ -715,11 +617,6 @@ def test_Domain_convert():
     assert CC.convert(ZZ_I(1, 2)) == CC(1, 2)
     assert CC.convert(QQ_I(1, 2)) == CC(1, 2)
 
-    assert QQ.convert_from(RR(0.5), RR) == QQ(1, 2)
-    assert RR.convert_from(QQ(1, 2), QQ) == RR(0.5)
-    assert QQ_I.convert_from(CC(0.5, 0.75), CC) == QQ_I(QQ(1, 2), QQ(3, 4))
-    assert CC.convert_from(QQ_I(QQ(1, 2), QQ(3, 4)), QQ_I) == CC(0.5, 0.75)
-
     K1 = QQ.frac_field(x)
     K2 = ZZ.frac_field(x)
     K3 = QQ[x]
@@ -729,27 +626,6 @@ def test_Domain_convert():
         assert Ka.convert_from(Kb.from_sympy(x), Kb) == Ka.from_sympy(x)
 
     assert K2.convert_from(QQ(1, 2), QQ) == K2(QQ(1, 2))
-
-
-def test_EX_convert():
-
-    elements = [
-        (ZZ, ZZ(3)),
-        (QQ, QQ(1,2)),
-        (ZZ_I, ZZ_I(1,2)),
-        (QQ_I, QQ_I(1,2)),
-        (RR, RR(3)),
-        (CC, CC(1,2)),
-        (EX, EX(3)),
-        (EXRAW, EXRAW(3)),
-        (ALG, ALG.from_sympy(sqrt(2))),
-    ]
-
-    for R, e in elements:
-        for EE in EX, EXRAW:
-            elem = EE.from_sympy(R.to_sympy(e))
-            assert EE.convert_from(e, R) == elem
-            assert R.convert_from(elem, EE) == e
 
 
 def test_GlobalPolynomialRing_convert():
@@ -837,59 +713,16 @@ def test_Domain___eq__():
 
 def test_Domain__algebraic_field():
     alg = ZZ.algebraic_field(sqrt(2))
-    assert alg.ext.minpoly.as_poly(x) == Poly(x**2 - 2, domain=QQ)
+    assert alg.ext.minpoly == Poly(x**2 - 2)
     assert alg.dom == QQ
 
     alg = QQ.algebraic_field(sqrt(2))
-    assert alg.ext.minpoly.as_poly(x) == Poly(x**2 - 2, domain=QQ)
+    assert alg.ext.minpoly == Poly(x**2 - 2)
     assert alg.dom == QQ
 
     alg = alg.algebraic_field(sqrt(3))
-    assert alg.ext.minpoly.as_poly(x) == Poly(x**4 - 10*x**2 + 1, domain=QQ)
+    assert alg.ext.minpoly == Poly(x**4 - 10*x**2 + 1)
     assert alg.dom == QQ
-
-
-def test_AlgebraicField_convert_scaled_root_of_unity():
-    w = S.NegativeOne**Rational(1, 3)
-    K = QQ.algebraic_field(w)
-    assert K.from_sympy(2*w) == 2*K.from_sympy(w)
-
-
-def test_Domain_alg_field_from_poly():
-    f = Poly(x**2 - 2)
-    g = Poly(x**2 - 3)
-    h = Poly(x**4 - 10*x**2 + 1)
-
-    alg = ZZ.alg_field_from_poly(f)
-    assert alg.ext.minpoly.as_poly(x) == f.set_domain(QQ)
-    assert alg.dom == QQ
-
-    alg = QQ.alg_field_from_poly(f)
-    assert alg.ext.minpoly.as_poly(x) == f.set_domain(QQ)
-    assert alg.dom == QQ
-
-    alg = alg.alg_field_from_poly(g)
-    assert alg.ext.minpoly.as_poly(x) == h.set_domain(QQ)
-    assert alg.dom == QQ
-
-
-def test_Domain_cyclotomic_field():
-    K = ZZ.cyclotomic_field(12)
-    assert K.is_Cyclotomic and K.is_CyclotomicField
-    assert K.ext.minpoly.as_poly(Poly(cyclotomic_poly(12)).gen) == Poly(cyclotomic_poly(12), domain=QQ)
-    assert K.dom == QQ
-    assert K.zeta_order == 12
-
-    F = QQ.cyclotomic_field(3)
-    assert F.ext.minpoly.as_poly(Poly(cyclotomic_poly(3)).gen) == Poly(cyclotomic_poly(3), domain=QQ)
-    assert F.dom == QQ
-    assert F.zeta_order == 3
-
-    E = F.cyclotomic_field(4)
-    assert E.is_Cyclotomic and E.is_CyclotomicField
-    assert field_isomorphism(E.ext, K.ext) is not None
-    assert E.dom == QQ
-    assert E.zeta_order == 12
 
 
 def test_PolynomialRing_from_FractionField():
@@ -915,7 +748,6 @@ def test_PolynomialRing_from_FractionField():
     assert R.to_domain().from_FractionField(g, F.to_domain()) == X**2/4 + Y**2/4
     assert R.to_domain().from_FractionField(h, F.to_domain()) == X**2 + Y**2
 
-
 def test_FractionField_from_PolynomialRing():
     R, x,y = ring("x,y", QQ)
     F, X,Y = field("x,y", ZZ)
@@ -926,12 +758,10 @@ def test_FractionField_from_PolynomialRing():
     assert F.to_domain().from_PolynomialRing(f, R.to_domain()) == 3*X**2 + 5*Y**2
     assert F.to_domain().from_PolynomialRing(g, R.to_domain()) == (5*X**2 + 3*Y**2)/15
 
-
 def test_FF_of_type():
-    # XXX: of_type is not very useful here because in the case of ground types
-    # = flint all elements are of type nmod.
     assert FF(3).of_type(FF(3)(1)) is True
     assert FF(5).of_type(FF(5)(3)) is True
+    assert FF(5).of_type(FF(7)(3)) is False
 
 
 def test___eq__():
@@ -948,8 +778,8 @@ def test_RealField_from_sympy():
 
 
 def test_not_in_any_domain():
-    check = list(_illegal) + [x] + [
-        float(i) for i in _illegal[:3]]
+    check = illegal + [x] + [
+        float(i) for i in illegal if i != S.ComplexInfinity]
     for dom in (ZZ, QQ, RR, CC, EX):
         for i in check:
             if i == x and dom == EX:
@@ -962,81 +792,92 @@ def test_ModularInteger():
     F3 = FF(3)
 
     a = F3(0)
-    assert F3.of_type(a) and a == 0
+    assert isinstance(a, F3.dtype) and a == 0
     a = F3(1)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2)
-    assert F3.of_type(a) and a == 2
+    assert isinstance(a, F3.dtype) and a == 2
     a = F3(3)
-    assert F3.of_type(a) and a == 0
+    assert isinstance(a, F3.dtype) and a == 0
     a = F3(4)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
 
     a = F3(F3(0))
-    assert F3.of_type(a) and a == 0
+    assert isinstance(a, F3.dtype) and a == 0
     a = F3(F3(1))
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(F3(2))
-    assert F3.of_type(a) and a == 2
+    assert isinstance(a, F3.dtype) and a == 2
     a = F3(F3(3))
-    assert F3.of_type(a) and a == 0
+    assert isinstance(a, F3.dtype) and a == 0
     a = F3(F3(4))
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
 
     a = -F3(1)
-    assert F3.of_type(a) and a == 2
+    assert isinstance(a, F3.dtype) and a == 2
     a = -F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
 
     a = 2 + F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2) + 2
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2) + F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2) + F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
 
     a = 3 - F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(3) - 2
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(3) - F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(3) - F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
 
     a = 2*F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2)*2
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2)*F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2)*F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
 
     a = 2/F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2)/2
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2)/F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2)/F3(2)
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
+
+    a = 1 % F3(2)
+    assert isinstance(a, F3.dtype) and a == 1
+    a = F3(1) % 2
+    assert isinstance(a, F3.dtype) and a == 1
+    a = F3(1) % F3(2)
+    assert isinstance(a, F3.dtype) and a == 1
+    a = F3(1) % F3(2)
+    assert isinstance(a, F3.dtype) and a == 1
 
     a = F3(2)**0
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
     a = F3(2)**1
-    assert F3.of_type(a) and a == 2
+    assert isinstance(a, F3.dtype) and a == 2
     a = F3(2)**2
-    assert F3.of_type(a) and a == 1
+    assert isinstance(a, F3.dtype) and a == 1
 
     F7 = FF(7)
 
     a = F7(3)**100000000000
-    assert F7.of_type(a) and a == 4
+    assert isinstance(a, F7.dtype) and a == 4
     a = F7(3)**-100000000000
-    assert F7.of_type(a) and a == 2
+    assert isinstance(a, F7.dtype) and a == 2
+    a = F7(3)**S(2)
+    assert isinstance(a, F7.dtype) and a == 2
 
     assert bool(F3(3)) is False
     assert bool(F3(4)) is True
@@ -1044,48 +885,63 @@ def test_ModularInteger():
     F5 = FF(5)
 
     a = F5(1)**(-1)
-    assert F5.of_type(a) and a == 1
+    assert isinstance(a, F5.dtype) and a == 1
     a = F5(2)**(-1)
-    assert F5.of_type(a) and a == 3
+    assert isinstance(a, F5.dtype) and a == 3
     a = F5(3)**(-1)
-    assert F5.of_type(a) and a == 2
+    assert isinstance(a, F5.dtype) and a == 2
     a = F5(4)**(-1)
-    assert F5.of_type(a) and a == 4
+    assert isinstance(a, F5.dtype) and a == 4
 
-    if GROUND_TYPES != 'flint':
-        # XXX: This gives a core dump with python-flint...
-        raises(NotInvertible, lambda: F5(0)**(-1))
-        raises(NotInvertible, lambda: F5(5)**(-1))
+    assert (F5(1) < F5(2)) is True
+    assert (F5(1) <= F5(2)) is True
+    assert (F5(1) > F5(2)) is False
+    assert (F5(1) >= F5(2)) is False
+
+    assert (F5(3) < F5(2)) is False
+    assert (F5(3) <= F5(2)) is False
+    assert (F5(3) > F5(2)) is True
+    assert (F5(3) >= F5(2)) is True
+
+    assert (F5(1) < F5(7)) is True
+    assert (F5(1) <= F5(7)) is True
+    assert (F5(1) > F5(7)) is False
+    assert (F5(1) >= F5(7)) is False
+
+    assert (F5(3) < F5(7)) is False
+    assert (F5(3) <= F5(7)) is False
+    assert (F5(3) > F5(7)) is True
+    assert (F5(3) >= F5(7)) is True
+
+    assert (F5(1) < 2) is True
+    assert (F5(1) <= 2) is True
+    assert (F5(1) > 2) is False
+    assert (F5(1) >= 2) is False
+
+    assert (F5(3) < 2) is False
+    assert (F5(3) <= 2) is False
+    assert (F5(3) > 2) is True
+    assert (F5(3) >= 2) is True
+
+    assert (F5(1) < 7) is True
+    assert (F5(1) <= 7) is True
+    assert (F5(1) > 7) is False
+    assert (F5(1) >= 7) is False
+
+    assert (F5(3) < 7) is False
+    assert (F5(3) <= 7) is False
+    assert (F5(3) > 7) is True
+    assert (F5(3) >= 7) is True
+
+    raises(NotInvertible, lambda: F5(0)**(-1))
+    raises(NotInvertible, lambda: F5(5)**(-1))
 
     raises(ValueError, lambda: FF(0))
     raises(ValueError, lambda: FF(2.1))
 
-    for n1 in range(5):
-        for n2 in range(5):
-            if GROUND_TYPES != 'flint':
-                with warns_deprecated_sympy():
-                    assert (F5(n1) < F5(n2)) is (n1 < n2)
-                with warns_deprecated_sympy():
-                    assert (F5(n1) <= F5(n2)) is (n1 <= n2)
-                with warns_deprecated_sympy():
-                    assert (F5(n1) > F5(n2)) is (n1 > n2)
-                with warns_deprecated_sympy():
-                    assert (F5(n1) >= F5(n2)) is (n1 >= n2)
-            else:
-                raises(TypeError, lambda: F5(n1) < F5(n2))
-                raises(TypeError, lambda: F5(n1) <= F5(n2))
-                raises(TypeError, lambda: F5(n1) > F5(n2))
-                raises(TypeError, lambda: F5(n1) >= F5(n2))
-
-    # https://github.com/sympy/sympy/issues/26789
-    assert GF(Integer(5)) == F5
-    assert F5(Integer(3)) == F5(3)
-
-
 def test_QQ_int():
     assert int(QQ(2**2000, 3**1250)) == 455431
     assert int(QQ(2**100, 3)) == 422550200076076467165567735125
-
 
 def test_RR_double():
     assert RR(3.14) > 1e-50
@@ -1094,7 +950,6 @@ def test_RR_double():
     assert RR(1e-15) > 1e-50
     assert RR(1e-20) > 1e-50
     assert RR(1e-40) > 1e-50
-
 
 def test_RR_Float():
     f1 = Float("1.01")
@@ -1146,7 +1001,7 @@ def test_gaussian_domains():
         q = G(3, 4)
         assert str(q) == '3 + 4*I'
         assert q.parent() == G
-        assert q._get_xy(pi) is None
+        assert q._get_xy(pi) == (None, None)
         assert q._get_xy(2) == (2, 0)
         assert q._get_xy(2*I) == (0, 2)
 
@@ -1174,12 +1029,6 @@ def test_gaussian_domains():
         assert 2*i + r == q
         i, r = divmod(2, q)
         assert q*i + r == G(2, 0)
-        assert G.conjugate(q) == G(3, -4)
-
-        a, b = G(2, 0), G(1, -1)
-        c, d, g = G.gcdex(a, b)
-        assert g == G.gcd(a, b)
-        assert c * a + d * b == g
 
         raises(ZeroDivisionError, lambda: q % 0)
         raises(ZeroDivisionError, lambda: q / 0)
@@ -1218,14 +1067,8 @@ def test_gaussian_domains():
             assert G.is_nonnegative(qi) is False
             assert G.is_nonpositive(qi) is False
 
-        domains = [ZZ, QQ, AlgebraicField(QQ, I)]
-
-        # XXX: These domains are all obsolete because ZZ/QQ with MPZ/MPQ
-        # already use either gmpy, flint or python depending on the
-        # availability of these libraries. We can keep these tests for now but
-        # ideally we should remove these alternate domains entirely.
-        domains += [ZZ_python(), QQ_python()]
-        if GROUND_TYPES == 'gmpy':
+        domains = [ZZ_python(), QQ_python(), AlgebraicField(QQ, I)]
+        if HAS_GMPY:
             domains += [ZZ_gmpy(), QQ_gmpy()]
 
         for K in domains:
@@ -1286,11 +1129,6 @@ def test_EX_EXRAW():
     assert EX.unify(EXRAW) == EXRAW
 
 
-def test_EX_ordering():
-    elements = [EX(1), EX(x), EX(3)]
-    assert sorted(elements) == [EX(1), EX(3), EX(x)]
-
-
 def test_canonical_unit():
 
     for K in [ZZ, QQ, RR]: # CC?
@@ -1315,6 +1153,11 @@ def test_canonical_unit():
     i = K.from_sympy(I)
     assert i / i == K.one
     assert (K.one + i)/(i - K.one) == -i
+
+
+def test_issue_18278():
+    assert str(RR(2).parent()) == 'RR'
+    assert str(CC(2).parent()) == 'CC'
 
 
 def test_Domain_is_negative():
@@ -1350,154 +1193,3 @@ def test_exponential_domain():
     eK = K.from_sympy(E)
     assert K.from_sympy(exp(3)) == eK ** 3
     assert K.convert(exp(3)) == eK ** 3
-
-
-def test_AlgebraicField_alias():
-    # No default alias:
-    k = QQ.algebraic_field(sqrt(2))
-    assert k.ext.alias is None
-
-    # For a single extension, its alias is used:
-    alpha = AlgebraicNumber(sqrt(2), alias='alpha')
-    k = QQ.algebraic_field(alpha)
-    assert k.ext.alias.name == 'alpha'
-
-    # Can override the alias of a single extension:
-    k = QQ.algebraic_field(alpha, alias='theta')
-    assert k.ext.alias.name == 'theta'
-
-    # With multiple extensions, no default alias:
-    k = QQ.algebraic_field(sqrt(2), sqrt(3))
-    assert k.ext.alias is None
-
-    # With multiple extensions, no default alias, even if one of
-    # the extensions has one:
-    k = QQ.algebraic_field(alpha, sqrt(3))
-    assert k.ext.alias is None
-
-    # With multiple extensions, may set an alias:
-    k = QQ.algebraic_field(sqrt(2), sqrt(3), alias='theta')
-    assert k.ext.alias.name == 'theta'
-
-    # Alias is passed to constructed field elements:
-    k = QQ.algebraic_field(alpha)
-    beta = k.to_alg_num(k([1, 2, 3]))
-    assert beta.alias is alpha.alias
-
-
-def test_exsqrt():
-    assert ZZ.is_square(ZZ(4)) is True
-    assert ZZ.exsqrt(ZZ(4)) == ZZ(2)
-    assert ZZ.is_square(ZZ(42)) is False
-    assert ZZ.exsqrt(ZZ(42)) is None
-    assert ZZ.is_square(ZZ(0)) is True
-    assert ZZ.exsqrt(ZZ(0)) == ZZ(0)
-    assert ZZ.is_square(ZZ(-1)) is False
-    assert ZZ.exsqrt(ZZ(-1)) is None
-
-    assert QQ.is_square(QQ(9, 4)) is True
-    assert QQ.exsqrt(QQ(9, 4)) == QQ(3, 2)
-    assert QQ.is_square(QQ(18, 8)) is True
-    assert QQ.exsqrt(QQ(18, 8)) == QQ(3, 2)
-    assert QQ.is_square(QQ(-9, -4)) is True
-    assert QQ.exsqrt(QQ(-9, -4)) == QQ(3, 2)
-    assert QQ.is_square(QQ(11, 4)) is False
-    assert QQ.exsqrt(QQ(11, 4)) is None
-    assert QQ.is_square(QQ(9, 5)) is False
-    assert QQ.exsqrt(QQ(9, 5)) is None
-    assert QQ.is_square(QQ(4)) is True
-    assert QQ.exsqrt(QQ(4)) == QQ(2)
-    assert QQ.is_square(QQ(0)) is True
-    assert QQ.exsqrt(QQ(0)) == QQ(0)
-    assert QQ.is_square(QQ(-16, 9)) is False
-    assert QQ.exsqrt(QQ(-16, 9)) is None
-
-    assert RR.is_square(RR(6.25)) is True
-    assert RR.exsqrt(RR(6.25)) == RR(2.5)
-    assert RR.is_square(RR(2)) is True
-    assert RR.almosteq(RR.exsqrt(RR(2)), RR(1.4142135623730951), tolerance=1e-15)
-    assert RR.is_square(RR(0)) is True
-    assert RR.exsqrt(RR(0)) == RR(0)
-    assert RR.is_square(RR(-1)) is False
-    assert RR.exsqrt(RR(-1)) is None
-
-    assert CC.is_square(CC(2)) is True
-    assert CC.almosteq(CC.exsqrt(CC(2)), CC(1.4142135623730951), tolerance=1e-15)
-    assert CC.is_square(CC(0)) is True
-    assert CC.exsqrt(CC(0)) == CC(0)
-    assert CC.is_square(CC(-1)) is True
-    assert CC.exsqrt(CC(-1)) == CC(0, 1)
-    assert CC.is_square(CC(0, 2)) is True
-    assert CC.exsqrt(CC(0, 2)) == CC(1, 1)
-    assert CC.is_square(CC(-3, -4)) is True
-    assert CC.exsqrt(CC(-3, -4)) == CC(1, -2)
-
-    F2 = FF(2)
-    assert F2.is_square(F2(1)) is True
-    assert F2.exsqrt(F2(1)) == F2(1)
-    assert F2.is_square(F2(0)) is True
-    assert F2.exsqrt(F2(0)) == F2(0)
-
-    F7 = FF(7)
-    assert F7.is_square(F7(2)) is True
-    assert F7.exsqrt(F7(2)) == F7(3)
-    assert F7.is_square(F7(3)) is False
-    assert F7.exsqrt(F7(3)) is None
-    assert F7.is_square(F7(0)) is True
-    assert F7.exsqrt(F7(0)) == F7(0)
-
-
-def test_Domain_conjugate():
-    domains = [ZZ, QQ, RR, CC, ZZ_I, QQ_I, EX, EXRAW]
-    for domain in domains:
-        a = domain(7)
-        assert domain.is_ConjugateDomain
-        assert domain.of_type(domain.conjugate(a))
-        assert domain.conjugate(a) == a
-
-        if domain.is_Field:
-            b = domain(-5)
-            assert domain.of_type(domain.conjugate(a / b))
-            assert domain.conjugate(a / b) == domain(a / b)
-
-    domains = [CC, ZZ_I, QQ_I, EX, EXRAW]
-    for domain in domains:
-        a = domain.from_sympy(7 + 3*I)
-        b = domain.from_sympy(7 - 3*I)
-        assert domain.of_type(domain.conjugate(a))
-        assert domain.conjugate(a) == b
-        assert domain.conjugate(b) == a
-
-    domains = [
-        FF(2), FF(11), ZZ[x], QQ[x], QQ[x, y], RR[z], CC[z],
-        ZZ_I[x], QQ_I[x, y], QQ_I.frac_field(x, y), EXRAW[z],
-    ]
-    for domain in domains:
-        assert not domain.is_ConjugateDomain
-
-    # algebraic fields
-    K = QQ.algebraic_field(sqrt(2))
-    a = K.from_sympy(sqrt(2) + 1)
-    assert K.is_ConjugateDomain
-    assert K.conjugate(a) == a
-
-    K = QQ.algebraic_field((-1 + sqrt(5)*I)/4)
-    a = K.from_sympy((-7 + 3*sqrt(5)*I)/2)
-    b = K.from_sympy((-7 - 3*sqrt(5)*I)/2)
-    assert K.conjugate(a) == b
-
-    a = Poly(x**3 - x + 1, x, domain=ZZ).all_roots()[-1]
-    K = QQ.algebraic_field(a)
-    assert not K.is_ConjugateDomain
-    raises(DomainError, lambda: K.conjugate(K.from_sympy(a)))
-
-    # cyclotomic fields
-    K = QQ.cyclotomic_field(7)
-    a = K.dtype([0, 1, 2, 3, 4, 5, 6], K.mod.to_list(), QQ)
-    b = K.dtype([5, 4, 3, 2, 1, 0, 6], K.mod.to_list(), QQ)
-    assert K.conjugate(a) == b
-
-    K = QQ.cyclotomic_field(12)
-    a = K.convert(2*exp(2*pi*I/12) + 3*exp(10*pi*I/12) - 4*exp(14*pi*I/12))
-    b = K.convert(2*exp(-2*pi*I/12) + 3*exp(-10*pi*I/12) - 4*exp(-14*pi*I/12))
-    assert K.conjugate(a) == b

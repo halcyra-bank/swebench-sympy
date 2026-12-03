@@ -1,6 +1,4 @@
-from __future__ import annotations
 from sympy.core import Function, S, Mul, Pow, Add
-from sympy.core.function import DefinedFunction
 from sympy.core.sorting import ordered, default_sort_key
 from sympy.core.function import expand_func
 from sympy.core.symbol import Dummy
@@ -41,8 +39,8 @@ def gammasimp(expr):
 
     All transformation rules can be found (or were derived from) here:
 
-    .. [1] https://functions.wolfram.com/GammaBetaErf/Pochhammer/17/01/02/
-    .. [2] https://functions.wolfram.com/GammaBetaErf/Pochhammer/27/01/0005/
+    .. [1] http://functions.wolfram.com/GammaBetaErf/Pochhammer/17/01/02/
+    .. [2] http://functions.wolfram.com/GammaBetaErf/Pochhammer/27/01/0005/
 
     Examples
     ========
@@ -233,9 +231,11 @@ def _gammasimp(expr, as_comb):
                         denom.append(sin(S.Pi*g1))
                         gammas.pop(i)
                         if n > 0:
-                            numer.extend(1 - g1 + k for k in range(n))
+                            for k in range(n):
+                                numer.append(1 - g1 + k)
                         elif n < 0:
-                            denom.extend(-g1 - k for k in range(-n))
+                            for k in range(-n):
+                                denom.append(-g1 - k)
                         break
                     else:
                         new.append(g1)
@@ -266,9 +266,11 @@ def _gammasimp(expr, as_comb):
                     ng.remove(x)
                     dg.remove(y)
                     if n > 0:
-                        no.extend(2*y + k for k in range(n))
+                        for k in range(n):
+                            no.append(2*y + k)
                     elif n < 0:
-                        do.extend(2*y - 1 - k for k in range(-n))
+                        for k in range(-n):
+                            do.append(2*y - 1 - k)
                     ng.append(y + S.Half)
                     no.append(2**(2*y - 1))
                     do.append(sqrt(S.Pi))
@@ -328,7 +330,7 @@ def _gammasimp(expr, as_comb):
                 # look for runs in Rationals for each resid
                 keys = sorted(rats, key=default_sort_key)
                 for resid in keys:
-                    coeffs = sorted(rats[resid])
+                    coeffs = list(sorted(rats[resid]))
                     new = []
                     while True:
                         run = _run(coeffs)
@@ -462,19 +464,25 @@ def _gammasimp(expr, as_comb):
     return expr
 
 
-class _rf(DefinedFunction):
+class _rf(Function):
     @classmethod
     def eval(cls, a, b):
         if b.is_Integer:
             if not b:
                 return S.One
 
-            n = int(b)
+            n, result = int(b), S.One
 
             if n > 0:
-                return Mul(*[a + i for i in range(n)])
+                for i in range(n):
+                    result *= a + i
+
+                return result
             elif n < 0:
-                return 1/Mul(*[a - i for i in range(1, -n + 1)])
+                for i in range(1, -n + 1):
+                    result *= a - i
+
+                return 1/result
         else:
             if b.is_Add:
                 c, _b = b.as_coeff_Add()

@@ -1,10 +1,10 @@
 """Functions for generating interesting polynomials, e.g. for benchmarking. """
-from __future__ import annotations
 
 
 from sympy.core import Add, Mul, Symbol, sympify, Dummy, symbols
 from sympy.core.containers import Tuple
 from sympy.core.singleton import S
+from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.ntheory import nextprime
 from sympy.polys.densearith import (
     dmp_add_term, dmp_neg, dmp_mul, dmp_sqr
@@ -19,7 +19,6 @@ from sympy.polys.polyclasses import DMP
 from sympy.polys.polytools import Poly, PurePoly
 from sympy.polys.polyutils import _analyze_gens
 from sympy.utilities import subsets, public, filldedent
-from sympy.utilities.misc import as_int
 
 
 @public
@@ -32,22 +31,26 @@ def swinnerton_dyer_poly(n, x=None, polys=False):
         `n` decides the order of polynomial
     x : optional
     polys : bool, optional
-        If True, return a ``Poly`` when ``x`` is specified, or a
-        ``PurePoly`` otherwise. If False (default), return an expression
-        using ``x`` when specified, or the default generator otherwise.
+        ``polys=True`` returns an expression, otherwise
+        (default) returns an expression.
     """
-    n = as_int(n)
-
+    from .numberfields import minimal_polynomial
     if n <= 0:
         raise ValueError(
             "Cannot generate Swinnerton-Dyer polynomial of order %s" % n)
 
     if x is not None:
-        x = sympify(x)
-        poly_cls = Poly
+        sympify(x)
     else:
         x = Dummy('x')
-        poly_cls = PurePoly
+
+    if n > 3:
+        p = 2
+        a = [sqrt(2)]
+        for i in range(2, n + 1):
+            p = nextprime(p)
+            a.append(sqrt(p))
+        return minimal_polynomial(Add(*a), x, polys=polys)
 
     if n == 1:
         ex = x**2 - 2
@@ -55,20 +58,8 @@ def swinnerton_dyer_poly(n, x=None, polys=False):
         ex = x**4 - 10*x**2 + 1
     elif n == 3:
         ex = x**8 - 40*x**6 + 352*x**4 - 960*x**2 + 576
-    else:
-        from sympy.functions.elementary.miscellaneous import sqrt
-        from .numberfields import minimal_polynomial
-        p = 2
-        a = [sqrt(2)]
-        for i in range(2, n + 1):
-            p = nextprime(p)
-            a.append(sqrt(p))
-        ex = minimal_polynomial(Add(*a), x)
 
-    if poly_cls is PurePoly:
-        p = PurePoly(ex, x)  # get the canonical variable
-        return p if polys else p.as_expr()
-    return Poly(ex, x) if polys else ex
+    return PurePoly(ex, x) if polys else ex
 
 
 @public
@@ -81,16 +72,14 @@ def cyclotomic_poly(n, x=None, polys=False):
         `n` decides the order of polynomial
     x : optional
     polys : bool, optional
-        Returns a Poly object when ``polys=True``, otherwise
+        ``polys=True`` returns an expression, otherwise
         (default) returns an expression.
     """
-    n = as_int(n)
-
     if n <= 0:
         raise ValueError(
             "Cannot generate cyclotomic polynomial of order %s" % n)
 
-    poly = DMP(dup_zz_cyclotomic_poly(n, ZZ), ZZ)
+    poly = DMP(dup_zz_cyclotomic_poly(int(n), ZZ), ZZ)
 
     if x is not None:
         poly = Poly.new(poly, x)
@@ -101,19 +90,13 @@ def cyclotomic_poly(n, x=None, polys=False):
 
 
 @public
-def symmetric_poly(n, *gens, polys=False):
+def symmetric_poly(n, *gens, **args):
+    """Generates symmetric polynomial of order `n`.
+
+    Returns a Poly object when ``polys=True``, otherwise
+    (default) returns an expression.
     """
-    Generates symmetric polynomial of order `n`.
-
-    Parameters
-    ==========
-
-    polys: bool, optional (default: False)
-        Returns a Poly object when ``polys=True``, otherwise
-        (default) returns an expression.
-    """
-    n = as_int(n)
-
+    # TODO: use an explicit keyword argument when Python 2 support is dropped
     gens = _analyze_gens(gens)
 
     if n < 0 or n > len(gens) or not gens:
@@ -121,9 +104,12 @@ def symmetric_poly(n, *gens, polys=False):
     elif not n:
         poly = S.One
     else:
-        poly = Add(*[Mul(*s) for s in subsets(gens, n)])
+        poly = Add(*[Mul(*s) for s in subsets(gens, int(n))])
 
-    return Poly(poly, *gens) if polys else poly
+    if not args.get('polys', False):
+        return poly
+    else:
+        return Poly(poly, *gens)
 
 
 @public
@@ -145,7 +131,7 @@ def random_poly(x, n, inf, sup, domain=ZZ, polys=False):
          Decides what ring the coefficients are supposed
          to belong. Default is set to Integers.
     polys : bool, optional
-        Returns a Poly object when ``polys=True``, otherwise
+        ``polys=True`` returns an expression, otherwise
         (default) returns an expression.
     """
     poly = Poly(dup_random(n, inf, sup, domain), x, domain=domain)
@@ -193,7 +179,7 @@ def fateman_poly_F_1(n):
 
     y_0, y_1 = Y[0], Y[1]
 
-    u = y_0 + Add(*Y[1:])
+    u = y_0 + Add(*[y for y in Y[1:]])
     v = y_0**2 + Add(*[y**2 for y in Y[1:]])
 
     F = ((u + 1)*(u + 2)).as_poly(*Y)
@@ -214,16 +200,16 @@ def dmp_fateman_poly_F_1(n, K):
     v = [K(1), K(0), K(0)]
 
     for i in range(0, n):
-        v = [dmp_one(i, K), dmp_zero(i, K), v]
+        v = [dmp_one(i, K), dmp_zero(i), v]
 
     m = n - 1
 
-    U = dmp_add_term(u, dmp_ground(K(1), m, K), 0, n, K)
-    V = dmp_add_term(u, dmp_ground(K(2), m, K), 0, n, K)
+    U = dmp_add_term(u, dmp_ground(K(1), m), 0, n, K)
+    V = dmp_add_term(u, dmp_ground(K(2), m), 0, n, K)
 
     f = [[-K(3), K(0)], [], [K(1), K(0), -K(1)]]
 
-    W = dmp_add_term(v, dmp_ground(K(1), m, K), 0, n, K)
+    W = dmp_add_term(v, dmp_ground(K(1), m), 0, n, K)
     Y = dmp_raise(f, m, 1, K)
 
     F = dmp_mul(U, V, n, K)
@@ -240,7 +226,7 @@ def fateman_poly_F_2(n):
 
     y_0 = Y[0]
 
-    u = Add(*Y[1:])
+    u = Add(*[y for y in Y[1:]])
 
     H = Poly((y_0 + u + 1)**2, *Y)
 
@@ -259,7 +245,7 @@ def dmp_fateman_poly_F_2(n, K):
 
     m = n - 1
 
-    v = dmp_add_term(u, dmp_ground(K(2), m - 1, K), 0, n, K)
+    v = dmp_add_term(u, dmp_ground(K(2), m - 1), 0, n, K)
 
     f = dmp_sqr([dmp_one(m, K), dmp_neg(v, m, K)], n, K)
     g = dmp_sqr([dmp_one(m, K), v], n, K)
@@ -294,7 +280,7 @@ def dmp_fateman_poly_F_3(n, K):
     for i in range(0, n - 1):
         u = dmp_add_term([u], dmp_one(i, K), n + 1, i + 1, K)
 
-    v = dmp_add_term(u, dmp_ground(K(2), n - 2, K), 0, n, K)
+    v = dmp_add_term(u, dmp_ground(K(2), n - 2), 0, n, K)
 
     f = dmp_sqr(
         dmp_add_term([dmp_neg(v, n - 1, K)], dmp_one(n - 1, K), n + 1, n, K), n, K)

@@ -1,4 +1,3 @@
-from __future__ import annotations
 import os
 import tempfile
 from sympy.core.symbol import (Symbol, symbols)
@@ -9,7 +8,7 @@ from sympy.codegen.ast import (
 from sympy.codegen.fnodes import (
     allocatable, ArrayConstructor, isign, dsign, cmplx, kind, literal_dp,
     Program, Module, use, Subroutine, dimension, assumed_extent, ImpliedDoLoop,
-    intent_out, size, Do, SubroutineCall, sum_, array, bind_C, reshape
+    intent_out, size, Do, SubroutineCall, sum_, array, bind_C
 )
 from sympy.codegen.futils import render_as_module
 from sympy.core.expr import unchanged
@@ -17,7 +16,7 @@ from sympy.external import import_module
 from sympy.printing.codeprinter import fcode
 from sympy.utilities._compilation import has_fortran, compile_run_strings, compile_link_import_strings
 from sympy.utilities._compilation.util import may_xfail
-from sympy.testing.pytest import skip, skip_under_pyodide, XFAIL
+from sympy.testing.pytest import skip, XFAIL
 
 cython = import_module('cython')
 np = import_module('numpy')
@@ -29,7 +28,6 @@ def test_size():
     assert fcode(sx, source_format='free') == 'size(x)'
 
 
-@skip_under_pyodide("Emscripten does not support subprocesses")
 @may_xfail
 def test_size_assumed_shape():
     if not has_fortran():
@@ -46,7 +44,7 @@ def test_size_assumed_shape():
             'program myprog\n'
             'use mod_rms, only: rms\n'
             'real*8, dimension(4), parameter :: x = [4, 2, 2, 2]\n'
-            'print "(f7.5)", dsqrt(7d0) - rms(x)\n'
+            'print *, dsqrt(7d0) - rms(x)\n'
             'end program\n'
         ))
     ], clean=True)
@@ -55,7 +53,6 @@ def test_size_assumed_shape():
     assert info['exit_status'] == os.EX_OK
 
 
-@skip_under_pyodide("Emscripten does not support subprocesses")
 @XFAIL  # https://github.com/sympy/sympy/issues/20265
 @may_xfail
 def test_ImpliedDoLoop():
@@ -79,7 +76,6 @@ def test_ImpliedDoLoop():
     assert info['exit_status'] == os.EX_OK
 
 
-@skip_under_pyodide("Emscripten does not support subprocesses")
 @may_xfail
 def test_Program():
     x = Symbol('x', real=True)
@@ -97,7 +93,6 @@ def test_Program():
     assert info['exit_status'] == os.EX_OK
 
 
-@skip_under_pyodide("Emscripten does not support subprocesses")
 @may_xfail
 def test_Module():
     x = Symbol('x', real=True)
@@ -120,7 +115,6 @@ def test_Module():
     assert stderr == ''
 
 
-@skip_under_pyodide("Emscripten does not support subprocesses")
 @XFAIL  # https://github.com/sympy/sympy/issues/20265
 @may_xfail
 def test_Subroutine():
@@ -190,39 +184,6 @@ def test_literal_dp():
     assert fcode(literal_dp(0), source_format='free') == '0d0'
 
 
-def test_reshape():
-    """Test reshape function with keyword arguments and essential edge cases."""
-    from sympy.codegen.ast import String
-
-    array, shape, pad, order = symbols('array shape pad order')
-
-    cases = [
-        (reshape(array, shape), 'reshape(array, shape)'),
-        (reshape(array, shape, pad), 'reshape(array, shape, pad=pad)'),
-        (reshape(array, shape, None, order), 'reshape(array, shape, order=order)'),
-        (reshape(array, shape, pad, order), 'reshape(array, shape, pad=pad, order=order)'),
-        (reshape(Symbol('a') + Symbol('b'), [Symbol('n') * 2]), 'reshape(a + b, [2*n])'),
-        (reshape(array, shape, None, String('F')), 'reshape(array, shape, order=F)'),
-        (reshape(array, [Symbol('n'), 3]), 'reshape(array, [n, 3])'),
-        (reshape(array, (2, 3)), 'reshape(array, [2, 3])'),
-        (reshape([1, 2], [2, 2], [0], (2, 1)),
-         'reshape([1, 2], [2, 2], pad=[0], order=[2, 1])'),
-        (reshape([[1, 2], [3, 4]], [2, 2]),
-         'reshape([[1, 2], [3, 4]], [2, 2])'),
-        (reshape(((1, 2), (3, 4)), (2, 3), [[5, 6]]),
-         'reshape([[1, 2], [3, 4]], [2, 3], pad=[[5, 6]])'),
-    ]
-
-    for expr, expected in cases:
-        hash(expr)
-        expr.sort_key()
-        assert expr.doit() == expr
-        assert fcode(expr, source_format='free', standard=2003) == expected
-
-    assert fcode(reshape(array, [2, 3]), source_format='free', standard=95) == 'reshape(array, (/2, 3/))'
-
-
-@skip_under_pyodide("Emscripten does not support subprocesses")
 @may_xfail
 def test_bind_C():
     if not has_fortran():

@@ -1,39 +1,27 @@
-from __future__ import annotations
-
-import builtins
-from typing import TYPE_CHECKING, overload, cast
-from collections import Counter, defaultdict, OrderedDict
+from collections import defaultdict, OrderedDict
 from itertools import (
-    chain, combinations, combinations_with_replacement, cycle, islice,
-    permutations, product, groupby
+    combinations, combinations_with_replacement, permutations,
+    product
 )
 
 # For backwards compatibility
 from itertools import product as cartes # noqa: F401
 from operator import gt
 
+
 # this is the logical location of these functions
+# from sympy.core.compatibility import ordered
+# from sympy.core.compatibility import default_sort_key  # noqa: F401
+from sympy.utilities.misc import as_int
+
 from sympy.utilities.enumerative import (
     multiset_partitions_taocp, list_visitor, MultisetPartitionTraverser)
 
-from sympy.utilities.misc import as_int
 from sympy.utilities.decorator import deprecated
 
 
-if TYPE_CHECKING:
-    from typing import (
-        Any, Iterable, Callable, Literal, Sequence, Iterator,
-        TypeVar, SupportsIndex,
-    )
-    from typing_extensions import TypeGuard, TypeIs
-    T = TypeVar("T")
-    T1 = TypeVar("T1")
-    T2 = TypeVar("T2")
-
-
-def is_palindromic(s: Sequence[T], i: int = 0, j: int | None = None) -> bool:
-    """
-    Return True if the sequence is the same from left to right as it
+def is_palindromic(s, i=0, j=None):
+    """return True if the sequence is the same from left to right as it
     is from right to left in the whole sequence (default) or in the
     Python slice ``s[i: j]``; else False.
 
@@ -72,7 +60,7 @@ def flatten(iterable, levels=None, cls=None):  # noqa: F811
     """
     Recursively denest iterable containers.
 
-    >>> from sympy import flatten
+    >>> from sympy.utilities.iterables import flatten
 
     >>> flatten([1, 2, 3])
     [1, 2, 3]
@@ -95,11 +83,11 @@ def flatten(iterable, levels=None, cls=None):  # noqa: F811
     If cls argument is specified, it will only flatten instances of that
     class, for example:
 
-    >>> from sympy import Basic, S
+    >>> from sympy.core import Basic
     >>> class MyOp(Basic):
     ...     pass
     ...
-    >>> flatten([MyOp(S(1), MyOp(S(2), S(3)))], cls=MyOp)
+    >>> flatten([MyOp(1, MyOp(2, 3))], cls=MyOp)
     [1, 2, 3]
 
     adapted from https://kogs-www.informatik.uni-hamburg.de/~meine/python_tricks
@@ -115,11 +103,9 @@ def flatten(iterable, levels=None, cls=None):  # noqa: F811
                 "expected non-negative number of levels, got %s" % levels)
 
     if cls is None:
-        def reducible(x):
-            return is_sequence(x, set)
+        reducible = lambda x: is_sequence(x, set)
     else:
-        def reducible(x):
-            return isinstance(x, cls)
+        reducible = lambda x: isinstance(x, cls)
 
     result = []
 
@@ -145,10 +131,6 @@ def unflatten(iter, n=2):
 
 def reshape(seq, how):
     """Reshape the sequence according to the template in ``how``.
-
-    Counts in the template must be nonnegative, with a positive total
-    that divides the length of ``seq``. Nested templates may have zero
-    total size.
 
     Examples
     ========
@@ -184,46 +166,37 @@ def reshape(seq, how):
     [[0, 1, [2, 3, 4], {5, 6}, (7, (8, 9, 10), 11)]]
 
     """
-    sizes = flatten(how)
-    m = sum(sizes)
-    if any(s < 0 for s in sizes) or m <= 0 or len(seq) % m:
-        raise ValueError('template must contain nonnegative counts '
-                         'with a positive sum that divides the sequence length')
-
-    def make_group(template, i):
-        result = []
-        for item in template:
-            if isinstance(item, int):
-                result.extend(seq[i:i + item])
-                i += item
-            else:
-                group, i = make_group(item, i)
-                result.append(group)
-        return type(template)(result), i
-
+    m = sum(flatten(how))
+    n, rem = divmod(len(seq), m)
+    if m < 0 or rem:
+        raise ValueError('template must sum to positive number '
+        'that divides the length of the sequence')
     i = 0
-    rv = []
-    for _ in range(len(seq) // m):
-        group, i = make_group(how, i)
-        rv.append(group)
+    container = type(how)
+    rv = [None]*n
+    for k in range(len(rv)):
+        rv[k] = []
+        for hi in how:
+            if type(hi) is int:
+                rv[k].extend(seq[i: i + hi])
+                i += hi
+            else:
+                n = sum(flatten(hi))
+                hi_type = type(hi)
+                rv[k].append(hi_type(reshape(seq[i: i + n], hi)[0]))
+                i += n
+        rv[k] = container(rv[k])
     return type(seq)(rv)
 
 
-@overload
-def group(seq: Iterable[T], multiple: Literal[True] = True) -> list[list[T]]: ...
-@overload
-def group(seq: Iterable[T], multiple: Literal[False]) -> list[tuple[T, int]]: ...
-
-def group(
-    seq: Iterable[T], multiple: bool = True
-) -> list[list[T]] | list[tuple[T, int]]:
+def group(seq, multiple=True):
     """
     Splits a sequence into a list of lists of equal, adjacent elements.
 
     Examples
     ========
 
-    >>> from sympy import group
+    >>> from sympy.utilities.iterables import group
 
     >>> group([1, 1, 1, 2, 2, 3])
     [[1, 1, 1], [2, 2], [3]]
@@ -238,28 +211,43 @@ def group(
     multiset
 
     """
+    if not seq:
+        return []
+
+    current, groups = [seq[0]], []
+
+    for elem in seq[1:]:
+        if elem == current[-1]:
+            current.append(elem)
+        else:
+            groups.append(current)
+            current = [elem]
+
+    groups.append(current)
+
     if multiple:
-        return [(list(g)) for _, g in groupby(seq)]
-    return [(k, len(list(g))) for k, g in groupby(seq)]
+        return groups
+
+    for i, current in enumerate(groups):
+        groups[i] = (current[0], len(current))
+
+    return groups
 
 
-def _iproduct2(
-    iterable1: Iterable[T1],
-    iterable2: Iterable[T2],
-) -> Iterator[tuple[T1, T2]]:
+def _iproduct2(iterable1, iterable2):
     '''Cartesian product of two possibly infinite iterables'''
 
     it1 = iter(iterable1)
     it2 = iter(iterable2)
 
-    elems1: list[T1] = []
-    elems2: list[T2] = []
+    elems1 = []
+    elems2 = []
 
     sentinel = object()
-    def append(it: Iterator[T], elems: list[T]) -> None:
+    def append(it, elems):
         e = next(it, sentinel)
         if e is not sentinel:
-            elems.append(cast("T", e))
+            elems.append(e)
 
     n = 0
     append(it1, elems1)
@@ -277,7 +265,7 @@ def iproduct(*iterables):
     '''
     Cartesian product of iterables.
 
-    Generator of the Cartesian product of iterables. This is analogous to
+    Generator of the cartesian product of iterables. This is analogous to
     itertools.product except that it works with infinite iterables and will
     yield any item from the infinite product eventually.
 
@@ -298,8 +286,7 @@ def iproduct(*iterables):
 
     .. seealso::
 
-       `itertools.product
-       <https://docs.python.org/3/library/itertools.html#itertools.product>`_
+       `itertools.product <https://docs.python.org/3/library/itertools.html#itertools.product>`_
     '''
     if len(iterables) == 0:
         yield ()
@@ -315,7 +302,7 @@ def iproduct(*iterables):
             yield (ef,) + eo
 
 
-def multiset(seq: Sequence[T]) -> dict[T, int]:
+def multiset(seq):
     """Return the hashable sequence in multiset form with values being the
     multiplicity of the item in the sequence.
 
@@ -332,44 +319,15 @@ def multiset(seq: Sequence[T]) -> dict[T, int]:
     group
 
     """
-    return dict(Counter(seq).items())
+    rv = defaultdict(int)
+    for s in seq:
+        rv[s] += 1
+    return dict(rv)
 
 
-@overload
-def ibin(
-    n: SupportsIndex,
-    bits: SupportsIndex | None = None,
-    *,
-    str: Literal[False] = False,
-) -> list[int]: ...
-@overload
-def ibin(
-    n: SupportsIndex,
-    bits: SupportsIndex | None = None,
-    *,
-    str: Literal[True],
-) -> str: ...
-@overload
-def ibin(
-    n: SupportsIndex,
-    bits: str,
-    *,
-    str: Literal[False] = False,
-) -> Iterable[tuple[int, ...]]: ...
-@overload
-def ibin(
-    n: SupportsIndex,
-    bits: str,
-    *,
-    str: Literal[True],
-) -> Iterable[str]: ...
 
 
-def ibin(
-    n: SupportsIndex,
-    bits: SupportsIndex | str | None = None,
-    str: bool = False,
-) -> list[int] | str | Iterable[tuple[int, ...]] | Iterable[str]:
+def ibin(n, bits=None, str=False):
     """Return a list of length ``bits`` corresponding to the binary value
     of ``n`` with small bits to the right (last). If bits is omitted, the
     length will be the number required to represent ``n``. If the bits are
@@ -413,14 +371,12 @@ def ibin(
     ['000', '001', '010', '011', '100', '101', '110', '111']
 
     """
-    n = as_int(n)
     if n < 0:
         raise ValueError("negative numbers are not allowed")
+    n = as_int(n)
 
     if bits is None:
         bits = 0
-    elif isinstance(bits, builtins.str):
-        bits = -1
     else:
         try:
             bits = as_int(bits)
@@ -433,22 +389,18 @@ def ibin(
 
     if not str:
         if bits >= 0:
-            return [1 if i == "1" else 0 for i in f'{n:b}'.rjust(bits, "0")]
+            return [1 if i == "1" else 0 for i in bin(n)[2:].rjust(bits, "0")]
         else:
-            return variations(range(2), n, repetition=True)
+            return variations(list(range(2)), n, repetition=True)
     else:
         if bits >= 0:
-            return f'{n:b}'.rjust(bits, "0")
+            return bin(n)[2:].rjust(bits, "0")
         else:
-            return (f'{i:b}'.rjust(n, "0") for i in range(2**n))
+            return (bin(i)[2:].rjust(n, "0") for i in range(2**n))
 
 
-def variations(
-    seq: Sequence[T],
-    n: int,
-    repetition: bool = False,
-) -> Iterator[tuple[T,...]]:
-    r"""Returns an iterator over the n-sized variations of ``seq`` (size N).
+def variations(seq, n, repetition=False):
+    r"""Returns a generator of the n-sized variations of ``seq`` (size N).
     ``repetition`` controls whether items in ``seq`` can appear more than once;
 
     Examples
@@ -457,7 +409,7 @@ def variations(
     ``variations(seq, n)`` will return `\frac{N!}{(N - n)!}` permutations without
     repetition of ``seq``'s elements:
 
-        >>> from sympy import variations
+        >>> from sympy.utilities.iterables import variations
         >>> list(variations([1, 2], 2))
         [(1, 2), (2, 1)]
 
@@ -477,28 +429,22 @@ def variations(
 
     .. seealso::
 
-       `itertools.permutations
-       <https://docs.python.org/3/library/itertools.html#itertools.permutations>`_,
-       `itertools.product
-       <https://docs.python.org/3/library/itertools.html#itertools.product>`_
+       `itertools.permutations <https://docs.python.org/3/library/itertools.html#itertools.permutations>`_,
+       `itertools.product <https://docs.python.org/3/library/itertools.html#itertools.product>`_
     """
     if not repetition:
         seq = tuple(seq)
         if len(seq) < n:
-            return iter(())  # 0 length iterator
-        return permutations(seq, n)
+            return
+        yield from permutations(seq, n)
     else:
         if n == 0:
-            return iter(((),))  # yields 1 empty tuple
+            yield ()
         else:
-            return product(seq, repeat=n)
+            yield from product(seq, repeat=n)
 
 
-def subsets(
-    seq: Sequence[T],
-    k: int | None = None,
-    repetition: bool = False,
-) -> Iterator[tuple[T,...]]:
+def subsets(seq, k=None, repetition=False):
     r"""Generates all `k`-subsets (combinations) from an `n`-element set, ``seq``.
 
     A `k`-subset of an `n`-element set is any subset of length exactly `k`. The
@@ -509,10 +455,9 @@ def subsets(
     Examples
     ========
 
-    >>> from sympy import subsets
+    >>> from sympy.utilities.iterables import subsets
 
-    ``subsets(seq, k)`` will return the
-    `\frac{n!}{k!(n - k)!}` `k`-subsets (combinations)
+    ``subsets(seq, k)`` will return the `\frac{n!}{k!(n - k)!}` `k`-subsets (combinations)
     without repetition, i.e. once an item has been removed, it can no
     longer be "taken":
 
@@ -524,8 +469,7 @@ def subsets(
         [(1, 2), (1, 3), (2, 3)]
 
 
-    ``subsets(seq, k, repetition=True)`` will return the
-    `\frac{(n - 1 + k)!}{k!(n - 1)!}`
+    ``subsets(seq, k, repetition=True)`` will return the `\frac{(n - 1 + k)!}{k!(n - 1)!}`
     combinations *with* repetition:
 
         >>> list(subsets([1, 2], 2, repetition=True))
@@ -541,17 +485,13 @@ def subsets(
 
     """
     if k is None:
-        if not repetition:
-            return chain.from_iterable((combinations(seq, k)
-                                        for k in range(len(seq) + 1)))
-        else:
-            return chain.from_iterable((combinations_with_replacement(seq, k)
-                                        for k in range(len(seq) + 1)))
+        for k in range(len(seq) + 1):
+            yield from subsets(seq, k, repetition)
     else:
         if not repetition:
-            return combinations(seq, k)
+            yield from combinations(seq, k)
         else:
-            return combinations_with_replacement(seq, k)
+            yield from combinations_with_replacement(seq, k)
 
 
 def filter_symbols(iterator, exclude):
@@ -562,16 +502,16 @@ def filter_symbols(iterator, exclude):
     ==========
 
     iterator : iterable
-        iterator to take elements from
+    iterator to take elements from
 
     exclude : iterable
-        elements to exclude
+    elements to exclude
 
     Returns
     =======
 
     iterator : iterator
-        filtered iterator
+    filtered iterator
     """
     exclude = set(exclude)
     for s in iterator:
@@ -591,17 +531,10 @@ def numbered_symbols(prefix='x', cls=None, start=0, exclude=(), *args, **assumpt
         the form "x0", "x1", etc.
 
     cls : class, optional
-        The class to use. By default, it uses ``Symbol``, but you can also use ``Wild``
-        or ``Dummy``.
+        The class to use. By default, it uses ``Symbol``, but you can also use ``Wild`` or ``Dummy``.
 
     start : int, optional
         The start number.  By default, it is 0.
-
-    exclude : list, tuple, set of cls, optional
-        Symbols to be excluded.
-
-    *args, **kwargs
-        Additional positional and keyword arguments are passed to the *cls* class.
 
     Returns
     =======
@@ -739,18 +672,6 @@ def sift(seq, keyfunc, binary=False):
         except (IndexError, TypeError):
             raise ValueError('keyfunc gave non-binary output')
     return T, F
-
-
-def _sift_true_false(seq: Iterable[T], keyfunc: Callable[[T], bool]) -> tuple[list[T], list[T]]:
-    """Sift iterable for items with keyfunc(item) = True/False."""
-    true: list[T] = []
-    false: list[T] = []
-    for i in seq:
-        if keyfunc(i):
-            true.append(i)
-        else:
-            false.append(i)
-    return true, false
 
 
 def take(iter, n):
@@ -939,11 +860,11 @@ def topological_sort(graph, key=None):
     S = set(V)
     E = list(E)
 
-    S.difference_update(u for v, u in E)
+    for v, u in E:
+        S.discard(u)
 
     if key is None:
-        def key(value):
-            return value
+        key = lambda value: value
 
     S = sorted(S, key=key, reverse=True)
 
@@ -985,7 +906,7 @@ def strongly_connected_components(G):
     Parameters
     ==========
 
-    G : tuple[list, list[tuple[T, T]]
+    graph : tuple[list, list[tuple[T, T]]
         A tuple consisting of a list of vertices and a list of edges of
         a graph whose strongly connected components are to be found.
 
@@ -1139,7 +1060,7 @@ def connected_components(G):
     Parameters
     ==========
 
-    G : tuple[list, list[tuple[T, T]]
+    graph : tuple[list, list[tuple[T, T]]
         A tuple consisting of a list of vertices and a list of edges of
         a graph whose connected components are to be found.
 
@@ -1189,7 +1110,7 @@ def connected_components(G):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Component_%28graph_theory%29
+    .. [1] https://en.wikipedia.org/wiki/Connected_component_(graph_theory)
     .. [2] https://en.wikipedia.org/wiki/Tarjan%27s_strongly_connected_components_algorithm
 
 
@@ -1316,7 +1237,7 @@ def multiset_combinations(m, n, g=None):
     """
     from sympy.core.sorting import ordered
     if g is None:
-        if isinstance(m, dict):
+        if type(m) is dict:
             if any(as_int(v) < 0 for v in m.values()):
                 raise ValueError('counts cannot be negative')
             N = sum(m.values())
@@ -1369,7 +1290,7 @@ def multiset_permutations(m, size=None, g=None):
     """
     from sympy.core.sorting import ordered
     if g is None:
-        if isinstance(m, dict):
+        if type(m) is dict:
             if any(as_int(v) < 0 for v in m.values()):
                 raise ValueError('counts cannot be negative')
             g = [[k, m[k]] for k in ordered(m)]
@@ -1378,7 +1299,7 @@ def multiset_permutations(m, size=None, g=None):
             g = [list(i) for i in group(m, multiple=False)]
         del m
     do = [gi for gi in g if gi[1] > 0]
-    SUM = sum(gi[1] for gi in do)
+    SUM = sum([gi[1] for gi in do])
     if not do or size is not None and (size > SUM or size < 1):
         if not do and size is None or size == 0:
             yield []
@@ -1433,7 +1354,7 @@ def _partition(seq, vector, m=None):
     """
     if m is None:
         m = max(vector) + 1
-    elif isinstance(vector, int):  # entered as m, vector
+    elif type(vector) is int:  # entered as m, vector
         vector, m = m, vector
     p = [[] for i in range(m)]
     for i, v in enumerate(vector):
@@ -1442,9 +1363,9 @@ def _partition(seq, vector, m=None):
 
 
 def _set_partitions(n):
-    """Cycle through all partitions of n elements, yielding the
+    """Cycle through all partions of n elements, yielding the
     current number of partitions, ``m``, and a mutable list, ``q``
-    such that ``element[i]`` is in part ``q[i]`` of the partition.
+    such that element[i] is in part q[i] of the partition.
 
     NOTE: ``q`` is modified in place and generally should not be changed
     between function calls.
@@ -1597,7 +1518,7 @@ def multiset_partitions(multiset, m=None):
     """
     # This function looks at the supplied input and dispatches to
     # several special-case routines as they apply.
-    if isinstance(multiset, int):
+    if type(multiset) is int:
         n = multiset
         if m and m > n:
             return
@@ -1681,21 +1602,20 @@ def multiset_partitions(multiset, m=None):
 def partitions(n, m=None, k=None, size=False):
     """Generate all partitions of positive integer, n.
 
+    Parameters
+    ==========
+
+    m : integer (default gives partitions of all sizes)
+        limits number of parts in partition (mnemonic: m, maximum parts)
+    k : integer (default gives partitions number from 1 through n)
+        limits the numbers that are kept in the partition (mnemonic: k, keys)
+    size : bool (default False, only partition is returned)
+        when ``True`` then (M, P) is returned where M is the sum of the
+        multiplicities and P is the generated partition.
+
     Each partition is represented as a dictionary, mapping an integer
     to the number of copies of that integer in the partition.  For example,
     the first partition of 4 returned is {4: 1}, "4: one of them".
-
-    Parameters
-    ==========
-    n : int
-    m : int, optional
-        limits number of parts in partition (mnemonic: m, maximum parts)
-    k : int, optional
-        limits the numbers that are kept in the partition (mnemonic: k, keys)
-    size : bool, default: False
-        If ``True``, (M, P) is returned where M is the sum of the
-        multiplicities and P is the generated partition.
-        If ``False``, only the generated partition is returned.
 
     Examples
     ========
@@ -1728,7 +1648,7 @@ def partitions(n, m=None, k=None, size=False):
     ==========
 
     .. [1] modified from Tim Peter's version to allow for k and m values:
-           https://code.activestate.com/recipes/218332-generator-for-integer-partitions/
+           http://code.activestate.com/recipes/218332-generator-for-integer-partitions/
 
     See Also
     ========
@@ -1811,18 +1731,18 @@ def partitions(n, m=None, k=None, size=False):
 
 
 def ordered_partitions(n, m=None, sort=True):
-    """Generates ordered partitions of integer *n*.
+    """Generates ordered partitions of integer ``n``.
 
     Parameters
     ==========
-    n : int
-    m : int, optional
+
+    m : integer (default None)
         The default value gives partitions of all sizes else only
-        those with size m. In addition, if *m* is not None then
+        those with size m. In addition, if ``m`` is not None then
         partitions are generated *in place* (see examples).
-    sort : bool, default: True
+    sort : bool (default True)
         Controls whether partitions are
-        returned in sorted order when *m* is not None; when False,
+        returned in sorted order when ``m`` is not None; when False,
         the partitions are returned as fast as possible with elements
         sorted, but when m|n the partitions will not be in
         ascending lexicographical order.
@@ -1948,7 +1868,7 @@ def ordered_partitions(n, m=None, sort=True):
 
 def binary_partitions(n):
     """
-    Generates the binary partition of *n*.
+    Generates the binary partition of n.
 
     A binary partition consists only of numbers that are
     powers of two. Each step reduces a `2^{k+1}` to `2^k` and
@@ -1972,8 +1892,8 @@ def binary_partitions(n):
     .. [1] TAOCP 4, section 7.2.1.5, problem 64
 
     """
-    from math import ceil, log2
-    power = int(2**(ceil(log2(n))))
+    from math import ceil, log
+    power = int(2**(ceil(log(n, 2))))
     acc = 0
     partition = []
     while power:
@@ -2010,7 +1930,9 @@ def has_dups(seq):
     Examples
     ========
 
-    >>> from sympy import has_dups, Dict, Set
+    >>> from sympy.utilities.iterables import has_dups
+    >>> from sympy import Dict, Set
+
     >>> has_dups((1, 2, 1))
     True
     >>> has_dups(range(3))
@@ -2023,10 +1945,7 @@ def has_dups(seq):
     if isinstance(seq, (dict, set, Dict, Set)):
         return False
     unique = set()
-    try:
-        return any(True for s in seq if s in unique or unique.add(s))
-    except TypeError:
-        return len(seq) != len(list(uniq(seq)))
+    return any(True for s in seq if s in unique or unique.add(s))
 
 
 def has_variety(seq):
@@ -2035,7 +1954,7 @@ def has_variety(seq):
     Examples
     ========
 
-    >>> from sympy import has_variety
+    >>> from sympy.utilities.iterables import has_variety
 
     >>> has_variety((1, 2, 1))
     True
@@ -2162,7 +2081,7 @@ def generate_bell(n):
 
     .. [2] https://stackoverflow.com/questions/4856615/recursive-permutation/4857018
 
-    .. [3] https://web.archive.org/web/20160313023044/http://programminggeeks.com/bell-algorithm-for-permutation/
+    .. [3] http://programminggeeks.com/bell-algorithm-for-permutation/
 
     .. [4] https://en.wikipedia.org/wiki/Steinhaus%E2%80%93Johnson%E2%80%93Trotter_algorithm
 
@@ -2237,7 +2156,7 @@ def generate_involutions(n):
     References
     ==========
 
-    .. [1] https://mathworld.wolfram.com/PermutationInvolution.html
+    .. [1] http://mathworld.wolfram.com/PermutationInvolution.html
 
     """
     idx = list(range(n))
@@ -2262,104 +2181,64 @@ def multiset_derangements(s):
     of derangements is desired or else all values will be the same:
 
     >>> list(uniq([i for i in multiset_derangements('1233')]))
-    [[None, None, None, None]]
+    [['3', '3', '2', '1']]
     >>> [i.copy() for i in multiset_derangements('1233')]
     [['3', '3', '1', '2'], ['3', '3', '2', '1']]
-    >>> [''.join(i) for i in multiset_derangements('1233')]
-    ['3312', '3321']
     """
-    from sympy.core.sorting import ordered
-    # create multiset dictionary of hashable elements or else
-    # remap elements to integers
-    try:
-        ms = multiset(s)
-    except TypeError:
-        # give each element a canonical integer value
-        key = dict(enumerate(ordered(uniq(s))))
-        h = []
-        for si in s:
-            for k in key:
-                if key[k] == si:
-                    h.append(k)
-                    break
-        for i in multiset_derangements(h):
-            yield [key[j] for j in i]
-        return
+    ms = multiset(s)
+    mx = max(ms.values())
+    n = len(s)
+    # special cases
 
-    mx = max(ms.values())  # max repetition of any element
-    n = len(s)  # the number of elements
-
-    ## special cases
-
-    # 1) one element has more than half the total cardinality of s: no
-    # derangements are possible.
+    # 0) impossible case
     if mx*2 > n:
         return
 
-    # 2) all elements appear once: singletons
+    # 1) singletons
     if len(ms) == n:
-        yield from _set_derangements(s)
+        for p in generate_derangements(s):
+            yield p
         return
 
-    # find the first element that is repeated the most to place
-    # in the following two special cases where the selection
-    # is unambiguous: either there are two elements with multiplicity
-    # of mx or else there is only one with multiplicity mx
     for M in ms:
         if ms[M] == mx:
             break
-
-    inonM = [i for i in range(n) if s[i] != M]  # location of non-M
-    iM = [i for i in range(n) if s[i] == M]  # locations of M
+    inonM = [i for i in range(n) if s[i] != M]
+    iM = [i for i in range(n) if s[i] == M]
     rv = [None]*n
 
-    # 3) half are the same
+    # 2) half are the same
     if 2*mx == n:
-        # M goes into non-M locations
         for i in inonM:
             rv[i] = M
-        # permutations of non-M go to M locations
         for p in multiset_permutations([s[i] for i in inonM]):
             for i, pi in zip(iM, p):
                 rv[i] = pi
             yield rv
-        # clean-up (and encourages proper use of routine)
-        rv[:] = [None]*n
         return
 
-    # 4) single repeat covers all but 1 of the non-repeats:
-    # if there is one repeat then the multiset of the values
-    # of ms would be {mx: 1, 1: n - mx}, i.e. there would
-    # be n - mx + 1 values with the condition that n - 2*mx = 1
-    if n - 2*mx == 1 and len(ms.values()) == n - mx + 1:
-        for i, i1 in enumerate(inonM):
+    # 3) single repeat covers all but 1 of the non-repeats
+    if n - 2*mx == 1 and len(ms.values()) - 1 == n - mx:
+        for i in range(len(inonM)):
+            i1 = inonM[i]
             ifill = inonM[:i] + inonM[i+1:]
             for j in ifill:
                 rv[j] = M
+            rv[i1] = s[i1]
             for p in permutations([s[j] for j in ifill]):
-                rv[i1] = s[i1]
                 for j, pi in zip(iM, p):
                     rv[j] = pi
-                k = i1
                 for j in iM:
-                    rv[j], rv[k] = rv[k], rv[j]
+                    rv[j], rv[i1] = rv[i1], rv[j]
                     yield rv
-                    k = j
-        # clean-up (and encourages proper use of routine)
-        rv[:] = [None]*n
+                    i1 = j
         return
-
-    ## general case is handled with 3 helpers:
-    #    1) `finish_derangements` will place the last two elements
-    #       which have arbitrary multiplicities, e.g. for multiset
-    #       {c: 3, a: 2, b: 2}, the last two elements are a and b
-    #    2) `iopen` will tell where a given element can be placed
-    #    3) `do` will recursively place elements into subsets of
-    #        valid locations
 
     def finish_derangements():
         """Place the last two elements into the partially completed
         derangement, and yield the results.
+        In non-recursive version, this will be inlined, but a little
+        easier to understand as a function for now.
         """
 
         a = take[1][0]  # penultimate element
@@ -2367,7 +2246,7 @@ def multiset_derangements(s):
         b = take[0][0]  # last element to be placed
         b_ct = take[0][1]
 
-        # split the indexes of the not-already-assigned elements of rv into
+        # split the indexes of the not-already-assigned elemements of rv into
         # three categories
         forced_a = []  # positions which must have an a
         forced_b = []  # positions which must have a b
@@ -2384,12 +2263,11 @@ def multiset_derangements(s):
         if len(forced_a) > a_ct or len(forced_b) > b_ct:
             # No derangement possible
             return
-
         for i in forced_a:
             rv[i] = a
         for i in forced_b:
             rv[i] = b
-        for a_place in combinations(open_free, a_ct - len(forced_a)):
+        for a_place in subsets(open_free, a_ct - len(forced_a)):
             for a_pos in a_place:
                 rv[a_pos] = a
             for i in open_free:
@@ -2399,7 +2277,6 @@ def multiset_derangements(s):
             # Clean up/undo the final placements
             for i in open_free:
                 rv[i] = None
-
         # additional cleanup - clear forced_a, forced_b
         for i in forced_a:
             rv[i] = None
@@ -2407,35 +2284,21 @@ def multiset_derangements(s):
             rv[i] = None
 
     def iopen(v):
-        # return indices at which element v can be placed in rv:
-        # locations which are not already occupied if that location
-        # does not already contain v in the same location of s
         return [i for i in range(n) if rv[i] is None and s[i] != v]
 
     def do(j):
-        if j == 1:
-            # handle the last two elements (regardless of multiplicity)
-            # with a special method
-            yield from finish_derangements()
+        if j == -1:
+            yield rv
         else:
-            # place the mx elements of M into a subset of places
-            # into which it can be replaced
             M, mx = take[j]
-            for i in combinations(iopen(M), mx):
-                # place M
+            for i in subsets(iopen(M), mx):
                 for ii in i:
                     rv[ii] = M
-                # recursively place the next element
                 yield from do(j - 1)
-                # mark positions where M was placed as once again
-                # open for placement of other elements
                 for ii in i:
                     rv[ii] = None
-
-    # process elements in order of canonically decreasing multiplicity
     take = sorted(ms.items(), key=lambda x:(x[1], x[0]))
     yield from do(len(take) - 1)
-    rv[:] = [None]*n
 
 
 def random_derangement(t, choice=None, strict=True):
@@ -2535,28 +2398,9 @@ def random_derangement(t, choice=None, strict=True):
     return rv
 
 
-def _set_derangements(s):
+def generate_derangements(perm):
     """
-    yield derangements of items in ``s`` which are assumed to contain
-    no repeated elements
-    """
-    if len(s) < 2:
-        return
-    if len(s) == 2:
-        yield [s[1], s[0]]
-        return
-    if len(s) == 3:
-        yield [s[1], s[2], s[0]]
-        yield [s[2], s[0], s[1]]
-        return
-    for p in permutations(s):
-        if not any(i == j for i, j in zip(p, s)):
-            yield list(p)
-
-
-def generate_derangements(s):
-    """
-    Return unique derangements of the elements of iterable ``s``.
+    Routine to generate unique derangements or sets or multisets.
 
     Examples
     ========
@@ -2564,8 +2408,10 @@ def generate_derangements(s):
     >>> from sympy.utilities.iterables import generate_derangements
     >>> list(generate_derangements([0, 1, 2]))
     [[1, 2, 0], [2, 0, 1]]
-    >>> list(generate_derangements([0, 1, 2, 2]))
-    [[2, 2, 0, 1], [2, 2, 1, 0]]
+    >>> list(generate_derangements([0, 1, 2, 3]))
+    [[1, 0, 3, 2], [1, 2, 3, 0], [1, 3, 0, 2], [2, 0, 3, 1], \
+    [2, 3, 0, 1], [2, 3, 1, 0], [3, 0, 1, 2], [3, 2, 0, 1], \
+    [3, 2, 1, 0]]
     >>> list(generate_derangements([0, 1, 1]))
     []
 
@@ -2575,10 +2421,20 @@ def generate_derangements(s):
     sympy.functions.combinatorial.factorials.subfactorial
 
     """
-    if not has_dups(s):
-        yield from _set_derangements(s)
+    if not has_dups(perm):
+        s = perm
+        if len(perm) == 2:
+            yield [s[1],s[0]]
+            return
+        if len(perm) == 3:
+            yield [s[1],s[2],s[0]]
+            yield [s[2],s[0],s[1]]
+            return
+        for p in permutations(s):
+            if not any(i == j for i, j in zip(p, s)):
+                yield list(p)
     else:
-        for p in multiset_derangements(s):
+        for p in multiset_derangements(perm):
             yield list(p)
 
 
@@ -2620,32 +2476,11 @@ def necklaces(n, k, free=False):
     References
     ==========
 
-    .. [1] https://mathworld.wolfram.com/Necklace.html
-
-    .. [2] Frank Ruskey, Carla Savage, and Terry Min Yih Wang,
-        Generating necklaces, Journal of Algorithms 13 (1992), 414-430;
-        https://doi.org/10.1016/0196-6774(92)90047-G
+    .. [1] http://mathworld.wolfram.com/Necklace.html
 
     """
-    # The FKM algorithm
-    if k == 0 and n > 0:
-        return
-    a = [0]*n
-    yield tuple(a)
-    if n == 0:
-        return
-    while True:
-        i = n - 1
-        while a[i] == k - 1:
-            i -= 1
-            if i == -1:
-                return
-        a[i] += 1
-        for j in range(n - i - 1):
-            a[j + i + 1] = a[j]
-        if n % (i + 1) == 0 and (not free or all(a <= a[j::-1] + a[-1:j:-1] for j in range(n - 1))):
-            # No need to test j = n - 1.
-            yield tuple(a)
+    return uniq(minlex(i, directed=not free) for i in
+        variations(list(range(k)), n, repetition=True))
 
 
 def bracelets(n, k):
@@ -2783,136 +2618,14 @@ def runs(seq, op=gt):
     return cycles
 
 
-def sequence_partitions(l, n, /):
-    r"""Returns the partition of sequence $l$ into $n$ bins
-
-    Explanation
-    ===========
-
-    Given the sequence $l_1 \cdots l_m \in V^+$ where
-    $V^+$ is the Kleene plus of $V$
-
-    The set of $n$ partitions of $l$ is defined as:
-
-    .. math::
-        \{(s_1, \cdots, s_n) | s_1 \in V^+, \cdots, s_n \in V^+,
-        s_1 \cdots s_n = l_1 \cdots l_m\}
-
-    Parameters
-    ==========
-
-    l : Sequence[T]
-        A nonempty sequence of any Python objects
-
-    n : int
-        A positive integer
-
-    Yields
-    ======
-
-    out : list[Sequence[T]]
-        A list of sequences with concatenation equals $l$.
-        This should conform with the type of $l$.
-
-    Examples
-    ========
-
-    >>> from sympy.utilities.iterables import sequence_partitions
-    >>> for out in sequence_partitions([1, 2, 3, 4], 2):
-    ...     print(out)
-    [[1], [2, 3, 4]]
-    [[1, 2], [3, 4]]
-    [[1, 2, 3], [4]]
-
-    Notes
-    =====
-
-    This is modified version of EnricoGiampieri's partition generator
-    from https://stackoverflow.com/questions/13131491/partition-n-items-into-k-bins-in-python-lazily
-
-    See Also
-    ========
-
-    sequence_partitions_empty
-    """
-    # Asserting l is nonempty is done only for sanity check
-    if n == 1 and l:
-        yield [l]
-        return
-    for i in range(1, len(l)):
-        for part in sequence_partitions(l[i:], n - 1):
-            yield [l[:i]] + part
-
-
-def sequence_partitions_empty(l, n, /):
-    r"""Returns the partition of sequence $l$ into $n$ bins with
-    empty sequence
-
-    Explanation
-    ===========
-
-    Given the sequence $l_1 \cdots l_m \in V^*$ where
-    $V^*$ is the Kleene star of $V$
-
-    The set of $n$ partitions of $l$ is defined as:
-
-    .. math::
-        \{(s_1, \cdots, s_n) | s_1 \in V^*, \cdots, s_n \in V^*,
-        s_1 \cdots s_n = l_1 \cdots l_m\}
-
-    There are more combinations than :func:`sequence_partitions` because
-    empty sequence can fill everywhere, so we try to provide different
-    utility for this.
-
-    Parameters
-    ==========
-
-    l : Sequence[T]
-        A sequence of any Python objects (can be possibly empty)
-
-    n : int
-        A positive integer
-
-    Yields
-    ======
-
-    out : list[Sequence[T]]
-        A list of sequences with concatenation equals $l$.
-        This should conform with the type of $l$.
-
-    Examples
-    ========
-
-    >>> from sympy.utilities.iterables import sequence_partitions_empty
-    >>> for out in sequence_partitions_empty([1, 2, 3, 4], 2):
-    ...     print(out)
-    [[], [1, 2, 3, 4]]
-    [[1], [2, 3, 4]]
-    [[1, 2], [3, 4]]
-    [[1, 2, 3], [4]]
-    [[1, 2, 3, 4], []]
-
-    See Also
-    ========
-
-    sequence_partitions
-    """
-    if n < 1:
-        return
-    if n == 1:
-        yield [l]
-        return
-    for i in range(0, len(l) + 1):
-        for part in sequence_partitions_empty(l[i:], n - 1):
-            yield [l[:i]] + part
-
-
 def kbins(l, k, ordered=None):
     """
     Return sequence ``l`` partitioned into ``k`` bins.
 
     Examples
     ========
+
+    >>> from __future__ import print_function
 
     The default is to give the items in the same order, but grouped
     into k partitions without any reordering:
@@ -2988,12 +2701,24 @@ def kbins(l, k, ordered=None):
     partitions, multiset_partitions
 
     """
+    def partition(lista, bins):
+        #  EnricoGiampieri's partition generator from
+        #  https://stackoverflow.com/questions/13131491/
+        #  partition-n-items-into-k-bins-in-python-lazily
+        if len(lista) == 1 or bins == 1:
+            yield [lista]
+        elif len(lista) > 1 and bins > 1:
+            for i in range(1, len(lista)):
+                for part in partition(lista[i:], bins - 1):
+                    if len([lista[:i]] + part) == bins:
+                        yield [lista[:i]] + part
+
     if ordered is None:
-        yield from sequence_partitions(l, k)
+        yield from partition(l, k)
     elif ordered == 11:
         for pl in multiset_permutations(l):
             pl = list(pl)
-            yield from sequence_partitions(pl, k)
+            yield from partition(pl, k)
     elif ordered == 00:
         yield from multiset_partitions(l, k)
     elif ordered == 10:
@@ -3037,8 +2762,7 @@ def permute_signs(t):
 
 def signed_permutations(t):
     """Return iterator in which the signs of non-zero elements
-    of t and the order of the elements are permuted and all
-    returned values are unique.
+    of t and the order of the elements are permuted.
 
     Examples
     ========
@@ -3051,19 +2775,19 @@ def signed_permutations(t):
     (-1, -2, 0), (2, 0, 1), (-2, 0, 1), (2, 0, -1), (-2, 0, -1),
     (2, 1, 0), (-2, 1, 0), (2, -1, 0), (-2, -1, 0)]
     """
-    return (type(t)(i) for j in multiset_permutations(t)
+    return (type(t)(i) for j in permutations(t)
         for i in permute_signs(j))
 
 
 def rotations(s, dir=1):
     """Return a generator giving the items in s as list where
     each subsequent list has the items rotated to the left (default)
-    or right (``dir=-1``) relative to the previous list.
+    or right (dir=-1) relative to the previous list.
 
     Examples
     ========
 
-    >>> from sympy import rotations
+    >>> from sympy.utilities.iterables import rotations
     >>> list(rotations([1,2,3]))
     [[1, 2, 3], [2, 3, 1], [3, 1, 2]]
     >>> list(rotations([1,2,3], -1))
@@ -3077,13 +2801,15 @@ def rotations(s, dir=1):
 
 def roundrobin(*iterables):
     """roundrobin recipe taken from itertools documentation:
-    https://docs.python.org/3/library/itertools.html#itertools-recipes
+    https://docs.python.org/2/library/itertools.html#recipes
 
     roundrobin('ABC', 'D', 'EF') --> A D E B F C
 
     Recipe credited to George Sakkis
     """
-    nexts = cycle(iter(it).__next__ for it in iterables)
+    import itertools
+
+    nexts = itertools.cycle(iter(it).__next__ for it in iterables)
 
     pending = len(iterables)
     while pending:
@@ -3092,7 +2818,7 @@ def roundrobin(*iterables):
                 yield nxt()
         except StopIteration:
             pending -= 1
-            nexts = cycle(islice(nexts, pending))
+            nexts = itertools.cycle(itertools.islice(nexts, pending))
 
 
 
@@ -3103,13 +2829,10 @@ class NotIterable:
     calling list() on the instance, for example, would result in
     an infinite loop.
     """
-    __slots__ = ()
+    pass
 
 
-def iterable(
-    i: Any,
-    exclude: tuple[type, ...] | type | None = (str, dict, NotIterable),
-) -> TypeGuard[Iterable[Any]]:
+def iterable(i, exclude=(str, dict, NotIterable)):
     """
     Return a boolean indicating whether ``i`` is SymPy iterable.
     True also indicates that the iterator is finite, e.g. you can
@@ -3167,24 +2890,7 @@ def iterable(
     return True
 
 
-@overload
-def is_sequence(
-    i: Sequence[T] | Iterable[T],
-    include: type | tuple[type, ...] | None = None,
-) -> TypeIs[Sequence[T]]: ...
-
-
-@overload
-def is_sequence(
-    i: object,
-    include: type | tuple[type, ...] | None = None,
-) -> TypeIs[Sequence[Any]]: ...
-
-
-def is_sequence(
-    i: object,
-    include: type | tuple[type, ...] | None = None,
-) -> TypeIs[Sequence[Any]]:
+def is_sequence(i, include=None):
     """
     Return a boolean indicating whether ``i`` is a sequence in the SymPy
     sense. If anything that fails the test below should be included as
@@ -3218,66 +2924,21 @@ def is_sequence(
     True
 
     """
-    return (
-        (hasattr(i, '__getitem__') and iterable(i))
-        or (include is not None and isinstance(i, include))
-    )
+    return (hasattr(i, '__getitem__') and
+            iterable(i) or
+            bool(include) and
+            isinstance(i, include))
 
 
-@deprecated(
-    """
-    Using postorder_traversal from the sympy.utilities.iterables submodule is
-    deprecated.
-
-    Instead, use postorder_traversal from the top-level sympy namespace, like
-
-        sympy.postorder_traversal
-    """,
-    deprecated_since_version="1.10",
-    active_deprecations_target="deprecated-traversal-functions-moved")
+@deprecated(useinstead="sympy.core.traversal.postorder_traversal",
+    deprecated_since_version="1.10", issue=22288)
 def postorder_traversal(node, keys=None):
     from sympy.core.traversal import postorder_traversal as _postorder_traversal
     return _postorder_traversal(node, keys=keys)
 
 
-@deprecated(
-    """
-    Using interactive_traversal from the sympy.utilities.iterables submodule
-    is deprecated.
-
-    Instead, use interactive_traversal from the top-level sympy namespace,
-    like
-
-        sympy.interactive_traversal
-    """,
-    deprecated_since_version="1.10",
-    active_deprecations_target="deprecated-traversal-functions-moved")
+@deprecated(useinstead="sympy.interactive.traversal.interactive_traversal",
+            issue=22288, deprecated_since_version="1.10")
 def interactive_traversal(expr):
     from sympy.interactive.traversal import interactive_traversal as _interactive_traversal
     return _interactive_traversal(expr)
-
-
-@deprecated(
-    """
-    Importing default_sort_key from sympy.utilities.iterables is deprecated.
-    Use from sympy import default_sort_key instead.
-    """,
-    deprecated_since_version="1.10",
-active_deprecations_target="deprecated-sympy-core-compatibility",
-)
-def default_sort_key(*args, **kwargs):
-    from sympy import default_sort_key as _default_sort_key
-    return _default_sort_key(*args, **kwargs)
-
-
-@deprecated(
-    """
-    Importing default_sort_key from sympy.utilities.iterables is deprecated.
-    Use from sympy import default_sort_key instead.
-    """,
-    deprecated_since_version="1.10",
-active_deprecations_target="deprecated-sympy-core-compatibility",
-)
-def ordered(*args, **kwargs):
-    from sympy import ordered as _ordered
-    return _ordered(*args, **kwargs)

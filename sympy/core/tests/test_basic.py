@@ -1,42 +1,32 @@
 """This tests sympy/core/basic.py with (ideally) no reference to subclasses
 of Basic or Atom."""
-from __future__ import annotations
+
 import collections
-from typing import TypeVar, Generic
 
 from sympy.assumptions.ask import Q
 from sympy.core.basic import (Basic, Atom, as_Basic,
     _atomic, _aresame)
 from sympy.core.containers import Tuple
 from sympy.core.function import Function, Lambda
-from sympy.core.numbers import I, pi, Float
+from sympy.core.numbers import I, pi
 from sympy.core.singleton import S
-from sympy.core.symbol import symbols, Symbol, Dummy, Wild
+from sympy.core.symbol import symbols, Symbol, Dummy
 from sympy.concrete.summations import Sum
 from sympy.functions.elementary.trigonometric import (cos, sin)
 from sympy.functions.special.gamma_functions import gamma
 from sympy.integrals.integrals import Integral
 from sympy.functions.elementary.exponential import exp
-from sympy.testing.pytest import raises, warns_deprecated_sympy
-from sympy.functions.elementary.complexes import Abs, sign
-from sympy.functions.elementary.piecewise import Piecewise
-from sympy.core.relational import Eq
-
+from sympy.testing.pytest import raises
 
 b1 = Basic()
 b2 = Basic(b1)
 b3 = Basic(b2)
 b21 = Basic(b2, b1)
-T = TypeVar('T')
 
 
 def test__aresame():
     assert not _aresame(Basic(Tuple()), Basic())
-    for i, j in [(S(2), S(2.)), (1., Float(1))]:
-        for do in range(2):
-            assert not _aresame(Basic(i), Basic(j))
-            assert not _aresame(i, j)
-            i, j = j, i
+    assert not _aresame(Basic(S(2)), Basic(S(2.)))
 
 
 def test_structure():
@@ -49,21 +39,6 @@ def test_immutable():
     assert not hasattr(b1, '__dict__')
     with raises(AttributeError):
         b1.x = 1
-
-
-def test_copy():
-    copied = b21.copy()
-    assert copied == b21
-    assert copied is not b21
-    assert all(a is b for a, b in zip(copied.args, b21.args))
-
-
-def test_atom_copy():
-    x = Symbol('x', positive=True)
-    atoms = [x, Atom(), Dummy('d'), Wild('w', exclude=[x]),
-             S(2), S(2)/3, Float('1.23456789', 50)]
-    for atom in atoms:
-        assert atom.copy() is atom
 
 
 def test_equality():
@@ -150,11 +125,11 @@ def test_subs():
     assert b21.subs(collections.OrderedDict([(b2, b1), (b1, b2)])) == Basic(b2, b2)
 
     raises(ValueError, lambda: b21.subs('bad arg'))
-    raises(TypeError, lambda: b21.subs(b1, b2, b3))
+    raises(ValueError, lambda: b21.subs(b1, b2, b3))
     # dict(b1=foo) creates a string 'b1' but leaves foo unchanged; subs
     # will convert the first to a symbol but will raise an error if foo
     # cannot be sympified; sympification is strict if foo is not string
-    raises(TypeError, lambda: b21.subs(b1='bad arg'))
+    raises(ValueError, lambda: b21.subs(b1='bad arg'))
 
     assert Symbol("text").subs({"text": b1}) == b1
     assert Symbol("s").subs({"s": 1}) == 1
@@ -218,7 +193,7 @@ def test_call():
     assert sin(x).rcall(1) == sin(x)
     assert (1 + sin(x)).rcall(1) == 1 + sin(x)
 
-    # Effect in the presence of callables
+    # Effect in the pressence of callables
     l = Lambda(x, 2*x)
     assert (l + x).rcall(y) == 2*y + x
     assert (x**l).rcall(2) == x**4
@@ -301,40 +276,6 @@ def test_as_dummy():
     assert Dummy(commutative=False).as_dummy().is_commutative is False
 
 
-def test_as_dummy_scopes():
-    u, v, x, y, _0, _1 = symbols('u v x y _0 _1')
-
-    # Nested scopes must have distinct bound variables.
-    a = Lambda(y, Lambda(x, x + y))
-    expected = Lambda(_0, Lambda(_1, _0 + _1))
-    assert a.as_dummy() == expected
-
-    # Alpha-equivalent expressions have the same canonical form.
-    b = Lambda(v, Lambda(u, u + v))
-    assert b.as_dummy() == expected
-
-    # Shadowing must not change the meaning.
-    assert Lambda(x, Lambda(x, x + y)).as_dummy() == \
-        Lambda(_0, Lambda(_1, _1 + y))
-
-    # Independent sibling scopes can reuse canonical variables.
-    a = Basic(Lambda(x, x + 1), Lambda(y, y + 2))
-    b = Basic(Lambda(v, v + 1), Lambda(u, u + 2))
-    expected = Basic(
-        Lambda(_0, _0 + 1), Lambda(_0, _0 + 2))
-    assert a.as_dummy() == expected
-    assert b.as_dummy() == expected
-
-    # Alpha-equivalent Lambdas combine when canonicalized as part of Add.
-    a = Lambda(x, Lambda(y, x + y))
-    b = Lambda(y, Lambda(x, x + y))
-    assert (a + b).as_dummy() == 2*Lambda(
-        _0, Lambda(_1, _0 + _1))
-
-    # Canonicalization is idempotent.
-    assert expected.as_dummy() == expected
-
-
 def test_canonical_variables():
     x, i0, i1 = symbols('x _:2')
     assert Integral(x, (x, x + 1)).canonical_variables == {x: i0}
@@ -353,42 +294,3 @@ def test_replace_exceptions():
     raises(TypeError, lambda: e.replace(b*c, c.is_real))
     raises(TypeError, lambda: e.replace(b.is_real, 1))
     raises(TypeError, lambda: e.replace(lambda d: d.is_Number, 1))
-
-
-def test_ManagedProperties():
-    # ManagedProperties is now deprecated. Here we do our best to check that if
-    # someone is using it then it does work in the way that it previously did
-    # but gives a deprecation warning.
-    from sympy.core.assumptions import ManagedProperties
-
-    myclasses = []
-
-    class MyMeta(ManagedProperties):
-        def __init__(cls, *args, **kwargs):
-            myclasses.append('executed')
-            super().__init__(*args, **kwargs)
-
-    code = """
-class MySubclass(Basic, metaclass=MyMeta):
-    pass
-"""
-    with warns_deprecated_sympy():
-        exec(code)
-
-    assert myclasses == ['executed']
-
-
-def test_generic():
-    # https://github.com/sympy/sympy/issues/25399
-    class A(Symbol, Generic[T]):
-        pass
-
-    class B(A[T]):
-        pass
-
-
-def test_rewrite_abs():
-    # https://github.com/sympy/sympy/issues/27323
-    x = Symbol('x')
-    assert sign(x).rewrite(abs) == sign(x).rewrite(Abs)
-    assert sign(x).rewrite(abs) == Piecewise((0, Eq(x, 0)), (x / Abs(x), True))

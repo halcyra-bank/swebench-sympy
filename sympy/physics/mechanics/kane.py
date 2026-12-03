@@ -1,194 +1,53 @@
-from __future__ import annotations
-from sympy import zeros, Matrix, diff, eye, linear_eq_to_matrix
+from sympy.core.backend import zeros, Matrix, diff, eye
 from sympy.core.sorting import default_sort_key
+from sympy.solvers.solvers import solve_linear_system_LU
 from sympy.physics.vector import (ReferenceFrame, dynamicsymbols,
                                   partial_velocity)
-from sympy.physics.mechanics.method import MethodBase
+from sympy.physics.mechanics.method import _Methods
 from sympy.physics.mechanics.particle import Particle
 from sympy.physics.mechanics.rigidbody import RigidBody
 from sympy.physics.mechanics.functions import (msubs, find_dynamicsymbols,
-                                               _f_list_parser,
-                                               _validate_coordinates,
-                                               _parse_linear_solver)
+                                               _f_list_parser)
 from sympy.physics.mechanics.linearize import Linearizer
 from sympy.utilities.iterables import iterable
-from sympy.utilities.exceptions import sympy_deprecation_warning
-from sympy.matrices.exceptions import NonInvertibleMatrixError
-
 
 __all__ = ['KanesMethod']
 
 
-class KanesMethod(MethodBase):
-    r"""Kane's method for forming the equations of motion of a multibody
-    system.
+class KanesMethod(_Methods):
+    """Kane's method object.
 
     Explanation
     ===========
 
-    This class is used to do the bookkeeping as you form equations of motion in
-    method presented in [1]_.
+    This object is used to do the "book-keeping" as you go through and form
+    equations of motion in the way Kane presents in:
+    Kane, T., Levinson, D. Dynamics Theory and Applications. 1985 McGraw-Hill
 
-    Kane's dynamical differential equations are given as:
-
-    .. math::
-
-       F_r + F_r^* = 0
-
-    For :math:`r = 1, ..., p` of :math:`p` independent generalized speeds.
-
-    These can be expressed in a matrix for with the linear mass matrix exposed:
-
-    .. math::
-
-       \mathbf{M} \dot{\vec{u}} = \mathbf{F}
-
-    Parameters
-    ==========
-
-    frame : ReferenceFrame
-        The inertial reference frame for the system.
-    q_ind : iterable of dynamicsymbols
-        Independent generalized coordinates.
-    u_ind : iterable of dynamicsymbols
-        Independent generalized speeds.
-    kd_eqs : iterable of Expr, optional
-        Kinematic differential equations, which linearly relate the generalized
-        speeds to the time-derivatives of the generalized coordinates.
-    q_dependent : iterable of dynamicsymbols, optional
-        Dependent generalized coordinates.
-    configuration_constraints : iterable of Expr, optional
-        Constraints on the system's configuration, i.e. holonomic constraints.
-    u_dependent : iterable of dynamicsymbols, optional
-        Dependent generalized speeds.
-    velocity_constraints : iterable of Expr, optional
-        Constraints on the system's velocity, i.e. the combination of the
-        nonholonomic constraints and the time-derivative of the holonomic
-        constraints.
-    acceleration_constraints : iterable of Expr, optional
-        Constraints on the system's acceleration, by default these are the
-        time-derivative of the velocity constraints.
-    u_auxiliary : iterable of dynamicsymbols, optional
-        Auxiliary generalized speeds.
-    bodies : iterable of Particle and/or RigidBody, optional
-        The particles and rigid bodies in the system.
-    forcelist : iterable of tuple[Point | ReferenceFrame, Vector], optional
-        Forces and torques applied on the system.
-    explicit_kinematics : bool
-        Boolean whether the mass matrices and forcing vectors should use the
-        explicit form (default) or implicit form for kinematics.
-        See the notes for more details.
-    kd_eqs_solver : str, callable
-        Method used to solve the kinematic differential equations. If a string
-        is supplied, it should be a valid method that can be used with the
-        :meth:`sympy.matrices.matrixbase.MatrixBase.solve`. If a callable is
-        supplied, it should have the format ``f(A, rhs)``, where it solves the
-        equations and returns the solution. The default utilizes LU solve. See
-        the notes for more information.
-    constraint_solver : str, callable
-        Method used to solve the velocity constraints. If a string is
-        supplied, it should be a valid method that can be used with the
-        :meth:`sympy.matrices.matrixbase.MatrixBase.solve`. If a callable is
-        supplied, it should have the format ``f(A, rhs)``, where it solves the
-        equations and returns the solution. The default utilizes LU solve. See
-        the notes for more information.
-    nonholonomic_constraints : iterable of Expr, optional
-        Nonholonomic constraint residuals. Can be supplied instead of
-        ``velocity_constraints``, but not together with. Constraints that are
-        strictly nonholonomic in nature. If provided, ``velocity_constraints``
-        will be ignored and determined automatically.
+    The attributes are for equations in the form [M] udot = forcing.
 
     Attributes
     ==========
 
-    Specific to Kane's method:
-
-    mass_matrix_kin : Matrix
-        The "mass matrix" for kinematic differential equations: k_kqdot
-    forcing_kin : Matrix
-        The forcing vector for kinematic differential equations: -(k_ku*u + f_k)
-    auxiliary_eqs : Matrix
+    q, u : Matrix
+        Matrices of the generalized coordinates and speeds
+    bodies : iterable
+        Iterable of Point and RigidBody objects in the system.
+    loads : iterable
+        Iterable of (Point, vector) or (ReferenceFrame, vector) tuples
+        describing the forces on the system.
+    auxiliary : Matrix
         If applicable, the set of auxiliary Kane's
         equations used to solve for non-contributing
         forces.
-    bodylist : list
-        List of the particles and rigid bodies in the system. Deprecated: use
-        :py:attr:`~.KanesMethod.bodies` instead.
-    forcelist : list
-        List of the forces and torques acting on the system. Deprecated: use
-        :py:attr:`~.KanesMethod.loads` instead.
-
-    Shared by all methods:
-
-    frame : ReferenceFrame
-        Inertial reference frame that the equations of motion were formulated
-        with respect to.
-    q : Matrix
-        Column matrix of the generalized coordinates.
-    u : Matrix
-        Column matrix of the generalized speeds.
-    holonomic_constraints : Matrix, shape(len(q_dependent), 1)
-        Column matrix of the holonomic constraint residuals.
-    nonholonomic_constraints : Matrix, shape(len(u_dependent), 1)
-        Column matrix of the nonholonomic constraint residuals.
-    velocity_constraints : Matrix, shape(len(q_dependent) + len(u_dependent), 1)
-        Column matrix of the time differentiated holonomic constraint
-        residuals stacked on top of the nonholonomic constraint residuals.
-    acceleration_constraints : Matrix, shape(len(q_dependent) + len(u_dependent), 1)
-        Column matrix of the time differentiated velocity constraints or user
-        supplied.
-    constraints_jacobian : Matrix, shape(len(u_dependent), len(u))
-        Linear coefficient matrix with respect to the generalized speeds is
-        extracted from the velocity constraints.
-    bodies : list
-        List of Particle and RigidBody objects in the system.
-    loads : list
-        List of (Point, vector) or (ReferenceFrame, vector) tuples describing
-        the forces on the system.
     mass_matrix : Matrix
-        The system's dynamics mass matrix: [k_d; k_dnh]
+        The system's mass matrix
     forcing : Matrix
-        The system's dynamics forcing vector: -[f_d; f_dnh]
+        The system's forcing vector
     mass_matrix_full : Matrix
-        The "mass matrix" for the u's and q's with dynamics and kinematics
+        The "mass matrix" for the u's and q's
     forcing_full : Matrix
-        The "forcing vector" for the u's and q's with dynamics and kinematics
-
-    Notes
-    =====
-
-    The mass matrices and forcing vectors related to kinematic equations are
-    given in the explicit form by default. In other words, the kinematic mass
-    matrix is :math:`\mathbf{k_{k\dot{q}}} = \mathbf{I}`. In order to get the
-    implicit form of those matrices/vectors, you can set the
-    ``explicit_kinematics`` attribute to ``False``. So
-    :math:`\mathbf{k_{k\dot{q}}}` is not necessarily an identity matrix. This
-    can provide more compact equations for non-simple kinematics.
-
-    Two linear solvers can be supplied to ``KanesMethod``: one for solving the
-    kinematic differential equations and one to solve the velocity constraints.
-    Both of these sets of equations can be expressed as a linear system ``Ax =
-    rhs``, which have to be solved in order to obtain the equations of motion.
-
-    The default solver ``'LU'``, which stands for LU solve, results relatively
-    low number of operations. The weakness of this method is that it can result
-    in zero division errors.
-
-    If zero divisions are encountered, a possible solver which may solve the
-    problem is ``"CRAMER"``. This method uses Cramer's rule to solve the
-    system. This method is slower and results in more operations than the
-    default solver. However it only uses a single division by default per entry
-    of the solution.
-
-    While a valid list of solvers can be found at
-    :py:meth:`~sympy.matrices.matrixbase.MatrixBase.solve`, it is also
-    possible to supply a "callable". This way it is possible to use a different
-    solver routine. If the kinematic differential equations are not too complex
-    it can be worth it to simplify the solution by using ``lambda A, b:
-    simplify(Matrix.LUsolve(A, b))``. Another option solver one may use is
-    :func:`~sympy.solvers.solveset.linsolve`. This can be done using ``lambda
-    A, b: tuple(linsolve((A, b)))[0]``, where we select the first solution as
-    our system should have only one unique solution.
+        The "forcing vector" for the u's and q's
 
     Examples
     ========
@@ -212,10 +71,10 @@ class KanesMethod(MethodBase):
         >>> P.set_vel(N, u * N.x)
 
     Next we need to arrange/store information in the way that KanesMethod
-    requires. The kinematic differential equations should be an iterable of
-    expressions. A list of forces/torques must be constructed, where each entry
-    in the list is a (Point, Vector) or (ReferenceFrame, Vector) tuple, where
-    the Vectors represent the Force or Torque.
+    requires.  The kinematic differential equations need to be stored in a
+    dict.  A list of forces/torques must be constructed, where each entry in
+    the list is a (Point, Vector) or (ReferenceFrame, Vector) tuple, where the
+    Vectors represent the Force or Torque.
     Next a particle needs to be created, and it needs to have a point and mass
     assigned to it.
     Finally, a list of all bodies and particles needs to be created.
@@ -254,32 +113,14 @@ class KanesMethod(MethodBase):
     perform linearization and how to deal with dependent coordinates & speeds,
     and how do deal with bringing non-contributing forces into evidence.
 
-    References
-    ==========
-
-    .. [1] Kane, T., Levinson, D. Dynamics Theory and Applications. 1985
-       McGraw-Hill
-
     """
-    def __init__(
-        self,
-        frame,
-        q_ind,
-        u_ind,
-        kd_eqs=None,
-        q_dependent=None,
-        configuration_constraints=None,
-        u_dependent=None,
-        velocity_constraints=None,
-        acceleration_constraints=None,
-        u_auxiliary=None,
-        bodies=None,
-        forcelist=None,
-        explicit_kinematics=True,
-        kd_eqs_solver='LU',
-        constraint_solver='LU',
-        nonholonomic_constraints=None
-    ):
+
+    def __init__(self, frame, q_ind, u_ind, kd_eqs=None, q_dependent=None,
+            configuration_constraints=None, u_dependent=None,
+            velocity_constraints=None, acceleration_constraints=None,
+            u_auxiliary=None, bodies=None, forcelist=None):
+
+        """Please read the online documentation. """
         if not q_ind:
             q_ind = [dynamicsymbols('dummy_q')]
             kd_eqs = [dynamicsymbols('dummy_kd')]
@@ -294,16 +135,11 @@ class KanesMethod(MethodBase):
         self._forcelist = forcelist
         self._bodylist = bodies
 
-        self.explicit_kinematics = explicit_kinematics
-        self._constraint_solver = constraint_solver
         self._initialize_vectors(q_ind, q_dependent, u_ind, u_dependent,
                 u_auxiliary)
-        _validate_coordinates(self.q, self.u)
-        self._initialize_kindiffeq_matrices(kd_eqs, kd_eqs_solver)
-        self._initialize_constraint_matrices(
-            configuration_constraints, velocity_constraints,
-            acceleration_constraints, nonholonomic_constraints,
-            linear_solver=constraint_solver)
+        self._initialize_kindiffeq_matrices(kd_eqs)
+        self._initialize_constraint_matrices(configuration_constraints,
+                velocity_constraints, acceleration_constraints)
 
     def _initialize_vectors(self, q_ind, q_dep, u_ind, u_dep, u_aux):
         """Initialize the coordinate and speed vectors."""
@@ -333,197 +169,108 @@ class KanesMethod(MethodBase):
         self._udot = self.u.diff(dynamicsymbols._t)
         self._uaux = none_handler(u_aux)
 
-    def _initialize_constraint_matrices(self, config, vel, acc, nonholonomic,
-                                        linear_solver='LU'):
+    def _initialize_constraint_matrices(self, config, vel, acc):
         """Initializes constraint matrices."""
-        none_handler = lambda x: Matrix(x) if x else Matrix()
-        linear_solver = _parse_linear_solver(linear_solver)
-        t = dynamicsymbols._t
 
         # Define vector dimensions
-        num_speeds = len(self.u)
-        num_dep_speeds = len(self._udep)
-        num_dof = num_speeds - num_dep_speeds
+        o = len(self.u)
+        m = len(self._udep)
+        p = o - m
+        none_handler = lambda x: Matrix(x) if x else Matrix()
 
         # Initialize configuration constraints
-        self._f_h = none_handler(config)
-        if len(self._qdep) != len(self.holonomic_constraints):
+        config = none_handler(config)
+        if len(self._qdep) != len(config):
             raise ValueError('There must be an equal number of dependent '
                              'coordinates and configuration constraints.')
-
-        if nonholonomic is not None and vel is not None:
-            msg = ('Only one of the kwargs velocity_constraints or '
-                   'nonholonomic_constraints can be supplied at a time.')
-            raise ValueError(msg)
+        self._f_h = none_handler(config)
 
         # Initialize velocity and acceleration constraints
-        self._nonholonomic_constraints = msubs(none_handler(nonholonomic),
-                                               self._qdot_u_map)
         vel = none_handler(vel)
-        if vel:  # use the user supplied velocity constraints
-            self._velocity_constraints = msubs(vel, self._qdot_u_map)
-        elif self.holonomic_constraints and self.nonholonomic_constraints:
-            con_diff = msubs(
-                self.holonomic_constraints.diff(t),
-                self._qdot_u_map)
-            self._velocity_constraints = con_diff.col_join(
-                self.nonholonomic_constraints)
-        elif not self.holonomic_constraints and self.nonholonomic_constraints:
-            self._velocity_constraints = self.nonholonomic_constraints
-        elif self.holonomic_constraints and not self.nonholonomic_constraints:
-            self._velocity_constraints = msubs(
-                self.holonomic_constraints.diff(t),
-                self._qdot_u_map)
-        else:
-            self._velocity_constraints = Matrix([])
-
         acc = none_handler(acc)
-        if len(self.velocity_constraints) != num_dep_speeds:
+        if len(vel) != m:
             raise ValueError('There must be an equal number of dependent '
                              'speeds and velocity constraints.')
-        if acc and (len(acc) != num_dep_speeds):
+        if acc and (len(acc) != m):
             raise ValueError('There must be an equal number of dependent '
                              'speeds and acceleration constraints.')
-        if self.velocity_constraints:
+        if vel:
+            u_zero = {i: 0 for i in self.u}
+            udot_zero = {i: 0 for i in self._udot}
+
             # When calling kanes_equations, another class instance will be
             # created if auxiliary u's are present. In this case, the
-            # computation of kinematic differential equation matrices will be
+            # computation of kinetic differential equation matrices will be
             # skipped as this was computed during the original KanesMethod
             # object, and the qd_u_map will not be available.
-            self._k_nh, f_nh_neg = linear_eq_to_matrix(
-                self.velocity_constraints, self.u[:])
-            self._f_nh = -f_nh_neg
+            if self._qdot_u_map is not None:
+                vel = msubs(vel, self._qdot_u_map)
 
+            self._f_nh = msubs(vel, u_zero)
+            self._k_nh = (vel - self._f_nh).jacobian(self.u)
             # If no acceleration constraints given, calculate them.
             if not acc:
-                _f_dnh = self._k_nh.diff(t)*self.u + self._f_nh.diff(t)
-                _f_dnh = msubs(_f_dnh, self._qdot_u_map)
+                _f_dnh = (self._k_nh.diff(dynamicsymbols._t) * self.u +
+                          self._f_nh.diff(dynamicsymbols._t))
+                if self._qdot_u_map is not None:
+                    _f_dnh = msubs(_f_dnh, self._qdot_u_map)
                 self._f_dnh = _f_dnh
                 self._k_dnh = self._k_nh
-                self._acceleration_constraints = (self._k_dnh*self._udot +
-                                                  self._f_dnh)
             else:
-                qdd_repl = {qi.diff(t): msubs(expr.diff(t), self._qdot_u_map)
-                            for qi, expr in self._qdot_u_map.items()}
-                acc = msubs(acc, qdd_repl, self._qdot_u_map)
-                self._acceleration_constraints = acc
-                self._k_dnh, f_dnh_neg = linear_eq_to_matrix(acc,
-                                                             self._udot[:])
-                self._f_dnh = -f_dnh_neg
+                if self._qdot_u_map is not None:
+                    acc = msubs(acc, self._qdot_u_map)
+                self._f_dnh = msubs(acc, udot_zero)
+                self._k_dnh = (acc - self._f_dnh).jacobian(self._udot)
+
             # Form of non-holonomic constraints is B*u + C = 0.
             # We partition B into independent and dependent columns:
             # Ars is then -B_dep.inv() * B_ind, and it relates dependent speeds
             # to independent speeds as: udep = Ars*uind, neglecting the C term.
-            self._B_ind = self._k_nh[:, :num_dof]
-            self._B_dep = self._k_nh[:, num_dof:num_speeds]
-            try:
-                self._Ars = -linear_solver(self._B_dep, self._B_ind)
-            except NonInvertibleMatrixError as e:
-                msg = ('Ars is singular, maybe due to a wrong set of dependent'
-                       ' speeds. Try a different set of dependent speeds.')
-                raise NonInvertibleMatrixError(msg) from e
+            B_ind = self._k_nh[:, :p]
+            B_dep = self._k_nh[:, p:o]
+            self._Ars = -B_dep.LUsolve(B_ind)
         else:
             self._f_nh = Matrix()
             self._k_nh = Matrix()
             self._f_dnh = Matrix()
             self._k_dnh = Matrix()
-            self._acceleration_constraints = Matrix()
-            self._B_ind = Matrix()
-            self._B_dep = Matrix()
             self._Ars = Matrix()
 
-    @property
-    def constraints_jacobian(self):
-        """Coefficient matrix ``C`` which is the Jacobian of the constraints
-        with respect to the generalized speeds :py:attr:`~.KanesMethod.u`.
+    def _initialize_kindiffeq_matrices(self, kdeqs):
+        """Initialize the kinematic differential equation matrices."""
 
-        Explanation
-        ===========
-
-        The matrix is extracted from
-        :py:attr:`~.KanesMethod.velocity_constraints`.
-
-        .. code:: text
-
-            fv = C*u + gv(q, t) = C*u + gv(q, t) = 0
-
-        """
-        # u = [uind]
-        #     [udep]
-        return self._B_ind.row_join(self._B_dep)
-
-    def _initialize_kindiffeq_matrices(self, kdeqs, linear_solver='LU'):
-        """Initialize the kinematic differential equation matrices.
-
-        Parameters
-        ==========
-        kdeqs : sequence of sympy expressions
-            Kinematic differential equations in the form of f(u,q',q,t) where
-            f() = 0. The equations have to be linear in the time-derivatives of
-            the generalized coordinates and in the generalized speeds.
-
-        """
-        linear_solver = _parse_linear_solver(linear_solver)
         if kdeqs:
             if len(self.q) != len(kdeqs):
                 raise ValueError('There must be an equal number of kinematic '
                                  'differential equations and coordinates.')
+            kdeqs = Matrix(kdeqs)
 
             u = self.u
             qdot = self._qdot
+            # Dictionaries setting things to zero
+            u_zero = {i: 0 for i in u}
+            uaux_zero = {i: 0 for i in self._uaux}
+            qdot_zero = {i: 0 for i in qdot}
 
-            kdeqs = Matrix(kdeqs)
+            f_k = msubs(kdeqs, u_zero, qdot_zero)
+            k_ku = (msubs(kdeqs, qdot_zero) - f_k).jacobian(u)
+            k_kqdot = (msubs(kdeqs, u_zero) - f_k).jacobian(qdot)
 
-            u_zero = dict.fromkeys(u, 0)
-            uaux_zero = dict.fromkeys(self._uaux, 0)
-            qdot_zero = dict.fromkeys(qdot, 0)
+            f_k = k_kqdot.LUsolve(f_k)
+            k_ku = k_kqdot.LUsolve(k_ku)
+            k_kqdot = eye(len(qdot))
 
-            # Extract the linear coefficient matrices as per the following
-            # equation:
-            #
-            # k_ku(q,t)*u(t) + k_kqdot(q,t)*q'(t) + f_k(q,t) = 0
-            #
-            k_ku = kdeqs.jacobian(u)
-            k_kqdot = kdeqs.jacobian(qdot)
-            f_k = kdeqs.xreplace(u_zero).xreplace(qdot_zero)
+            self._qdot_u_map = solve_linear_system_LU(
+                    Matrix([k_kqdot.T, -(k_ku * u + f_k).T]).T, qdot)
 
-            # The kinematic differential equations should be linear in both q'
-            # and u so check for u and q' in the components.
-            dy_syms = find_dynamicsymbols(k_ku.row_join(k_kqdot).row_join(f_k))
-            nonlin_vars = [vari for vari in u[:] + qdot[:] if vari in dy_syms]
-            if nonlin_vars:
-                msg = ('The provided kinematic differential equations are '
-                       'nonlinear in {}. They must be linear in the '
-                       'generalized speeds and derivatives of the generalized '
-                       'coordinates.')
-                raise ValueError(msg.format(nonlin_vars))
-
-            self._f_k_implicit = f_k.xreplace(uaux_zero)
-            self._k_ku_implicit = k_ku.xreplace(uaux_zero)
-            self._k_kqdot_implicit = k_kqdot
-
-            # Solve for q'(t) such that the coefficient matrices are now in
-            # this form:
-            #
-            # k_kqdot^-1*k_ku*u(t) + I*q'(t) + k_kqdot^-1*f_k = 0
-            #
-            # NOTE : Solving the kinematic differential equations here is not
-            # necessary and prevents the equations from being provided in fully
-            # implicit form.
-            f_k_explicit = linear_solver(k_kqdot, f_k)
-            k_ku_explicit = linear_solver(k_kqdot, k_ku)
-            self._qdot_u_map = dict(zip(qdot,
-                                        -(k_ku_explicit*u + f_k_explicit)))
-
-            self._f_k = f_k_explicit.xreplace(uaux_zero)
-            self._k_ku = k_ku_explicit.xreplace(uaux_zero)
-            self._k_kqdot = eye(len(qdot))
-
+            self._f_k = msubs(f_k, uaux_zero)
+            self._k_ku = msubs(k_ku, uaux_zero)
+            self._k_kqdot = k_kqdot
         else:
-            self._qdot_u_map = {}
-            self._f_k_implicit = self._f_k = Matrix()
-            self._k_ku_implicit = self._k_ku = Matrix()
-            self._k_kqdot_implicit = self._k_kqdot = Matrix()
+            self._qdot_u_map = None
+            self._f_k = Matrix()
+            self._k_ku = Matrix()
+            self._k_kqdot = Matrix()
 
     def _form_fr(self, fl):
         """Form the generalized active force."""
@@ -543,7 +290,7 @@ class KanesMethod(MethodBase):
         FR = zeros(o, 1)
         partials = partial_velocity(vel_list, self.u, N)
         for i in range(o):
-            FR[i] = sum(partials[j][i].dot(f_list[j]) for j in range(b))
+            FR[i] = sum(partials[j][i] & f_list[j] for j in range(b))
 
         # In case there are dependent speeds
         if self._udep:
@@ -566,13 +313,13 @@ class KanesMethod(MethodBase):
         t = dynamicsymbols._t
         N = self._inertial
         # Dicts setting things to zero
-        udot_zero = dict.fromkeys(self._udot, 0)
-        uaux_zero = dict.fromkeys(self._uaux, 0)
+        udot_zero = {i: 0 for i in self._udot}
+        uaux_zero = {i: 0 for i in self._uaux}
         uauxdot = [diff(i, t) for i in self._uaux]
-        uauxdot_zero = dict.fromkeys(uauxdot, 0)
+        uauxdot_zero = {i: 0 for i in uauxdot}
         # Dictionary of q' and q'' to u and u'
-        q_ddot_u_map = {k.diff(t): v.diff(t).xreplace(
-            self._qdot_u_map) for (k, v) in self._qdot_u_map.items()}
+        q_ddot_u_map = {k.diff(t): v.diff(t) for (k, v) in
+                self._qdot_u_map.items()}
         q_ddot_u_map.update(self._qdot_u_map)
 
         # Fill up the list of partials: format is a list with num elements
@@ -608,19 +355,19 @@ class KanesMethod(MethodBase):
                 omega = zero_uaux(body.frame.ang_vel_in(N))
                 acc = zero_udot_uaux(body.masscenter.acc(N))
                 inertial_force = (M.diff(t) * vel + M * acc)
-                inertial_torque = zero_uaux((I.dt(body.frame).dot(omega)) +
-                    msubs(I.dot(body.frame.ang_acc_in(N)), udot_zero) +
-                    (omega.cross(I.dot(omega))))
+                inertial_torque = zero_uaux((I.dt(body.frame) & omega) +
+                    msubs(I & body.frame.ang_acc_in(N), udot_zero) +
+                    (omega ^ (I & omega)))
                 for j in range(o):
                     tmp_vel = zero_uaux(partials[i][0][j])
-                    tmp_ang = zero_uaux(I.dot(partials[i][1][j]))
+                    tmp_ang = zero_uaux(I & partials[i][1][j])
                     for k in range(o):
                         # translational
-                        MM[j, k] += M*tmp_vel.dot(partials[i][0][k])
+                        MM[j, k] += M * (tmp_vel & partials[i][0][k])
                         # rotational
-                        MM[j, k] += tmp_ang.dot(partials[i][1][k])
-                    nonMM[j] += inertial_force.dot(partials[i][0][j])
-                    nonMM[j] += inertial_torque.dot(partials[i][1][j])
+                        MM[j, k] += (tmp_ang & partials[i][1][k])
+                    nonMM[j] += inertial_force & partials[i][0][j]
+                    nonMM[j] += inertial_torque & partials[i][1][j]
             else:
                 M = zero_uaux(body.mass)
                 vel = zero_uaux(body.point.vel(N))
@@ -629,8 +376,8 @@ class KanesMethod(MethodBase):
                 for j in range(o):
                     temp = zero_uaux(partials[i][0][j])
                     for k in range(o):
-                        MM[j, k] += M*temp.dot(partials[i][0][k])
-                    nonMM[j] += inertial_force.dot(partials[i][0][j])
+                        MM[j, k] += M * (temp & partials[i][0][k])
+                    nonMM[j] += inertial_force & partials[i][0][j]
         # Compose fr_star out of MM and nonMM
         MM = zero_uaux(msubs(MM, q_ddot_u_map))
         nonMM = msubs(msubs(nonMM, q_ddot_u_map),
@@ -647,41 +394,18 @@ class KanesMethod(MethodBase):
             MMi = MM[:p, :]
             MMd = MM[p:o, :]
             MM = MMi + (self._Ars.T * MMd)
-            # Apply the same to nonMM
-            nonMM = nonMM[:p, :] + (self._Ars.T * nonMM[p:o, :])
 
         self._bodylist = bl
         self._frstar = fr_star
         self._k_d = MM
-        self._f_d = -(self._fr - nonMM)
+        self._f_d = -msubs(self._fr + self._frstar, udot_zero)
         return fr_star
 
-    def to_linearizer(self, linear_solver='LU'):
+    def to_linearizer(self):
         """Returns an instance of the Linearizer class, initiated from the
         data in the KanesMethod class. This may be more desirable than using
         the linearize class method, as the Linearizer object will allow more
-        efficient recalculation (i.e. about varying operating points).
-
-        Parameters
-        ==========
-        linear_solver : str, callable
-            Method used to solve the several symbolic linear systems of the
-            form ``A*x=b`` in the linearization process. If a string is
-            supplied, it should be a valid method that can be used with the
-            :meth:`sympy.matrices.matrixbase.MatrixBase.solve`. If a callable is
-            supplied, it should have the format ``x = f(A, b)``, where it
-            solves the equations and returns the solution. The default is
-            ``'LU'`` which corresponds to SymPy's ``A.LUsolve(b)``.
-            ``LUsolve()`` is fast to compute but will often result in
-            divide-by-zero and thus ``nan`` results.
-
-        Returns
-        =======
-        Linearizer
-            An instantiated
-            :class:`sympy.physics.mechanics.linearize.Linearizer`.
-
-        """
+        efficient recalculation (i.e. about varying operating points)."""
 
         if (self._fr is None) or (self._frstar is None):
             raise ValueError('Need to compute Fr, Fr* first.')
@@ -698,10 +422,10 @@ class KanesMethod(MethodBase):
         else:
             f_a = Matrix()
         # Dicts to sub to zero, for splitting up expressions
-        u_zero = dict.fromkeys(self.u, 0)
-        ud_zero = dict.fromkeys(self._udot, 0)
-        qd_zero = dict.fromkeys(self._qdot, 0)
-        qd_u_zero = dict.fromkeys(Matrix([self._qdot, self.u]), 0)
+        u_zero = {i: 0 for i in self.u}
+        ud_zero = {i: 0 for i in self._udot}
+        qd_zero = {i: 0 for i in self._qdot}
+        qd_u_zero = {i: 0 for i in Matrix([self._qdot, self.u])}
         # Break the kinematic differential eqs apart into f_0 and f_1
         f_0 = msubs(self._f_k, u_zero) + self._k_kqdot*Matrix(self._qdot)
         f_1 = msubs(self._f_k, qd_zero) + self._k_ku*Matrix(self.u)
@@ -727,7 +451,7 @@ class KanesMethod(MethodBase):
         # Form dictionary to set auxiliary speeds & their derivatives to 0.
         uaux = self._uaux
         uauxdot = uaux.diff(dynamicsymbols._t)
-        uaux_zero = dict.fromkeys(Matrix([uaux, uauxdot]), 0)
+        uaux_zero = {i: 0 for i in Matrix([uaux, uauxdot])}
 
         # Checking for dynamic symbols outside the dynamic differential
         # equations; throws error if there is.
@@ -748,29 +472,11 @@ class KanesMethod(MethodBase):
                 raise ValueError('Cannot have derivatives of specified \
                                  quantities when linearizing forcing terms.')
         return Linearizer(f_0, f_1, f_2, f_3, f_4, f_c, f_v, f_a, q, u, q_i,
-                q_d, u_i, u_d, r, linear_solver=linear_solver)
+                q_d, u_i, u_d, r)
 
     # TODO : Remove `new_method` after 1.1 has been released.
-    def linearize(self, *, new_method=None, linear_solver='LU', **kwargs):
+    def linearize(self, *, new_method=None, **kwargs):
         """ Linearize the equations of motion about a symbolic operating point.
-
-        Parameters
-        ==========
-        new_method
-            Deprecated, does nothing and will be removed.
-        linear_solver : str, callable
-            Method used to solve the several symbolic linear systems of the
-            form ``A*x=b`` in the linearization process. If a string is
-            supplied, it should be a valid method that can be used with the
-            :meth:`sympy.matrices.matrixbase.MatrixBase.solve`. If a callable is
-            supplied, it should have the format ``x = f(A, b)``, where it
-            solves the equations and returns the solution. The default is
-            ``'LU'`` which corresponds to SymPy's ``A.LUsolve(b)``.
-            ``LUsolve()`` is fast to compute but will often result in
-            divide-by-zero and thus ``nan`` results.
-        **kwargs
-            Extra keyword arguments are passed to
-            :meth:`sympy.physics.mechanics.linearize.Linearizer.linearize`.
 
         Explanation
         ===========
@@ -795,11 +501,8 @@ class KanesMethod(MethodBase):
         dictionaries. The values may be numeric or symbolic. The more values
         you can specify beforehand, the faster this computation will run.
 
-        For more documentation, please see the ``Linearizer`` class.
-
-        """
-
-        linearizer = self.to_linearizer(linear_solver=linear_solver)
+        For more documentation, please see the ``Linearizer`` class."""
+        linearizer = self.to_linearizer()
         result = linearizer.linearize(**kwargs)
         return result + (linearizer.r,)
 
@@ -814,7 +517,7 @@ class KanesMethod(MethodBase):
         constraints) the length of the returned vectors will be o - m + s in
         length. The first o - m equations will be the constrained Kane's
         equations, then the s auxiliary Kane's equations. These auxiliary
-        equations can be accessed with the auxiliary_eqs property.
+        equations can be accessed with the auxiliary_eqs().
 
         Parameters
         ==========
@@ -842,16 +545,12 @@ class KanesMethod(MethodBase):
         if self._uaux:
             if not self._udep:
                 km = KanesMethod(self._inertial, self.q, self._uaux,
-                             u_auxiliary=self._uaux, constraint_solver=self._constraint_solver)
+                             u_auxiliary=self._uaux)
             else:
                 km = KanesMethod(self._inertial, self.q, self._uaux,
                         u_auxiliary=self._uaux, u_dependent=self._udep,
                         velocity_constraints=(self._k_nh * self.u +
-                        self._f_nh),
-                        acceleration_constraints=(self._k_dnh * self._udot +
-                        self._f_dnh),
-                        constraint_solver=self._constraint_solver
-                        )
+                        self._f_nh))
             km._qdot_u_map = self._qdot_u_map
             self._km = km
             fraux = km._form_fr(loads)
@@ -862,7 +561,7 @@ class KanesMethod(MethodBase):
         return (self._fr, self._frstar)
 
     def _form_eoms(self):
-        fr, frstar = self.kanes_equations(self.bodies, self.loads)
+        fr, frstar = self.kanes_equations(self.bodylist, self.forcelist)
         return fr + frstar
 
     def rhs(self, inv_method=None):
@@ -881,7 +580,7 @@ class KanesMethod(MethodBase):
         inv_method : str
             The specific sympy inverse matrix calculation method to use. For a
             list of valid methods, see
-            :meth:`~sympy.matrices.matrixbase.MatrixBase.inv`
+            :meth:`~sympy.matrices.matrices.MatrixBase.inv`
 
         """
         rhs = zeros(len(self.q) + len(self.u), 1)
@@ -915,24 +614,22 @@ class KanesMethod(MethodBase):
         return self._aux_eq
 
     @property
-    def mass_matrix_kin(self):
-        r"""The kinematic "mass matrix" $\mathbf{k_{k\dot{q}}}$ of the system."""
-        return self._k_kqdot if self.explicit_kinematics else self._k_kqdot_implicit
-
-    @property
-    def forcing_kin(self):
-        """The kinematic "forcing vector" of the system."""
-        if self.explicit_kinematics:
-            return -(self._k_ku * Matrix(self.u) + self._f_k)
-        else:
-            return -(self._k_ku_implicit * Matrix(self.u) + self._f_k_implicit)
-
-    @property
     def mass_matrix(self):
         """The mass matrix of the system."""
         if not self._fr or not self._frstar:
             raise ValueError('Need to compute Fr, Fr* first.')
         return Matrix([self._k_d, self._k_dnh])
+
+    @property
+    def mass_matrix_full(self):
+        """The mass matrix of the system, augmented by the kinematic
+        differential equations."""
+        if not self._fr or not self._frstar:
+            raise ValueError('Need to compute Fr, Fr* first.')
+        o = len(self.u)
+        n = len(self.q)
+        return ((self._k_kqdot).row_join(zeros(n, o))).col_join((zeros(o,
+                n)).row_join(self.mass_matrix))
 
     @property
     def forcing(self):
@@ -942,110 +639,34 @@ class KanesMethod(MethodBase):
         return -Matrix([self._f_d, self._f_dnh])
 
     @property
-    def mass_matrix_full(self):
-        """The mass matrix of the system, augmented by the kinematic
-        differential equations in explicit or implicit form."""
-        if not self._fr or not self._frstar:
-            raise ValueError('Need to compute Fr, Fr* first.')
-        o, n = len(self.u), len(self.q)
-        return (self.mass_matrix_kin.row_join(zeros(n, o))).col_join(
-            zeros(o, n).row_join(self.mass_matrix))
-
-    @property
     def forcing_full(self):
         """The forcing vector of the system, augmented by the kinematic
-        differential equations in explicit or implicit form."""
-        return Matrix([self.forcing_kin, self.forcing])
+        differential equations."""
+        if not self._fr or not self._frstar:
+            raise ValueError('Need to compute Fr, Fr* first.')
+        f1 = self._k_ku * Matrix(self.u) + self._f_k
+        return -Matrix([f1, self._f_d, self._f_dnh])
 
     @property
     def q(self):
-        """Column matrix of the independent generalized coordinates followed by
-        the dependent coordinates."""
         return self._q
 
     @property
     def u(self):
-        """Column matrix of the independent generalized speeds followed by the
-        dependent generalized speeds."""
         return self._u
 
     @property
     def bodylist(self):
-        """List of particles and/or rigid bodies in the system.
-
-        .. deprecated:: 1.15
-
-           KanesMethod now uses consistent attribute names among all methods
-           classes. Use :py:attr:`~.KanesMethod.bodies` instead.
-
-        """
-        sympy_deprecation_warning(
-            ("'bodylist' is deprecated, use 'bodies' instead. KanesMethod now"
-             " uses consistent attribute names among all methods classes."),
-            deprecated_since_version='1.15',
-            active_deprecations_target='deprecated-mechanics-bodyforcelist',
-        )
         return self._bodylist
 
     @property
     def forcelist(self):
-        """List of (Point, Vector) or (ReferenceFrame, Vector) tuples
-        representing forces and torques applied to the system.
-
-        .. deprecated:: 1.15
-
-           KanesMethod now uses consistent attribute names among all methods
-           classes. Use :py:attr:`~.KanesMethod.loads` instead.
-
-        """
-        sympy_deprecation_warning(
-            ("'forcelist' is deprecated, use 'loads' instead. KanesMethod"
-             " now uses consistent attribute names among all methods classes."),
-            deprecated_since_version='1.15',
-            active_deprecations_target='deprecated-mechanics-bodyforcelist',
-        )
         return self._forcelist
 
     @property
     def bodies(self):
-        """List of :py:class:`~.Particle`, :py:class:`~.RigidBody`, or
-        :py:class:`~.Body` objects that make up the multibody system."""
         return self._bodylist
 
     @property
     def loads(self):
-        """List of :py:class:`~.Force`, :py:class:`~.Torque`,
-        tuple(:py:class:`~.vector.point.Point`,
-        :py:class:`~.physics.vector.vector.Vector`),
-        tuple(:py:class:`~.ReferenceFrame`,
-        :py:class:`~.physics.vector.vector.Vector`) loads applied to multibody
-        system."""
         return self._forcelist
-
-    @property
-    def frame(self):
-        """Inertial reference frame that the equations of motion were
-        formulated with respect to."""
-        return self._inertial
-
-    @property
-    def holonomic_constraints(self):
-        """Column matrix holonomic configuration constraint residuals."""
-        return self._f_h
-
-    @property
-    def nonholonomic_constraints(self):
-        """Column matrix of nonholonomic constraint residuals."""
-        return self._nonholonomic_constraints
-
-    @property
-    def velocity_constraints(self):
-        """Column matrix of velocity constraint residuals. Time differentiated
-        holonomic constraint residuals stacked on top of the nonholonomic
-        constraint residuals."""
-        return self._velocity_constraints
-
-    @property
-    def acceleration_constraints(self):
-        """Column matrix of acceleration constraint residuals."""
-        return self._acceleration_constraints

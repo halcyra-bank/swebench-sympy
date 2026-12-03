@@ -1,12 +1,8 @@
 """Arithmetics for dense recursive polynomials in ``K[x]`` or ``K[X]``. """
 
-from __future__ import annotations
-
 
 from sympy.polys.densebasic import (
-    dup, dmp, _dup, _dmp, _dmp_ground,
-    dup_slice, dup_truncate,
-    dup_reverse,
+    dup_slice,
     dup_LC, dmp_LC,
     dup_degree, dmp_degree,
     dup_strip, dmp_strip,
@@ -14,13 +10,8 @@ from sympy.polys.densebasic import (
     dmp_one_p, dmp_one,
     dmp_ground, dmp_zeros)
 from sympy.polys.polyerrors import (ExactQuotientFailed, PolynomialDivisionFailed)
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from sympy.polys.domains.domain import Domain, Er, Ef, Eeuclid, Eabs, Eordered
-
-
-def dup_add_term(f: dup[Er], c: Er, i: int, K: Domain[Er]) -> dup[Er]:
+def dup_add_term(f, c, i, K):
     """
     Add ``c*x**i`` to ``f`` in ``K[x]``.
 
@@ -41,7 +32,7 @@ def dup_add_term(f: dup[Er], c: Er, i: int, K: Domain[Er]) -> dup[Er]:
     m = n - i - 1
 
     if i == n - 1:
-        return dup_strip([f[0] + c] + f[1:], K)
+        return dup_strip([f[0] + c] + f[1:])
     else:
         if i >= n:
             return [c] + [K.zero]*(i - n) + f
@@ -49,7 +40,7 @@ def dup_add_term(f: dup[Er], c: Er, i: int, K: Domain[Er]) -> dup[Er]:
             return f[:m] + [f[m] + c] + f[m + 1:]
 
 
-def dmp_add_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_add_term(f, c, i, u, K):
     """
     Add ``c(x_2..x_u)*x_0**i`` to ``f`` in ``K[X]``.
 
@@ -64,7 +55,7 @@ def dmp_add_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[E
 
     """
     if not u:
-        return _dmp(dup_add_term(_dup(f), _dmp_ground(c), i, K))
+        return dup_add_term(f, c, i, K)
 
     v = u - 1
 
@@ -75,7 +66,7 @@ def dmp_add_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[E
     m = n - i - 1
 
     if i == n - 1:
-        return dmp_strip([dmp_add(f[0], c, v, K)] + f[1:], u, K)
+        return dmp_strip([dmp_add(f[0], c, v, K)] + f[1:], u)
     else:
         if i >= n:
             return [c] + dmp_zeros(i - n, v, K) + f
@@ -83,7 +74,7 @@ def dmp_add_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[E
             return f[:m] + [dmp_add(f[m], c, v, K)] + f[m + 1:]
 
 
-def dup_sub_term(f: dup[Er], c: Er, i: int, K: Domain[Er]) -> dup[Er]:
+def dup_sub_term(f, c, i, K):
     """
     Subtract ``c*x**i`` from ``f`` in ``K[x]``.
 
@@ -104,7 +95,7 @@ def dup_sub_term(f: dup[Er], c: Er, i: int, K: Domain[Er]) -> dup[Er]:
     m = n - i - 1
 
     if i == n - 1:
-        return dup_strip([f[0] - c] + f[1:], K)
+        return dup_strip([f[0] - c] + f[1:])
     else:
         if i >= n:
             return [-c] + [K.zero]*(i - n) + f
@@ -112,7 +103,7 @@ def dup_sub_term(f: dup[Er], c: Er, i: int, K: Domain[Er]) -> dup[Er]:
             return f[:m] + [f[m] - c] + f[m + 1:]
 
 
-def dmp_sub_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_sub_term(f, c, i, u, K):
     """
     Subtract ``c(x_2..x_u)*x_0**i`` from ``f`` in ``K[X]``.
 
@@ -127,7 +118,7 @@ def dmp_sub_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[E
 
     """
     if not u:
-        return _dmp(dup_sub_term(_dup(f), _dmp_ground(c), i, K))
+        return dup_add_term(f, -c, i, K)
 
     v = u - 1
 
@@ -138,7 +129,7 @@ def dmp_sub_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[E
     m = n - i - 1
 
     if i == n - 1:
-        return dmp_strip([dmp_sub(f[0], c, v, K)] + f[1:], u, K)
+        return dmp_strip([dmp_sub(f[0], c, v, K)] + f[1:], u)
     else:
         if i >= n:
             return [dmp_neg(c, v, K)] + dmp_zeros(i - n, v, K) + f
@@ -146,7 +137,7 @@ def dmp_sub_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[E
             return f[:m] + [dmp_sub(f[m], c, v, K)] + f[m + 1:]
 
 
-def dup_mul_term(f: dup[Er], c: Er, i: int, K: Domain[Er]) -> dup[Er]:
+def dup_mul_term(f, c, i, K):
     """
     Multiply ``f`` by ``c*x**i`` in ``K[x]``.
 
@@ -166,7 +157,7 @@ def dup_mul_term(f: dup[Er], c: Er, i: int, K: Domain[Er]) -> dup[Er]:
         return [ cf * c for cf in f ] + [K.zero]*i
 
 
-def dmp_mul_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_mul_term(f, c, i, u, K):
     """
     Multiply ``f`` by ``c(x_2..x_u)*x_0**i`` in ``K[X]``.
 
@@ -181,19 +172,19 @@ def dmp_mul_term(f: dmp[Er], c: dmp[Er], i: int, u: int, K: Domain[Er]) -> dmp[E
 
     """
     if not u:
-        return _dmp(dup_mul_term(_dup(f), _dmp_ground(c), i, K))
+        return dup_mul_term(f, c, i, K)
 
     v = u - 1
 
     if dmp_zero_p(f, u):
         return f
     if dmp_zero_p(c, v):
-        return dmp_zero(u, K)
+        return dmp_zero(u)
     else:
         return [ dmp_mul(cf, c, v, K) for cf in f ] + dmp_zeros(i, v, K)
 
 
-def dup_add_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
+def dup_add_ground(f, c, K):
     """
     Add an element of the ground domain to ``f``.
 
@@ -210,7 +201,7 @@ def dup_add_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
     return dup_add_term(f, c, 0, K)
 
 
-def dmp_add_ground(f: dmp[Er], c: Er, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_add_ground(f, c, u, K):
     """
     Add an element of the ground domain to ``f``.
 
@@ -224,10 +215,10 @@ def dmp_add_ground(f: dmp[Er], c: Er, u: int, K: Domain[Er]) -> dmp[Er]:
     x**3 + 2*x**2 + 3*x + 8
 
     """
-    return dmp_add_term(f, dmp_ground(c, u - 1, K), 0, u, K)
+    return dmp_add_term(f, dmp_ground(c, u - 1), 0, u, K)
 
 
-def dup_sub_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
+def dup_sub_ground(f, c, K):
     """
     Subtract an element of the ground domain from ``f``.
 
@@ -244,7 +235,7 @@ def dup_sub_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
     return dup_sub_term(f, c, 0, K)
 
 
-def dmp_sub_ground(f: dmp[Er], c: Er, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_sub_ground(f, c, u, K):
     """
     Subtract an element of the ground domain from ``f``.
 
@@ -258,10 +249,10 @@ def dmp_sub_ground(f: dmp[Er], c: Er, u: int, K: Domain[Er]) -> dmp[Er]:
     x**3 + 2*x**2 + 3*x
 
     """
-    return dmp_sub_term(f, dmp_ground(c, u - 1, K), 0, u, K)
+    return dmp_sub_term(f, dmp_ground(c, u - 1), 0, u, K)
 
 
-def dup_mul_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
+def dup_mul_ground(f, c, K):
     """
     Multiply ``f`` by a constant value in ``K[x]``.
 
@@ -281,7 +272,7 @@ def dup_mul_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
         return [ cf * c for cf in f ]
 
 
-def dmp_mul_ground(f: dmp[Er], c: Er, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_mul_ground(f, c, u, K):
     """
     Multiply ``f`` by a constant value in ``K[X]``.
 
@@ -296,17 +287,14 @@ def dmp_mul_ground(f: dmp[Er], c: Er, u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_mul_ground(_dup(f), c, K))
-
-    if not c:
-        return dmp_zero(u, K)
+        return dup_mul_ground(f, c, K)
 
     v = u - 1
 
     return [ dmp_mul_ground(cf, c, v, K) for cf in f ]
 
 
-def dup_quo_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
+def dup_quo_ground(f, c, K):
     """
     Quotient by a constant in ``K[x]``.
 
@@ -329,12 +317,13 @@ def dup_quo_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
     if not f:
         return f
 
-    return [ K.quo(cf, c) for cf in f ]
+    if K.is_Field:
+        return [ K.quo(cf, c) for cf in f ]
+    else:
+        return [ cf // c for cf in f ]
 
 
-def dmp_quo_ground(
-    f: dmp[Er], c: Er, u: int, K: Domain[Er]
-) -> dmp[Er]:
+def dmp_quo_ground(f, c, u, K):
     """
     Quotient by a constant in ``K[X]``.
 
@@ -353,14 +342,14 @@ def dmp_quo_ground(
 
     """
     if not u:
-        return _dmp(dup_quo_ground(_dup(f), c, K))
+        return dup_quo_ground(f, c, K)
 
     v = u - 1
 
     return [ dmp_quo_ground(cf, c, v, K) for cf in f ]
 
 
-def dup_exquo_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
+def dup_exquo_ground(f, c, K):
     """
     Exact quotient by a constant in ``K[x]``.
 
@@ -382,7 +371,7 @@ def dup_exquo_ground(f: dup[Er], c: Er, K: Domain[Er]) -> dup[Er]:
     return [ K.exquo(cf, c) for cf in f ]
 
 
-def dmp_exquo_ground(f: dmp[Er], c: Er, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_exquo_ground(f, c, u, K):
     """
     Exact quotient by a constant in ``K[X]``.
 
@@ -397,14 +386,14 @@ def dmp_exquo_ground(f: dmp[Er], c: Er, u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_exquo_ground(_dup(f), c, K))
+        return dup_exquo_ground(f, c, K)
 
     v = u - 1
 
     return [ dmp_exquo_ground(cf, c, v, K) for cf in f ]
 
 
-def dup_lshift(f: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
+def dup_lshift(f, n, K):
     """
     Efficiently multiply ``f`` by ``x**n`` in ``K[x]``.
 
@@ -424,7 +413,7 @@ def dup_lshift(f: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
         return f + [K.zero]*n
 
 
-def dup_rshift(f: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
+def dup_rshift(f, n, K):
     """
     Efficiently divide ``f`` by ``x**n`` in ``K[x]``.
 
@@ -443,7 +432,7 @@ def dup_rshift(f: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
     return f[:-n]
 
 
-def dup_abs(f: dup[Eabs], K: Domain[Eabs]) -> dup[Eabs]:
+def dup_abs(f, K):
     """
     Make all coefficients positive in ``K[x]``.
 
@@ -460,7 +449,7 @@ def dup_abs(f: dup[Eabs], K: Domain[Eabs]) -> dup[Eabs]:
     return [ K.abs(coeff) for coeff in f ]
 
 
-def dmp_abs(f: dmp[Eabs], u: int, K: Domain[Eabs]) -> dmp[Eabs]:
+def dmp_abs(f, u, K):
     """
     Make all coefficients positive in ``K[X]``.
 
@@ -475,14 +464,14 @@ def dmp_abs(f: dmp[Eabs], u: int, K: Domain[Eabs]) -> dmp[Eabs]:
 
     """
     if not u:
-        return _dmp(dup_abs(_dup(f), K))
+        return dup_abs(f, K)
 
     v = u - 1
 
     return [ dmp_abs(cf, v, K) for cf in f ]
 
 
-def dup_neg(f: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_neg(f, K):
     """
     Negate a polynomial in ``K[x]``.
 
@@ -499,7 +488,7 @@ def dup_neg(f: dup[Er], K: Domain[Er]) -> dup[Er]:
     return [ -coeff for coeff in f ]
 
 
-def dmp_neg(f: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_neg(f, u, K):
     """
     Negate a polynomial in ``K[X]``.
 
@@ -514,14 +503,14 @@ def dmp_neg(f: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_neg(_dup(f), K))
+        return dup_neg(f, K)
 
     v = u - 1
 
     return [ dmp_neg(cf, v, K) for cf in f ]
 
 
-def dup_add(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_add(f, g, K):
     """
     Add dense polynomials in ``K[x]``.
 
@@ -544,7 +533,7 @@ def dup_add(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
     dg = dup_degree(g)
 
     if df == dg:
-        return dup_strip([ a + b for a, b in zip(f, g) ], K)
+        return dup_strip([ a + b for a, b in zip(f, g) ])
     else:
         k = abs(df - dg)
 
@@ -556,7 +545,7 @@ def dup_add(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
         return h + [ a + b for a, b in zip(f, g) ]
 
 
-def dmp_add(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_add(f, g, u, K):
     """
     Add dense polynomials in ``K[X]``.
 
@@ -571,7 +560,7 @@ def dmp_add(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_add(_dup(f), _dup(g), K))
+        return dup_add(f, g, K)
 
     df = dmp_degree(f, u)
 
@@ -586,7 +575,7 @@ def dmp_add(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
     v = u - 1
 
     if df == dg:
-        return dmp_strip([ dmp_add(a, b, v, K) for a, b in zip(f, g) ], u, K)
+        return dmp_strip([ dmp_add(a, b, v, K) for a, b in zip(f, g) ], u)
     else:
         k = abs(df - dg)
 
@@ -598,7 +587,7 @@ def dmp_add(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
         return h + [ dmp_add(a, b, v, K) for a, b in zip(f, g) ]
 
 
-def dup_sub(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_sub(f, g, K):
     """
     Subtract dense polynomials in ``K[x]``.
 
@@ -621,7 +610,7 @@ def dup_sub(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
     dg = dup_degree(g)
 
     if df == dg:
-        return dup_strip([ a - b for a, b in zip(f, g) ], K)
+        return dup_strip([ a - b for a, b in zip(f, g) ])
     else:
         k = abs(df - dg)
 
@@ -633,7 +622,7 @@ def dup_sub(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
         return h + [ a - b for a, b in zip(f, g) ]
 
 
-def dmp_sub(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_sub(f, g, u, K):
     """
     Subtract dense polynomials in ``K[X]``.
 
@@ -648,7 +637,7 @@ def dmp_sub(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_sub(_dup(f), _dup(g), K))
+        return dup_sub(f, g, K)
 
     df = dmp_degree(f, u)
 
@@ -663,7 +652,7 @@ def dmp_sub(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
     v = u - 1
 
     if df == dg:
-        return dmp_strip([ dmp_sub(a, b, v, K) for a, b in zip(f, g) ], u, K)
+        return dmp_strip([ dmp_sub(a, b, v, K) for a, b in zip(f, g) ], u)
     else:
         k = abs(df - dg)
 
@@ -675,7 +664,7 @@ def dmp_sub(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
         return h + [ dmp_sub(a, b, v, K) for a, b in zip(f, g) ]
 
 
-def dup_add_mul(f: dup[Er], g: dup[Er], h: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_add_mul(f, g, h, K):
     """
     Returns ``f + g*h`` where ``f, g, h`` are in ``K[x]``.
 
@@ -692,7 +681,7 @@ def dup_add_mul(f: dup[Er], g: dup[Er], h: dup[Er], K: Domain[Er]) -> dup[Er]:
     return dup_add(f, dup_mul(g, h, K), K)
 
 
-def dmp_add_mul(f: dmp[Er], g: dmp[Er], h: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_add_mul(f, g, h, u, K):
     """
     Returns ``f + g*h`` where ``f, g, h`` are in ``K[X]``.
 
@@ -709,7 +698,7 @@ def dmp_add_mul(f: dmp[Er], g: dmp[Er], h: dmp[Er], u: int, K: Domain[Er]) -> dm
     return dmp_add(f, dmp_mul(g, h, u, K), u, K)
 
 
-def dup_sub_mul(f: dup[Er], g: dup[Er], h: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_sub_mul(f, g, h, K):
     """
     Returns ``f - g*h`` where ``f, g, h`` are in ``K[x]``.
 
@@ -726,7 +715,7 @@ def dup_sub_mul(f: dup[Er], g: dup[Er], h: dup[Er], K: Domain[Er]) -> dup[Er]:
     return dup_sub(f, dup_mul(g, h, K), K)
 
 
-def dmp_sub_mul(f: dmp[Er], g: dmp[Er], h: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_sub_mul(f, g, h, u, K):
     """
     Returns ``f - g*h`` where ``f, g, h`` are in ``K[X]``.
 
@@ -743,7 +732,7 @@ def dmp_sub_mul(f: dmp[Er], g: dmp[Er], h: dmp[Er], u: int, K: Domain[Er]) -> dm
     return dmp_sub(f, dmp_mul(g, h, u, K), u, K)
 
 
-def dup_mul(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_mul(f, g, K):
     """
     Multiply dense polynomials in ``K[x]``.
 
@@ -768,8 +757,8 @@ def dup_mul(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
 
     n = max(df, dg) + 1
 
-    if n < 100 or not K.is_Exact:
-        h: list[Er] = []
+    if n < 100:
+        h = []
 
         for i in range(0, df + dg + 1):
             coeff = K.zero
@@ -779,7 +768,7 @@ def dup_mul(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
 
             h.append(coeff)
 
-        return dup_strip(h, K)
+        return dup_strip(h)
     else:
         # Use Karatsuba's algorithm (divide and conquer), see e.g.:
         # Joris van der Hoeven, Relax But Don't Be Too Lazy,
@@ -800,7 +789,7 @@ def dup_mul(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
                        dup_lshift(hi, 2*n2, K), K)
 
 
-def dmp_mul(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_mul(f, g, u, K):
     """
     Multiply dense polynomials in ``K[X]``.
 
@@ -815,7 +804,7 @@ def dmp_mul(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_mul(_dup(f), _dup(g), K))
+        return dup_mul(f, g, K)
 
     if f == g:
         return dmp_sqr(f, u, K)
@@ -830,100 +819,20 @@ def dmp_mul(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
     if dg < 0:
         return g
 
-    h: list[dmp[Er]] = []
-    v = u - 1
+    h, v = [], u - 1
 
     for i in range(0, df + dg + 1):
-        coeff = dmp_zero(v, K)
+        coeff = dmp_zero(v)
 
         for j in range(max(0, i - dg), min(df, i) + 1):
             coeff = dmp_add(coeff, dmp_mul(f[j], g[i - j], v, K), v, K)
 
         h.append(coeff)
 
-    return dmp_strip(h, u, K)
+    return dmp_strip(h, u)
 
 
-def _dup_series_mul_base(f: dup[Er], g: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
-    """
-    Helper function for dup_series_mul that uses a naive O(n^2) algorithm
-    """
-    f = f[::-1]
-    g = g[::-1]
-
-    h = [K.zero] * n
-    for i in range(min(len(f), n)):
-        for j in range(min(len(g), n - i)):
-            h[i + j] += f[i] * g[j]
-
-    return dup_reverse(h, K)
-
-
-def _dup_series_mul_karatsuba(f: dup[Er], g: dup[Er], prec: int, K: Domain[Er]) -> dup[Er]:
-    """
-    Helper function for dup_series_mul that uses Karatsuba's algorithm
-    """
-    df = dup_degree(f)
-    dg = dup_degree(g)
-
-    n = max(df, dg) + 1
-    n2 =  n // 2
-
-    fl = dup_slice(f, 0, n2, K)
-    gl = dup_slice(g, 0, n2, K)
-
-    fh = dup_rshift(dup_slice(f, n2, n, K), n2, K)
-    gh = dup_rshift(dup_slice(g, n2, n, K), n2, K)
-
-    lo = dup_series_mul(fl, gl, prec, K)
-
-    hi = []
-    mid = []
-    if n2 < prec:
-        hi = dup_series_mul(fh, gh, prec - n2, K)
-
-        a = dup_add(fl, fh, K)
-        b = dup_add(gl, gh, K)
-
-        mid = dup_series_mul(a, b, prec - n2, K)
-        mid = dup_sub(mid, dup_add(lo, hi, K), K)
-
-    res = lo
-    if mid:
-        res = dup_add(res, dup_lshift(mid, n2, K), K)
-    if hi:
-        res = dup_add(res, dup_lshift(hi, 2 * n2, K), K)
-
-    res = dup_truncate(res, prec, K)
-    return dup_strip(res, K)
-
-
-def dup_series_mul(f: dup[Er], g: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
-    """
-    Multiply dense polynomials in ``K[[x]]`` modulo ``x**n``.
-
-    Examples
-    ========
-    >>> from sympy import ZZ
-    >>> from sympy.polys.densearith import dup_series_mul
-    >>> from sympy.polys.densebasic import dup_from_list, dup_print
-    >>> f = dup_from_list([1, 0, 1], ZZ)
-    >>> g = dup_from_list([2, 1], ZZ)
-    >>> h = dup_series_mul(f, g, 4, ZZ)
-    >>> dup_print(h, 'x')
-    2*x**3 + x**2 + 2*x + 1
-
-    """
-    if not f or not g or n <= 0:
-        return []
-
-    if min(len(f), len(g)) < 100:
-        return _dup_series_mul_base(f, g, n, K)
-    else:
-        return _dup_series_mul_karatsuba(f, g, n, K)
-
-
-def dup_sqr(f: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_sqr(f, K):
     """
     Square dense polynomials in ``K[x]``.
 
@@ -937,8 +846,7 @@ def dup_sqr(f: dup[Er], K: Domain[Er]) -> dup[Er]:
     x**4 + 2*x**2 + 1
 
     """
-    h: list[Er] = []
-    df = len(f) - 1
+    df, h = len(f) - 1, []
 
     for i in range(0, 2*df + 1):
         c = K.zero
@@ -961,10 +869,10 @@ def dup_sqr(f: dup[Er], K: Domain[Er]) -> dup[Er]:
 
         h.append(c)
 
-    return dup_strip(h, K)
+    return dup_strip(h)
 
 
-def dmp_sqr(f: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_sqr(f, u, K):
     """
     Square dense polynomials in ``K[X]``.
 
@@ -979,18 +887,17 @@ def dmp_sqr(f: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_sqr(_dup(f), K))
+        return dup_sqr(f, K)
 
     df = dmp_degree(f, u)
 
     if df < 0:
         return f
 
-    h: list[dmp[Er]] = []
-    v = u - 1
+    h, v = [], u - 1
 
     for i in range(0, 2*df + 1):
-        c = dmp_zero(v, K)
+        c = dmp_zero(v)
 
         jmin = max(0, i - df)
         jmax = min(i, df)
@@ -1010,58 +917,10 @@ def dmp_sqr(f: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
 
         h.append(c)
 
-    return dmp_strip(h, u, K)
+    return dmp_strip(h, u)
 
 
-def dup_series_sqr(f: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
-    """
-    Square dense polynomials in ``K[[x]]`` modulo ``x**n``.
-
-    Examples
-    ========
-    >>> from sympy import ZZ
-    >>> from sympy.polys.densearith import dup_series_sqr
-    >>> from sympy.polys.densebasic import dup_from_list, dup_print
-    >>> f = dup_from_list([1, 2, 3], ZZ)
-    >>> p = dup_series_sqr(f, 5, ZZ)
-    >>> dup_print(p, 'x')
-    x**4 + 4*x**3 + 10*x**2 + 12*x + 9
-
-    """
-    if not f or n<=0:
-        return []
-
-    df = dup_degree(f)
-
-    if df > 100:
-        # Use Karatsuba's algorithm for larger polynomials
-        return dup_series_mul(f, f, n, K)
-
-
-    h: list[Er] = []
-
-    for i in range(n):
-        c = K.zero
-
-        j_min = max(0, i - df)
-        j_max = (i + 1) // 2
-
-        for j in range(j_min, j_max):
-            c += f[df - j] * f[df - (i - j)]
-
-        c += c
-
-        if i % 2 == 0:
-            j = i // 2
-            if j <= df:
-                c += f[df - j]**2
-
-        h.append(c)
-
-    return dup_strip(h[::-1], K)
-
-
-def dup_pow(f: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
+def dup_pow(f, n, K):
     """
     Raise ``f`` to the ``n``-th power in ``K[x]``.
 
@@ -1098,7 +957,7 @@ def dup_pow(f: dup[Er], n: int, K: Domain[Er]) -> dup[Er]:
     return g
 
 
-def dmp_pow(f: dmp[Er], n: int, u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_pow(f, n, u, K):
     """
     Raise ``f`` to the ``n``-th power in ``K[X]``.
 
@@ -1113,7 +972,7 @@ def dmp_pow(f: dmp[Er], n: int, u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_pow(_dup(f), n, K))
+        return dup_pow(f, n, K)
 
     if not n:
         return dmp_one(u, K)
@@ -1138,50 +997,7 @@ def dmp_pow(f: dmp[Er], n: int, u: int, K: Domain[Er]) -> dmp[Er]:
     return g
 
 
-def _dup_recurse_pow(f: dup[Er], exp: int, prec: int, K: Domain[Er]) -> dup[Er]:
-    """
-    Helper function for dup_series_pow.
-    """
-    if exp == 1:
-        return dup_truncate(f, prec, K)
-
-    q, r = divmod(exp, 2)
-    half = _dup_recurse_pow(f, q, prec, K)
-    square = dup_series_mul(half, half, prec, K)
-
-    if r == 0:
-        return square
-    return dup_series_mul(square, f, prec, K)
-
-
-def dup_series_pow(f: dup[Er], n: int, prec: int, K: Domain[Er]) -> dup[Er]:
-    """
-    Raise polynomial ``f`` to power ``n`` modulo ``x**prec`` in ``K[[x]]``.
-
-    Examples
-    ========
-    >>> from sympy import ZZ
-    >>> from sympy.polys.densearith import dup_series_pow
-    >>> from sympy.polys.densebasic import dup_from_list, dup_print
-    >>> f = dup_from_list([1, 2, 3], ZZ)
-    >>> p = dup_series_pow(f, 2, 5, ZZ)
-    >>> dup_print(p, 'x')
-    x**4 + 4*x**3 + 10*x**2 + 12*x + 9
-
-    """
-    if not f:
-        return []
-    if n < 0:
-        raise ValueError("Negative exponent not supported")
-    if n == 0:
-        return [K.one]
-    if n == 1 or f == [K.one]:
-        return dup_truncate(f, prec, K)
-
-    return _dup_recurse_pow(f, n, prec, K)
-
-
-def dup_pdiv(f: dup[Er], g: dup[Er], K: Domain[Er]) -> tuple[dup[Er], dup[Er]]:
+def dup_pdiv(f, g, K):
     """
     Polynomial pseudo-division in ``K[x]``.
 
@@ -1198,9 +1014,7 @@ def dup_pdiv(f: dup[Er], g: dup[Er], K: Domain[Er]) -> tuple[dup[Er], dup[Er]]:
     df = dup_degree(f)
     dg = dup_degree(g)
 
-    q: dup[Er] = []
-    r = f
-    dr = df
+    q, r, dr = [], f, df
 
     if not g:
         raise ZeroDivisionError("polynomial division")
@@ -1236,7 +1050,7 @@ def dup_pdiv(f: dup[Er], g: dup[Er], K: Domain[Er]) -> tuple[dup[Er], dup[Er]]:
     return q, r
 
 
-def dup_prem(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_prem(f, g, K):
     """
     Polynomial pseudo-remainder in ``K[x]``.
 
@@ -1281,7 +1095,7 @@ def dup_prem(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
     return dup_mul_ground(r, lc_g**N, K)
 
 
-def dup_pquo(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_pquo(f, g, K):
     """
     Polynomial exact pseudo-quotient in ``K[X]``.
 
@@ -1301,7 +1115,7 @@ def dup_pquo(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
     return dup_pdiv(f, g, K)[0]
 
 
-def dup_pexquo(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_pexquo(f, g, K):
     """
     Polynomial pseudo-quotient in ``K[x]``.
 
@@ -1328,7 +1142,7 @@ def dup_pexquo(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
         raise ExactQuotientFailed(f, g)
 
 
-def dmp_pdiv(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> tuple[dmp[Er], dmp[Er]]:
+def dmp_pdiv(f, g, u, K):
     """
     Polynomial pseudo-division in ``K[X]``.
 
@@ -1343,8 +1157,7 @@ def dmp_pdiv(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> tuple[dmp[Er], dm
 
     """
     if not u:
-        uq, ur = dup_pdiv(_dup(f), _dup(g), K)
-        return _dmp(uq), _dmp(ur)
+        return dup_pdiv(f, g, K)
 
     df = dmp_degree(f, u)
     dg = dmp_degree(g, u)
@@ -1352,7 +1165,7 @@ def dmp_pdiv(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> tuple[dmp[Er], dm
     if dg < 0:
         raise ZeroDivisionError("polynomial division")
 
-    q, r, dr = dmp_zero(u, K), f, df
+    q, r, dr = dmp_zero(u), f, df
 
     if df < dg:
         return q, r
@@ -1386,7 +1199,7 @@ def dmp_pdiv(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> tuple[dmp[Er], dm
     return q, r
 
 
-def dmp_prem(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_prem(f, g, u, K):
     """
     Polynomial pseudo-remainder in ``K[X]``.
 
@@ -1401,7 +1214,7 @@ def dmp_prem(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
 
     """
     if not u:
-        return _dmp(dup_prem(_dup(f), _dup(g), K))
+        return dup_prem(f, g, K)
 
     df = dmp_degree(f, u)
     dg = dmp_degree(g, u)
@@ -1437,7 +1250,7 @@ def dmp_prem(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
     return dmp_mul_term(r, c, 0, u, K)
 
 
-def dmp_pquo(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_pquo(f, g, u, K):
     """
     Polynomial exact pseudo-quotient in ``K[X]``.
 
@@ -1461,7 +1274,7 @@ def dmp_pquo(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
     return dmp_pdiv(f, g, u, K)[0]
 
 
-def dmp_pexquo(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_pexquo(f, g, u, K):
     """
     Polynomial pseudo-quotient in ``K[X]``.
 
@@ -1492,9 +1305,7 @@ def dmp_pexquo(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
         raise ExactQuotientFailed(f, g)
 
 
-def dup_rr_div(
-    f: dup[Eeuclid], g: dup[Eeuclid], K: Domain[Eeuclid]
-) -> tuple[dup[Eeuclid], dup[Eeuclid]]:
+def dup_rr_div(f, g, K):
     """
     Univariate division with remainder over a ring.
 
@@ -1511,9 +1322,7 @@ def dup_rr_div(
     df = dup_degree(f)
     dg = dup_degree(g)
 
-    q: dup[Eeuclid] = []
-    r = f
-    dr = df
+    q, r, dr = [], f, df
 
     if not g:
         raise ZeroDivisionError("polynomial division")
@@ -1545,9 +1354,7 @@ def dup_rr_div(
     return q, r
 
 
-def dmp_rr_div(
-        f: dmp[Eeuclid], g: dmp[Eeuclid], u: int, K: Domain[Eeuclid]
-) -> tuple[dmp[Eeuclid], dmp[Eeuclid]]:
+def dmp_rr_div(f, g, u, K):
     """
     Multivariate division with remainder over a ring.
 
@@ -1562,8 +1369,7 @@ def dmp_rr_div(
 
     """
     if not u:
-        uq, ur = dup_rr_div(_dup(f), _dup(g), K)
-        return _dmp(uq), _dmp(ur)
+        return dup_rr_div(f, g, K)
 
     df = dmp_degree(f, u)
     dg = dmp_degree(g, u)
@@ -1571,7 +1377,7 @@ def dmp_rr_div(
     if dg < 0:
         raise ZeroDivisionError("polynomial division")
 
-    q, r, dr = dmp_zero(u, K), f, df
+    q, r, dr = dmp_zero(u), f, df
 
     if df < dg:
         return q, r
@@ -1601,7 +1407,7 @@ def dmp_rr_div(
     return q, r
 
 
-def dup_ff_div(f: dup[Ef], g: dup[Ef], K: Domain[Ef]) -> tuple[dup[Ef], dup[Ef]]:
+def dup_ff_div(f, g, K):
     """
     Polynomial division with remainder over a field.
 
@@ -1618,9 +1424,7 @@ def dup_ff_div(f: dup[Ef], g: dup[Ef], K: Domain[Ef]) -> tuple[dup[Ef], dup[Ef]]
     df = dup_degree(f)
     dg = dup_degree(g)
 
-    q: dup[Ef] = []
-    r = f
-    dr = df
+    q, r, dr = [], f, df
 
     if not g:
         raise ZeroDivisionError("polynomial division")
@@ -1645,7 +1449,7 @@ def dup_ff_div(f: dup[Ef], g: dup[Ef], K: Domain[Ef]) -> tuple[dup[Ef], dup[Ef]]
             break
         elif dr == _dr and not K.is_Exact:
             # remove leading term created by rounding error
-            r = dup_strip(r[1:], K)
+            r = dup_strip(r[1:])
             dr = dup_degree(r)
             if dr < dg:
                 break
@@ -1655,9 +1459,7 @@ def dup_ff_div(f: dup[Ef], g: dup[Ef], K: Domain[Ef]) -> tuple[dup[Ef], dup[Ef]]
     return q, r
 
 
-def dmp_ff_div(
-    f: dmp[Ef], g: dmp[Ef], u: int, K: Domain[Ef]
-) -> tuple[dmp[Ef], dmp[Ef]]:
+def dmp_ff_div(f, g, u, K):
     """
     Polynomial division with remainder over a field.
 
@@ -1672,8 +1474,7 @@ def dmp_ff_div(
 
     """
     if not u:
-        uq, ur = dup_ff_div(_dup(f), _dup(g), K)
-        return _dmp(uq), _dmp(ur)
+        return dup_ff_div(f, g, K)
 
     df = dmp_degree(f, u)
     dg = dmp_degree(g, u)
@@ -1681,7 +1482,7 @@ def dmp_ff_div(
     if dg < 0:
         raise ZeroDivisionError("polynomial division")
 
-    q, r, dr = dmp_zero(u, K), f, df
+    q, r, dr = dmp_zero(u), f, df
 
     if df < dg:
         return q, r
@@ -1711,7 +1512,7 @@ def dmp_ff_div(
     return q, r
 
 
-def dup_div(f: dup[Er], g: dup[Er], K: Domain[Er]) -> tuple[dup[Er], dup[Er]]:
+def dup_div(f, g, K):
     """
     Polynomial division with remainder in ``K[x]``.
 
@@ -1730,12 +1531,12 @@ def dup_div(f: dup[Er], g: dup[Er], K: Domain[Er]) -> tuple[dup[Er], dup[Er]]:
 
     """
     if K.is_Field:
-        return dup_ff_div(f, g, K) # type: ignore
+        return dup_ff_div(f, g, K)
     else:
-        return dup_rr_div(f, g, K) # type: ignore
+        return dup_rr_div(f, g, K)
 
 
-def dup_rem(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_rem(f, g, K):
     """
     Returns polynomial remainder in ``K[x]``.
 
@@ -1756,9 +1557,9 @@ def dup_rem(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
     return dup_div(f, g, K)[1]
 
 
-def dup_quo(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_quo(f, g, K):
     """
-    Returns polynomial quotient in ``K[x]``.
+    Returns exact polynomial quotient in ``K[x]``.
 
     Examples
     ========
@@ -1777,9 +1578,9 @@ def dup_quo(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
     return dup_div(f, g, K)[0]
 
 
-def dup_exquo(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
+def dup_exquo(f, g, K):
     """
-    Returns exact polynomial quotient in ``K[x]``.
+    Returns polynomial quotient in ``K[x]``.
 
     Examples
     ========
@@ -1804,9 +1605,7 @@ def dup_exquo(f: dup[Er], g: dup[Er], K: Domain[Er]) -> dup[Er]:
         raise ExactQuotientFailed(f, g)
 
 
-def dmp_div(
-    f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]
-) -> tuple[dmp[Er], dmp[Er]]:
+def dmp_div(f, g, u, K):
     """
     Polynomial division with remainder in ``K[X]``.
 
@@ -1825,12 +1624,12 @@ def dmp_div(
 
     """
     if K.is_Field:
-        return dmp_ff_div(f, g, u, K) # type: ignore
+        return dmp_ff_div(f, g, u, K)
     else:
-        return dmp_rr_div(f, g, u, K) # type: ignore
+        return dmp_rr_div(f, g, u, K)
 
 
-def dmp_rem(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_rem(f, g, u, K):
     """
     Returns polynomial remainder in ``K[X]``.
 
@@ -1851,7 +1650,7 @@ def dmp_rem(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
     return dmp_div(f, g, u, K)[1]
 
 
-def dmp_quo(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_quo(f, g, u, K):
     """
     Returns exact polynomial quotient in ``K[X]``.
 
@@ -1872,7 +1671,7 @@ def dmp_quo(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
     return dmp_div(f, g, u, K)[0]
 
 
-def dmp_exquo(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_exquo(f, g, u, K):
     """
     Returns polynomial quotient in ``K[X]``.
 
@@ -1903,7 +1702,7 @@ def dmp_exquo(f: dmp[Er], g: dmp[Er], u: int, K: Domain[Er]) -> dmp[Er]:
         raise ExactQuotientFailed(f, g)
 
 
-def dup_max_norm(f: dup[Eordered], K: Domain[Eordered]) -> Eordered:
+def dup_max_norm(f, K):
     """
     Returns maximum norm of a polynomial in ``K[x]``.
 
@@ -1923,7 +1722,7 @@ def dup_max_norm(f: dup[Eordered], K: Domain[Eordered]) -> Eordered:
         return max(dup_abs(f, K))
 
 
-def dmp_max_norm(f: dmp[Eordered], u: int, K: Domain[Eordered]) -> Eordered:
+def dmp_max_norm(f, u, K):
     """
     Returns maximum norm of a polynomial in ``K[X]``.
 
@@ -1938,14 +1737,14 @@ def dmp_max_norm(f: dmp[Eordered], u: int, K: Domain[Eordered]) -> Eordered:
 
     """
     if not u:
-        return dup_max_norm(_dup(f), K)
+        return dup_max_norm(f, K)
 
     v = u - 1
 
-    return max(dmp_max_norm(c, v, K) for c in f)
+    return max([ dmp_max_norm(c, v, K) for c in f ])
 
 
-def dup_l1_norm(f: dup[Eabs], K: Domain[Eabs]) -> Eabs:
+def dup_l1_norm(f, K):
     """
     Returns l1 norm of a polynomial in ``K[x]``.
 
@@ -1962,10 +1761,10 @@ def dup_l1_norm(f: dup[Eabs], K: Domain[Eabs]) -> Eabs:
     if not f:
         return K.zero
     else:
-        return K.sum(dup_abs(f, K))
+        return sum(dup_abs(f, K))
 
 
-def dmp_l1_norm(f: dmp[Eabs], u: int, K: Domain[Eabs]) -> Eabs:
+def dmp_l1_norm(f, u, K):
     """
     Returns l1 norm of a polynomial in ``K[X]``.
 
@@ -1980,53 +1779,14 @@ def dmp_l1_norm(f: dmp[Eabs], u: int, K: Domain[Eabs]) -> Eabs:
 
     """
     if not u:
-        return dup_l1_norm(_dup(f), K)
+        return dup_l1_norm(f, K)
 
     v = u - 1
 
-    return K.sum(dmp_l1_norm(c, v, K) for c in f)
+    return sum([ dmp_l1_norm(c, v, K) for c in f ])
 
 
-def dup_l2_norm_squared(f: dup[Er], K: Domain[Er]) -> Er:
-    """
-    Returns squared l2 norm of a polynomial in ``K[x]``.
-
-    Examples
-    ========
-
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x = ring("x", ZZ)
-
-    >>> R.dup_l2_norm_squared(2*x**3 - 3*x**2 + 1)
-    14
-
-    """
-    return K.sum([coeff**2 for coeff in f])
-
-
-def dmp_l2_norm_squared(f: dmp[Er], u: int, K: Domain[Er]) -> Er:
-    """
-    Returns squared l2 norm of a polynomial in ``K[X]``.
-
-    Examples
-    ========
-
-    >>> from sympy.polys import ring, ZZ
-    >>> R, x,y = ring("x,y", ZZ)
-
-    >>> R.dmp_l2_norm_squared(2*x*y - x - 3)
-    14
-
-    """
-    if not u:
-        return dup_l2_norm_squared(_dup(f), K)
-
-    v = u - 1
-
-    return K.sum(dmp_l2_norm_squared(c, v, K) for c in f)
-
-
-def dup_expand(polys: list[dup[Er]], K: Domain[Er]) -> dup[Er]:
+def dup_expand(polys, K):
     """
     Multiply together several polynomials in ``K[x]``.
 
@@ -2051,7 +1811,7 @@ def dup_expand(polys: list[dup[Er]], K: Domain[Er]) -> dup[Er]:
     return f
 
 
-def dmp_expand(polys: list[dmp[Er]], u: int, K: Domain[Er]) -> dmp[Er]:
+def dmp_expand(polys, u, K):
     """
     Multiply together several polynomials in ``K[X]``.
 

@@ -7,6 +7,6 @@ Code Generation
 **Contents**
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 2
 
-   ../../../modules/codegen.rst
+    ../../../modules/codegen.rst

@@ -1,5 +1,4 @@
 """Known matrices related to physics"""
-from __future__ import annotations
 
 from sympy.core.numbers import I
 from sympy.matrices.dense import MutableDenseMatrix as Matrix
@@ -7,7 +6,7 @@ from sympy.utilities.decorator import deprecated
 
 
 def msigma(i):
-    r"""Returns a Pauli matrix `\sigma_i` with `i=1,2,3`.
+    r"""Returns a Pauli matrix `\sigma_i` with ``i=1,2,3``.
 
     References
     ==========
@@ -157,21 +156,13 @@ minkowski_tensor = Matrix( (
 ))
 
 
-@deprecated(
-    """
-    The sympy.physics.matrices.mdft method is deprecated. Use
-    sympy.DFT(n).as_explicit() instead.
-    """,
-    deprecated_since_version="1.9",
-    active_deprecations_target="deprecated-physics-mdft",
-)
+@deprecated(issue=20246, useinstead="DFT(n).as_mutable(), DFT(n), DFT(n).as_explicit()",
+            deprecated_since_version="1.9")
 def mdft(n):
     r"""
-    .. deprecated:: 1.9
+    Deprecated. Use DFT from sympy.matrices.expressions.fourier instead.
 
-       Use DFT from sympy.matrices.expressions.fourier instead.
-
-       To get identical behavior to ``mdft(n)``, use ``DFT(n).as_explicit()``.
+    To get identical behavior to ``mdft(n)``, use ``DFT(n).as_mutable()``.
     """
     from sympy.matrices.expressions.fourier import DFT
     return DFT(n).as_mutable()

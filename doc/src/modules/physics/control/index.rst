@@ -1,6 +1,6 @@
-=======
-Control
-=======
+==============
+Control Module
+==============
 
 .. module:: sympy.physics.control
 
@@ -10,9 +10,8 @@ Control
 
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   control.rst
-   lti.rst
-   control_plots.rst
-   routh_table.rst
+    control.rst
+    lti.rst
+    control_plots.rst

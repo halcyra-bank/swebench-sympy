@@ -1,38 +1,19 @@
-from __future__ import annotations
 import functools
+from typing import List
 
 from sympy.core.basic import Basic
 from sympy.core.containers import Tuple
 from sympy.core.singleton import S
 from sympy.core.sympify import _sympify
+from sympy.simplify.simplify import simplify
 from sympy.tensor.array.mutable_ndim_array import MutableNDimArray
 from sympy.tensor.array.ndim_array import NDimArray, ImmutableNDimArray, ArrayKind
 from sympy.utilities.iterables import flatten
 
 
 class DenseNDimArray(NDimArray):
-    """
-    Base class for dense N-dim arrays.
 
-    Dense arrays store every element. Calling ``DenseNDimArray`` creates an
-    :class:`ImmutableDenseNDimArray`; use :class:`MutableDenseNDimArray` for an
-    array that can be modified in place.
-
-    Examples
-    ========
-
-    >>> from sympy import DenseNDimArray, ImmutableDenseNDimArray
-    >>> a = DenseNDimArray([1, 2, 3, 4], (2, 2))
-    >>> a
-    [[1, 2], [3, 4]]
-    >>> isinstance(a, ImmutableDenseNDimArray)
-    True
-    >>> isinstance(a, DenseNDimArray)
-    True
-
-    """
-
-    _array: list[Basic]
+    _array: List[Basic]
 
     def __new__(self, *args, **kwargs):
         return ImmutableDenseNDimArray(*args, **kwargs)
@@ -113,7 +94,7 @@ class DenseNDimArray(NDimArray):
         """
         from sympy.matrices import Matrix
 
-        if self.ndim != 2:
+        if self.rank() != 2:
             raise ValueError('Dimensions must be of size of 2')
 
         return Matrix(self.shape[0], self.shape[1], self._array)
@@ -142,13 +123,17 @@ class DenseNDimArray(NDimArray):
         """
         new_total_size = functools.reduce(lambda x,y: x*y, newshape)
         if new_total_size != self._loop_size:
-            raise ValueError(f"Expecting reshape size to {self._loop_size} but got prod({newshape}) = {new_total_size}")
+            raise ValueError("Invalid reshape parameters " + newshape)
 
         # there is no `.func` as this class does not subtype `Basic`:
         return type(self)(self._array, newshape)
 
 
 class ImmutableDenseNDimArray(DenseNDimArray, ImmutableNDimArray): # type: ignore
+    """
+
+    """
+
     def __new__(cls, iterable, shape=None, **kwargs):
         return cls._new(iterable, shape, **kwargs)
 
@@ -156,17 +141,13 @@ class ImmutableDenseNDimArray(DenseNDimArray, ImmutableNDimArray): # type: ignor
     def _new(cls, iterable, shape, **kwargs):
         shape, flat_list = cls._handle_ndarray_creation_inputs(iterable, shape, **kwargs)
         shape = Tuple(*map(_sympify, shape))
-        # ``flat_list`` may be a one-shot iterator (e.g. the ``map`` object that
-        # ``applyfunc`` builds); materialize it so ``_check_special_bounds`` can
-        # take its length and the ``flatten`` below still sees the elements.
-        flat_list = list(flat_list)
         cls._check_special_bounds(flat_list, shape)
         flat_list = flatten(flat_list)
         flat_list = Tuple(*flat_list)
         self = Basic.__new__(cls, flat_list, shape, **kwargs)
         self._shape = shape
         self._array = list(flat_list)
-        self._ndim = len(shape)
+        self._rank = len(shape)
         self._loop_size = functools.reduce(lambda x,y: x*y, shape, 1)
         return self
 
@@ -177,7 +158,6 @@ class ImmutableDenseNDimArray(DenseNDimArray, ImmutableNDimArray): # type: ignor
         return MutableDenseNDimArray(self)
 
     def _eval_simplify(self, **kwargs):
-        from sympy.simplify.simplify import simplify
         return self.applyfunc(simplify)
 
 class MutableDenseNDimArray(DenseNDimArray, MutableNDimArray):
@@ -192,7 +172,7 @@ class MutableDenseNDimArray(DenseNDimArray, MutableNDimArray):
         self = object.__new__(cls)
         self._shape = shape
         self._array = list(flat_list)
-        self._ndim = len(shape)
+        self._rank = len(shape)
         self._loop_size = functools.reduce(lambda x,y: x*y, shape) if shape else len(flat_list)
         return self
 

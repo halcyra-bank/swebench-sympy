@@ -1,5 +1,4 @@
 """Tests for minimal polynomials. """
-from __future__ import annotations
 
 from sympy.core.function import expand
 from sympy.core import (GoldenRatio, TribonacciConstant)
@@ -9,9 +8,7 @@ from sympy.core.singleton import S
 from sympy.functions.elementary.exponential import exp
 from sympy.functions.elementary.miscellaneous import (cbrt, sqrt)
 from sympy.functions.elementary.trigonometric import (cos, sin, tan)
-from sympy.ntheory.generate import nextprime
 from sympy.polys.polytools import Poly
-from sympy.polys.rootoftools import CRootOf
 from sympy.solvers.solveset import nonlinsolve
 from sympy.geometry import Circle, intersection
 from sympy.testing.pytest import raises, slow
@@ -85,7 +82,7 @@ def test_minimal_polynomial():
     assert minimal_polynomial(sqrt(2)).dummy_eq(x**2 - 2)
     assert minimal_polynomial(sqrt(2), x) == x**2 - 2
 
-    assert minimal_polynomial(sqrt(2), polys=True).as_poly(x) == Poly(x**2 - 2, domain='QQ')
+    assert minimal_polynomial(sqrt(2), polys=True) == Poly(x**2 - 2)
     assert minimal_polynomial(sqrt(2), x, polys=True) == Poly(x**2 - 2, domain='QQ')
     assert minimal_polynomial(sqrt(2), x, polys=True, compose=False) == Poly(x**2 - 2, domain='QQ')
 
@@ -178,21 +175,6 @@ def test_minimal_polynomial():
     assert minimal_polynomial(phi, x) == x**2 - x - 1
 
 
-def test_issue_26903():
-    p1 = nextprime(10**16)  # greater than 10**15
-    p2 = nextprime(p1)
-    assert sqrt(p1**2*p2).is_Pow  # square not extracted
-    zero = sqrt(p1**2*p2) - p1*sqrt(p2)
-    assert minimal_polynomial(zero, x) == x
-    assert minimal_polynomial(sqrt(2) - zero, x) == x**2 - 2
-
-
-def test_issue_8353():
-    assert minimal_polynomial(exp(3*I*pi, evaluate=False), x) == x + 1
-    assert minimal_polynomial(Pow(8, S(1)/3, evaluate=False), x
-        ) == x - 2
-
-
 def test_minimal_polynomial_issue_19732():
     # https://github.com/sympy/sympy/issues/19732
     expr = (-280898097948878450887044002323982963174671632174995451265117559518123750720061943079105185551006003416773064305074191140286225850817291393988597615/(-488144716373031204149459129212782509078221364279079444636386844223983756114492222145074506571622290776245390771587888364089507840000000*sqrt(238368341569)*sqrt(S(11918417078450)/63568729
@@ -228,16 +210,6 @@ def test_minimal_polynomial_sq():
     p = Add(*[sqrt(i) for i in range(1, 12)])
     mp = minimal_polynomial(p, x)
     assert mp.subs({x: 0}) == -71965773323122507776
-
-
-def test_minpoly_scaled_root_of_unity():
-    w = S.NegativeOne**Rational(1, 3)
-    assert minimal_polynomial(2*w, x) == x**2 - 2*x + 4
-    assert minimal_polynomial(-w/2, x) == 4*x**2 + 2*x + 1
-
-
-def test_minpoly_root_of_unity_times_radical():
-    assert minimal_polynomial(S(-4)**Rational(1, 4), x) == x**2 - 2*x + 2
 
 
 def test_minpoly_compose():
@@ -347,26 +319,6 @@ def test_minpoly_issue_7113():
     2734577732179183863586489182929671773182898498218854181690460140337930774573792597743853652058046464
 
 
-@slow
-def test_minpoly_issue_23677():
-    r1 = CRootOf(4000000*x**3 - 239960000*x**2 + 4782399900*x - 31663998001, 0)
-    r2 = CRootOf(4000000*x**3 - 239960000*x**2 + 4782399900*x - 31663998001, 1)
-    num = (7680000000000000000*r1**4*r2**4 - 614323200000000000000*r1**4*r2**3
-            + 18458112576000000000000*r1**4*r2**2 - 246896663036160000000000*r1**4*r2
-            + 1240473830323209600000000*r1**4 - 614323200000000000000*r1**3*r2**4
-            - 1476464424954240000000000*r1**3*r2**2 - 99225501687553535904000000*r1**3
-            + 18458112576000000000000*r1**2*r2**4 - 1476464424954240000000000*r1**2*r2**3
-            - 593391458458356671712000000*r1**2*r2 + 2981354896834339226880720000*r1**2
-            - 246896663036160000000000*r1*r2**4 - 593391458458356671712000000*r1*r2**2
-            - 39878756418031796275267195200*r1 + 1240473830323209600000000*r2**4
-            - 99225501687553535904000000*r2**3 + 2981354896834339226880720000*r2**2 -
-            39878756418031796275267195200*r2 + 200361370275616536577343808012)
-    mp = (x**3 + 59426520028417434406408556687919*x**2 +
-        1161475464966574421163316896737773190861975156439163671112508400*x +
-        7467465541178623874454517208254940823818304424383315270991298807299003671748074773558707779600)
-    assert minimal_polynomial(num, x) == mp
-
-
 def test_minpoly_issue_7574():
     ex = -(-1)**Rational(1, 3) + (-1)**Rational(2,3)
     assert minimal_polynomial(ex, x) == x + 1
@@ -447,10 +399,10 @@ def test_issue_18248():
 def test_issue_13230():
     c1 = Circle(Point2D(3, sqrt(5)), 5)
     c2 = Circle(Point2D(4, sqrt(7)), 6)
-    assert set(intersection(c1, c2)) == {Point2D(-1 + (-sqrt(7) + sqrt(5))*(-2*sqrt(7)/29
+    assert intersection(c1, c2) == [Point2D(-1 + (-sqrt(7) + sqrt(5))*(-2*sqrt(7)/29
     + 9*sqrt(5)/29 + sqrt(196*sqrt(35) + 1941)/29), -2*sqrt(7)/29 + 9*sqrt(5)/29
     + sqrt(196*sqrt(35) + 1941)/29), Point2D(-1 + (-sqrt(7) + sqrt(5))*(-sqrt(196*sqrt(35)
-    + 1941)/29 - 2*sqrt(7)/29 + 9*sqrt(5)/29), -sqrt(196*sqrt(35) + 1941)/29 - 2*sqrt(7)/29 + 9*sqrt(5)/29)}
+    + 1941)/29 - 2*sqrt(7)/29 + 9*sqrt(5)/29), -sqrt(196*sqrt(35) + 1941)/29 - 2*sqrt(7)/29 + 9*sqrt(5)/29)]
 
 def test_issue_19760():
     e = 1/(sqrt(1 + sqrt(2)) - sqrt(2)*sqrt(1 + sqrt(2))) + 1

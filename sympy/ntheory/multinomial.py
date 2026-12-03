@@ -1,11 +1,7 @@
-from __future__ import annotations
-
-from typing import SupportsIndex, Iterable
-
 from sympy.utilities.misc import as_int
 
 
-def binomial_coefficients(n: SupportsIndex) -> dict[tuple[int, ...], int]:
+def binomial_coefficients(n):
     """Return a dictionary containing pairs :math:`{(k1,k2) : C_kn}` where
     :math:`C_kn` are binomial coefficients and :math:`n=k1+k2`.
 
@@ -23,7 +19,7 @@ def binomial_coefficients(n: SupportsIndex) -> dict[tuple[int, ...], int]:
     binomial_coefficients_list, multinomial_coefficients
     """
     n = as_int(n)
-    d: dict[tuple[int, ...], int] = {(0, n): 1, (n, 0): 1}
+    d = {(0, n): 1, (n, 0): 1}
     a = 1
     for k in range(1, n//2 + 1):
         a = (a * (n - k + 1))//k
@@ -31,7 +27,7 @@ def binomial_coefficients(n: SupportsIndex) -> dict[tuple[int, ...], int]:
     return d
 
 
-def binomial_coefficients_list(n: SupportsIndex) -> list[int]:
+def binomial_coefficients_list(n):
     """ Return a list of binomial coefficients as rows of the Pascal's
     triangle.
 
@@ -56,7 +52,7 @@ def binomial_coefficients_list(n: SupportsIndex) -> list[int]:
     return d
 
 
-def multinomial_coefficients(m: SupportsIndex, n: SupportsIndex) -> dict[tuple[int, ...], int]:
+def multinomial_coefficients(m, n):
     r"""Return a dictionary containing pairs ``{(k1,k2,..,km) : C_kn}``
     where ``C_kn`` are multinomial coefficients such that
     ``n=k1+k2+..+km``.
@@ -130,9 +126,7 @@ def multinomial_coefficients(m: SupportsIndex, n: SupportsIndex) -> dict[tuple[i
     return r
 
 
-def multinomial_coefficients_iterator(
-    m: SupportsIndex, n: SupportsIndex, _tuple: type[tuple] = tuple
-) -> Iterable[tuple[tuple[int, ...], int]]:
+def multinomial_coefficients_iterator(m, n, _tuple=tuple):
     """multinomial coefficient iterator
 
     This routine has been optimized for `m` large with respect to `n` by taking

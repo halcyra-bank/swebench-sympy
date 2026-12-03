@@ -1,16 +1,8 @@
 '''
 Use llvmlite to create executable functions from SymPy expressions
 
-The primary goal is to significantly accelerate the numerical evaluation of
-expressions, which is especially useful for functions that need to be called
-repeatedly with different arguments (e.g., in numerical integration,
-optimization, or plotting).
-
-The main entry point for users is the llvm_callable function.
-
 This module requires llvmlite (https://github.com/numba/llvmlite).
 '''
-from __future__ import annotations
 
 import ctypes
 
@@ -22,11 +14,9 @@ from sympy.utilities.decorator import doctest_depends_on
 
 llvmlite = import_module('llvmlite')
 if llvmlite:
-    LLVMLITE_VERSION = [int(p) for p in llvmlite.__version__.split('.')[:2]]
     ll = import_module('llvmlite.ir').ir
     llvm = import_module('llvmlite.binding').binding
-    if LLVMLITE_VERSION < [0, 45]:
-        llvm.initialize()
+    llvm.initialize()
     llvm.initialize_native_target()
     llvm.initialize_native_asmprinter()
 
@@ -35,24 +25,7 @@ __doctest_requires__ = {('llvm_callable'): ['llvmlite']}
 
 
 class LLVMJitPrinter(Printer):
-    """Convert SymPy expressions to LLVM IR using an llvmlite IR builder.
-
-    This printer is used internally by :class:`LLVMJitCode` when compiling
-    expressions to native code. See :func:`llvm_callable` for the public API.
-
-    Parameters
-    ==========
-
-    module : llvmlite.ir.Module
-        LLVM module that will contain the generated function.
-    builder : llvmlite.ir.IRBuilder
-        Builder used to emit instructions in the current basic block.
-    fn : llvmlite.ir.Function
-        LLVM function being constructed.
-    func_arg_map : dict
-        Mapping from SymPy symbols (or indexed bases) to LLVM values.
-    """
-
+    '''Convert expressions to LLVM IR'''
     def __init__(self, module, builder, fn, *args, **kwargs):
         self.func_arg_map = kwargs.pop("func_arg_map", {})
         if not llvmlite:
@@ -139,12 +112,6 @@ class LLVMJitPrinter(Printer):
 # Used when parameters are passed by array.  Often used in callbacks to
 # handle a variable number of parameters.
 class LLVMJitCallbackPrinter(LLVMJitPrinter):
-    """LLVM printer for callback signatures that pass vector arguments.
-
-    This subclass is used by :class:`LLVMJitCodeCallback` when compiling
-    functions for numerical libraries (for example ``scipy.integrate``).
-    """
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -173,20 +140,14 @@ class LLVMJitCallbackPrinter(LLVMJitPrinter):
 
 # ensure lifetime of the execution engine persists (else call to compiled
 #   function will seg fault)
-exe_engines: list[object] = []
+exe_engines = []
 
 # ensure names for generated functions are unique
-link_names: set[str] = set()
+link_names = set()
 current_link_suffix = 0
 
 
 class LLVMJitCode:
-    """Compile a SymPy expression to a native function via LLVM.
-
-    Instances are created internally during JIT compilation and are not part
-    of the public API. Use :func:`llvm_callable` instead.
-    """
-
     def __init__(self, signature):
         self.signature = signature
         self.fp_type = ll.DoubleType()
@@ -219,7 +180,7 @@ class LLVMJitCode:
 
     def _create_function_base(self):
         """Create function with name and type signature"""
-        global current_link_suffix
+        global link_names, current_link_suffix
         default_link_name = 'jit_func'
         current_link_suffix += 1
         self.link_name = default_link_name + str(current_link_suffix)
@@ -302,24 +263,18 @@ class LLVMJitCode:
         return vals
 
     def _compile_function(self, strmod):
+        global exe_engines
         llmod = llvm.parse_assembly(strmod)
 
-        target_machine = (llvm.Target.from_default_triple().
-                          create_target_machine())
+        pmb = llvm.create_pass_manager_builder()
+        pmb.opt_level = 2
+        pass_manager = llvm.create_module_pass_manager()
+        pmb.populate(pass_manager)
 
-        if LLVMLITE_VERSION < [0, 45]:
-            pmb = llvm.create_pass_manager_builder()
-            pmb.opt_level = 2
-            pass_manager = llvm.create_module_pass_manager()
-            pmb.populate(pass_manager)
-            pass_manager.run(llmod)
-        else:
-            pto = llvm.create_pipeline_tuning_options(speed_level=2)
-            pto.loop_vectorization = True
-            pass_builder = llvm.create_pass_builder(target_machine, pto)
-            pass_manager = pass_builder.getModulePassManager()
-            pass_manager.run(llmod, pass_builder)
+        pass_manager.run(llmod)
 
+        target_machine = \
+            llvm.Target.from_default_triple().create_target_machine()
         exe_eng = llvm.create_mcjit_compiler(llmod, target_machine)
         exe_eng.finalize_object()
         exe_engines.append(exe_eng)
@@ -334,12 +289,6 @@ class LLVMJitCode:
 
 
 class LLVMJitCodeCallback(LLVMJitCode):
-    """LLVM JIT compiler for callback-style function signatures.
-
-    This variant uses :class:`LLVMJitCallbackPrinter` so that integration
-    callbacks can receive array arguments.
-    """
-
     def __init__(self, signature):
         super().__init__(signature)
 
@@ -378,22 +327,6 @@ class LLVMJitCodeCallback(LLVMJitCode):
 
 
 class CodeSignature:
-    """Ctypes signature description for a JIT-compiled function.
-
-    Attributes
-    ==========
-
-    ret_type : ctypes type
-        Return type of the compiled function.
-    arg_ctypes : list
-        Ctypes types of the formal arguments.
-    input_arg : int
-        Index of the array argument for callback signatures.
-    ret_arg : int or None
-        Index of the output array when the return value is written via a
-        parameter instead of the function return value.
-    """
-
     def __init__(self, ret_type):
         self.ret_type = ret_type
         self.arg_ctypes = []
@@ -444,9 +377,9 @@ def llvm_callable(args, expr, callback_type=None):
     callback_type : string
         Create function with signature appropriate to use as a callback.
         Currently supported:
-        'scipy.integrate'
-        'scipy.integrate.test'
-        'cubature'
+           'scipy.integrate'
+           'scipy.integrate.test'
+           'cubature'
 
     Returns
     =======
@@ -467,7 +400,6 @@ def llvm_callable(args, expr, callback_type=None):
 
 
     Callbacks for integration functions can be JIT compiled.
-
     >>> import sympy.printing.llvmjitcode as jit
     >>> from sympy.abc import a
     >>> from sympy import integrate
@@ -495,7 +427,6 @@ def llvm_callable(args, expr, callback_type=None):
     expressions are given to cse, the compiled function returns a tuple.
     The 'cubature' callback handles multiple expressions (set `fdim`
     to match in the integration call.)
-
     >>> import sympy.printing.llvmjitcode as jit
     >>> from sympy import cse
     >>> from sympy.abc import x,y
@@ -504,8 +435,8 @@ def llvm_callable(args, expr, callback_type=None):
     >>> after_cse = cse([e1,e2])
     >>> after_cse
     ([(x0, x**2), (x1, y**2)], [x0 + x1, 4*x0 + 4*x1 + 8.0])
-    >>> j1 = jit.llvm_callable([x,y], after_cse)
-    >>> j1(1.0, 2.0)
+    >>> j1 = jit.llvm_callable([x,y], after_cse) # doctest: +SKIP
+    >>> j1(1.0, 2.0)                             # doctest: +SKIP
     (5.0, 28.0)
     '''
 
@@ -544,15 +475,5 @@ def llvm_callable(args, expr, callback_type=None):
     if callback_type and callback_type == 'scipy.integrate':
         arg_ctypes = arg_ctypes_formal
 
-    # PYFUNCTYPE holds the GIL which is needed to prevent a segfault when
-    # calling PyFloat_FromDouble on Python 3.10. Probably it is better to use
-    # ctypes.c_double when returning a float rather than using ctypes.py_object
-    # and returning a PyFloat from inside the jitted function (i.e. let ctypes
-    # handle the conversion from double to PyFloat).
-    if signature.ret_type == ctypes.py_object:
-        FUNCTYPE = ctypes.PYFUNCTYPE
-    else:
-        FUNCTYPE = ctypes.CFUNCTYPE
-
-    cfunc = FUNCTYPE(signature.ret_type, *arg_ctypes)(fptr)
+    cfunc = ctypes.CFUNCTYPE(signature.ret_type, *arg_ctypes)(fptr)
     return cfunc

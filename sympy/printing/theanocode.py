@@ -1,14 +1,4 @@
-"""
-.. deprecated:: 1.8
-
-  ``sympy.printing.theanocode`` is deprecated. Theano has been renamed to
-  Aesara. Use ``sympy.printing.aesaracode`` instead. See
-  :ref:`theanocode-deprecated` for more information.
-
-"""
-from __future__ import annotations
-import math
-from typing import Any
+from typing import Any, Dict as tDict
 
 from sympy.external import import_module
 from sympy.printing.printer import Printer
@@ -17,14 +7,9 @@ import sympy
 from functools import partial
 
 from sympy.utilities.decorator import doctest_depends_on
-from sympy.utilities.exceptions import sympy_deprecation_warning
-
-
-__doctest_requires__ = {('theano_function',): ['theano']}
-
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 
 theano = import_module('theano')
-
 
 if theano:
     ts = theano.scalar
@@ -112,7 +97,7 @@ class TheanoPrinter(Printer):
     printmethod = "_theano"
 
     def __init__(self, *args, **kwargs):
-        self.cache = kwargs.pop('cache', {})
+        self.cache = kwargs.pop('cache', dict())
         super().__init__(*args, **kwargs)
 
     def _get_key(self, s, name=None, dtype=None, broadcastable=None):
@@ -230,7 +215,7 @@ class TheanoPrinter(Printer):
                         for i in (expr.start, expr.stop, expr.step)])
 
     def _print_Pi(self, expr, **kwargs):
-        return math.pi
+        return 3.141592653589793
 
     def _print_Exp1(self, expr, **kwargs):
         return ts.exp(1)
@@ -320,18 +305,12 @@ class TheanoPrinter(Printer):
         return self._print(expr, dtypes=dtypes, broadcastables=broadcastables)
 
 
-global_cache: dict[Any, Any] = {}
+global_cache = {}  # type: tDict[Any, Any]
 
 
 def theano_code(expr, cache=None, **kwargs):
     """
     Convert a SymPy expression into a Theano graph variable.
-
-    .. deprecated:: 1.8
-
-      ``sympy.printing.theanocode`` is deprecated. Theano has been renamed to
-      Aesara. Use ``sympy.printing.aesaracode`` instead. See
-      :ref:`theanocode-deprecated` for more information.
 
     Parameters
     ==========
@@ -357,12 +336,11 @@ def theano_code(expr, cache=None, **kwargs):
         expression graph.
 
     """
-    sympy_deprecation_warning(
-        """
-        sympy.printing.theanocode is deprecated. Theano has been renamed to
-        Aesara. Use sympy.printing.aesaracode instead.""",
-        deprecated_since_version="1.8",
-    active_deprecations_target='theanocode-deprecated')
+    SymPyDeprecationWarning(
+        feature="sympy.printing.theanocode",
+        useinstead="Theano is deprecated; use Aesara and sympy.printing.aesaracode",
+        issue=21150,
+        deprecated_since_version="1.8").warn()
 
     if not theano:
         raise ImportError("theano is required for theano_code")
@@ -405,7 +383,7 @@ def dim_handling(inputs, dim=None, dims=None, broadcastables=None):
         values (tuple of ``bool``\ s).
     """
     if dim is not None:
-        return dict.fromkeys(inputs, (False,) * dim)
+        return {s: (False,) * dim for s in inputs}
 
     if dims is not None:
         maxdim = max(dims.values())
@@ -425,12 +403,6 @@ def theano_function(inputs, outputs, scalar=False, *,
         dim=None, dims=None, broadcastables=None, **kwargs):
     """
     Create a Theano function from SymPy expressions.
-
-    .. deprecated:: 1.8
-
-      ``sympy.printing.theanocode`` is deprecated. Theano has been renamed to
-      Aesara. Use ``sympy.printing.aesaracode`` instead. See
-      :ref:`theanocode-deprecated` for more information.
 
     The inputs and outputs are converted to Theano variables using
     :func:`.theano_code` and then passed to ``theano.function``.
@@ -516,11 +488,11 @@ def theano_function(inputs, outputs, scalar=False, *,
     dim_handling
 
     """
-    sympy_deprecation_warning(
-        """
-        sympy.printing.theanocode is deprecated. Theano has been renamed to Aesara. Use sympy.printing.aesaracode instead""",
-        deprecated_since_version="1.8",
-    active_deprecations_target='theanocode-deprecated')
+    SymPyDeprecationWarning(
+        feature="sympy.printing.theanocode",
+        useinstead="Theano is deprecated; use Aesara and sympy.printing.aesaracode",
+        issue=21150,
+        deprecated_since_version="1.8").warn()
 
     if not theano:
         raise ImportError("theano is required for theano_function")

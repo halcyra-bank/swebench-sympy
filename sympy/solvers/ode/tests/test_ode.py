@@ -1,10 +1,8 @@
-from __future__ import annotations
 from sympy.core.function import (Derivative, Function, Subs, diff)
-from sympy.core.numbers import (E, I, Rational, pi)
+from sympy.core.numbers import (I, Rational, pi)
 from sympy.core.relational import Eq
 from sympy.core.singleton import S
 from sympy.core.symbol import (Symbol, symbols)
-from sympy.functions.special.bessel import besselj, bessely
 from sympy.functions.elementary.complexes import (im, re)
 from sympy.functions.elementary.exponential import (exp, log)
 from sympy.functions.elementary.hyperbolic import acosh
@@ -20,13 +18,12 @@ from sympy.solvers.ode import (classify_ode,
 
 from sympy.solvers.ode.subscheck import checkodesol
 from sympy.solvers.ode.ode import (classify_sysode,
-    constant_renumber, constantsimp, get_numbered_constants, solve_ics,
-    _get_constant_solutions)
+    constant_renumber, constantsimp, get_numbered_constants, solve_ics)
 
 from sympy.solvers.ode.nonhomogeneous import _undetermined_coefficients_match
 from sympy.solvers.ode.single import LinearCoefficients
 from sympy.solvers.deutils import ode_order
-from sympy.testing.pytest import XFAIL, raises, slow, SKIP
+from sympy.testing.pytest import XFAIL, raises, slow
 from sympy.utilities.misc import filldedent
 
 
@@ -110,21 +107,21 @@ def test_dsolve_options():
         '1st_homogeneous_coeff_subs_indep_div_dep_Integral', '1st_linear',
         '1st_linear_Integral', 'Bernoulli', 'Bernoulli_Integral',
         'almost_linear', 'almost_linear_Integral', 'best', 'best_hint',
-        'default', 'lie_group',
+        'default', 'factorable', 'lie_group',
         'nth_linear_euler_eq_homogeneous', 'order',
         'separable', 'separable_Integral']
     Integral_keys = ['1st_exact_Integral',
         '1st_homogeneous_coeff_subs_dep_div_indep_Integral',
         '1st_homogeneous_coeff_subs_indep_div_dep_Integral', '1st_linear_Integral',
         'Bernoulli_Integral', 'almost_linear_Integral', 'best', 'best_hint', 'default',
-        'nth_linear_euler_eq_homogeneous',
+        'factorable', 'nth_linear_euler_eq_homogeneous',
         'order', 'separable_Integral']
     assert sorted(a.keys()) == keys
     assert a['order'] == ode_order(eq, f(x))
     assert a['best'] == Eq(f(x), C1/x)
     assert dsolve(eq, hint='best') == Eq(f(x), C1/x)
-    assert a['default'] == 'separable'
-    assert a['best_hint'] == 'separable'
+    assert a['default'] == 'factorable'
+    assert a['best_hint'] == 'factorable'
     assert not a['1st_exact'].has(Integral)
     assert not a['separable'].has(Integral)
     assert not a['1st_homogeneous_coeff_best'].has(Integral)
@@ -140,8 +137,8 @@ def test_dsolve_options():
     assert b['order'] == ode_order(eq, f(x))
     assert b['best'] == Eq(f(x), C1/x)
     assert dsolve(eq, hint='best', simplify=False) == Eq(f(x), C1/x)
-    assert b['default'] == 'separable'
-    assert b['best_hint'] == '1st_linear'
+    assert b['default'] == 'factorable'
+    assert b['best_hint'] == 'factorable'
     assert a['separable'] != b['separable']
     assert a['1st_homogeneous_coeff_subs_dep_div_indep'] != \
         b['1st_homogeneous_coeff_subs_dep_div_indep']
@@ -258,7 +255,7 @@ def test_classify_ode():
 
     assert classify_ode(
         2*x*f(x)*f(x).diff(x) + (1 + x)*f(x)**2 - exp(x), f(x)
-    ) == ('1st_exact', 'Bernoulli', 'almost_linear', 'lie_group',
+    ) == ('factorable', '1st_exact', 'Bernoulli', 'almost_linear', 'lie_group',
         '1st_exact_Integral', 'Bernoulli_Integral', 'almost_linear_Integral')
     assert 'Riccati_special_minus2' in \
         classify_ode(2*f(x).diff(x) + f(x)**2 - f(x)/x + 3*x**(-2), f(x))
@@ -272,7 +269,7 @@ def test_classify_ode():
         '1st_power_series', 'lie_group', 'separable_Integral', '1st_exact_Integral',
         '1st_linear_Integral', 'Bernoulli_Integral')
     # preprocessing
-    ans = ('nth_algebraic', 'separable', '1st_exact', '1st_linear', 'Bernoulli',
+    ans = ('factorable', 'nth_algebraic', 'separable', '1st_exact', '1st_linear', 'Bernoulli',
         '1st_homogeneous_coeff_best',
         '1st_homogeneous_coeff_subs_indep_div_dep',
         '1st_homogeneous_coeff_subs_dep_div_indep',
@@ -322,7 +319,7 @@ def test_classify_ode():
 
     # test issue 22155
     a = classify_ode(f(x).diff(x) - exp(f(x) - x), f(x))
-    assert a == ('factorable', 'separable',
+    assert a == ('separable',
         '1st_exact', '1st_power_series',
         'lie_group', 'separable_Integral',
         '1st_exact_Integral')
@@ -354,13 +351,10 @@ def test_classify_ode_ics():
     ics = {f(0, 0): 1}
     raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
 
-    # point contains x
-    ics = {f(0): f(x)}
+    # point contains f
+    # XXX: Should be NotImplementedError
+    ics = {f(0): f(1)}
     raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Does not raise
-    ics = {f(0): f(0)}
-    classify_ode(eq, f(x), ics=ics)
 
     # Does not raise
     ics = {f(0): 1}
@@ -391,13 +385,10 @@ def test_classify_ode_ics():
     ics = {Derivative(f(x), x, y).subs(x, 0): 1}
     raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
 
-    # point contains x
-    ics = {f(x).diff(x).subs(x, 0): f(x)}
+    # point contains f
+    # XXX: Should be NotImplementedError
+    ics = {f(x).diff(x).subs(x, 0): f(0)}
     raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Does not raise
-    ics = {f(x).diff(x).subs(x, 0): f(x).diff(x).subs(x, 0)}
-    classify_ode(eq, f(x), ics=ics)
 
     # Does not raise
     ics = {f(x).diff(x).subs(x, 0): 1}
@@ -423,13 +414,10 @@ def test_classify_ode_ics():
     ics = {Derivative(f(x), x, z).subs(x, y): 1}
     raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
 
-    # point contains x
-    ics = {f(x).diff(x).subs(x, y): f(x)}
+    # point contains f
+    # XXX: Should be NotImplementedError
+    ics = {f(x).diff(x).subs(x, y): f(0)}
     raises(ValueError, lambda: classify_ode(eq, f(x), ics=ics))
-
-    # Does not raise
-    ics = {f(x).diff(x).subs(x, 0): f(0)}
-    classify_ode(eq, f(x), ics=ics)
 
     # Does not raise
     ics = {f(x).diff(x).subs(x, y): 1}
@@ -444,8 +432,7 @@ def test_classify_sysode():
     P1, P2, P3, Q1, Q2, R1, R2 = symbols('P1, P2, P3, Q1, Q2, R1, R2', cls=Function)
     x, y, z = symbols('x, y, z', cls=Function)
     t = symbols('t')
-    x1 = diff(x(t),t)
-    y1 = diff(y(t),t)
+    x1 = diff(x(t),t) ; y1 = diff(y(t),t) ;
 
     eq6 = (Eq(x1, exp(k*x(t))*P(x(t),y(t))), Eq(y1,r(y(t))*P(x(t),y(t))))
     sol6 = {'no_of_equation': 2, 'func_coeff': {(0, x(t), 0): 0, (1, x(t), 1): 0, (0, x(t), 1): 1, (1, y(t), 0): 0, \
@@ -565,25 +552,6 @@ def test_solve_ics():
         C2: 0,
         C3: L**2*q/(4*EI),
         C4: -L*q/(6*EI)}
-
-    # Allow the ics to refer to f
-    ics = {f(0): f(0)}
-    assert dsolve(f(x).diff(x) - f(x), f(x), ics=ics) == Eq(f(x), f(0)*exp(x))
-
-    ics = {f(x).diff(x).subs(x, 0): f(x).diff(x).subs(x, 0), f(0): f(0)}
-    assert dsolve(f(x).diff(x, x) + f(x), f(x), ics=ics) == \
-        Eq(f(x), f(0)*cos(x) + f(x).diff(x).subs(x, 0)*sin(x))
-
-
-def test_get_constant_solutions():
-    eq = Derivative(f(x), (x, 2)) - f(x)*(f(x) - 1)
-    assert _get_constant_solutions(eq, f(x),
-        {f(0): 1, Derivative(f(x), x).subs(x, 0): 0}) == [Eq(f(x), 1)]
-    assert _get_constant_solutions(eq, f(x),
-        {f(0): 0, Derivative(f(x), x).subs(x, 0): 0}) == [Eq(f(x), 0)]
-    assert _get_constant_solutions(eq, f(x),
-        {f(0): 1, Derivative(f(x), x).subs(x, 0): 1}) == []
-    assert _get_constant_solutions(eq, f(x), {f(0): 2}) == []
 
 
 def test_ode_order():
@@ -772,20 +740,18 @@ def test_undetermined_coefficients_match():
     assert _undetermined_coefficients_match(cos(x**2), x) == {'test': False}
     assert _undetermined_coefficients_match(2**(x**2), x) == {'test': False}
 
-
-def test_issue_4785_22462():
+def test_issue_4785():
     from sympy.abc import A
     eq = x + A*(x + diff(f(x), x) + f(x)) + diff(f(x), x) + f(x) + 2
-    assert classify_ode(eq, f(x)) == ('1st_exact', '1st_linear',
-        'Bernoulli', 'almost_linear', '1st_power_series', 'lie_group',
+    assert classify_ode(eq, f(x)) == ('factorable', '1st_exact', '1st_linear',
+        'almost_linear', '1st_power_series', 'lie_group',
         'nth_linear_constant_coeff_undetermined_coefficients',
         'nth_linear_constant_coeff_variation_of_parameters',
-        '1st_exact_Integral', '1st_linear_Integral', 'Bernoulli_Integral',
-        'almost_linear_Integral',
+        '1st_exact_Integral', '1st_linear_Integral', 'almost_linear_Integral',
         'nth_linear_constant_coeff_variation_of_parameters_Integral')
     # issue 4864
     eq = (x**2 + f(x)**2)*f(x).diff(x) - 2*x*f(x)
-    assert classify_ode(eq, f(x)) == ('1st_exact',
+    assert classify_ode(eq, f(x)) == ('factorable', '1st_exact',
         '1st_homogeneous_coeff_best',
         '1st_homogeneous_coeff_subs_indep_div_dep',
         '1st_homogeneous_coeff_subs_dep_div_indep',
@@ -793,7 +759,6 @@ def test_issue_4785_22462():
         'lie_group', '1st_exact_Integral',
         '1st_homogeneous_coeff_subs_indep_div_dep_Integral',
         '1st_homogeneous_coeff_subs_dep_div_indep_Integral')
-
 
 def test_issue_4825():
     raises(ValueError, lambda: dsolve(f(x, y).diff(x) - y*f(x, y), f(x)))
@@ -861,13 +826,13 @@ def test_homogeneous_function():
     eq5 = exp((2*x**2)/(3*f(x)**2))
     eq6 = log((3*x + 4*f(x))/(5*f(x) + 7*x) + exp((2*x**2)/(3*f(x)**2)))
     eq7 = sin((3*x)/(5*f(x) + x**2))
-    assert homogeneous_order(eq1, x, f(x)) is None
+    assert homogeneous_order(eq1, x, f(x)) == None
     assert homogeneous_order(eq2, x, f(x)) == 0
-    assert homogeneous_order(eq3, x, f(x)) is None
+    assert homogeneous_order(eq3, x, f(x)) == None
     assert homogeneous_order(eq4, x, f(x)) == 0
     assert homogeneous_order(eq5, x, f(x)) == 0
     assert homogeneous_order(eq6, x, f(x)) == 0
-    assert homogeneous_order(eq7, x, f(x)) is None
+    assert homogeneous_order(eq7, x, f(x)) == None
 
 
 def test_linear_coeff_match():
@@ -932,7 +897,7 @@ def test_2nd_power_series_ordinary():
     C1, C2 = symbols("C1 C2")
 
     eq = f(x).diff(x, 2) - x*f(x)
-    assert classify_ode(eq) == ('2nd_linear_airy', '2nd_linear_bessel_transform', '2nd_power_series_ordinary')
+    assert classify_ode(eq) == ('2nd_linear_airy', '2nd_power_series_ordinary')
     sol = Eq(f(x), C2*(x**3/6 + 1) + C1*x*(x**3/12 + 1) + O(x**6))
     assert dsolve(eq, hint='2nd_power_series_ordinary') == sol
     assert checkodesol(eq, sol) == (True, 0)
@@ -949,7 +914,7 @@ def test_2nd_power_series_ordinary():
     assert checkodesol(eq, sol) == (True, 0)
 
     eq = (1 + x**2)*(f(x).diff(x, 2)) + 2*x*(f(x).diff(x)) -2*f(x)
-    assert classify_ode(eq) == ('2nd_hypergeometric', '2nd_hypergeometric_Integral',
+    assert classify_ode(eq) == ('factorable', '2nd_hypergeometric', '2nd_hypergeometric_Integral',
     '2nd_power_series_ordinary')
 
     sol = Eq(f(x), C2*(-x**4/3 + x**2 + 1) + C1*x + O(x**6))
@@ -957,7 +922,7 @@ def test_2nd_power_series_ordinary():
     assert checkodesol(eq, sol) == (True, 0)
 
     eq = f(x).diff(x, 2) + x*(f(x).diff(x)) + f(x)
-    assert classify_ode(eq) == ('2nd_power_series_ordinary',)
+    assert classify_ode(eq) == ('factorable', '2nd_power_series_ordinary',)
     sol = Eq(f(x), C2*(x**4/8 - x**2/2 + 1) + C1*x*(-x**2/3 + 1) + O(x**6))
     assert dsolve(eq) == sol
     # FIXME: checkodesol fails for this solution...
@@ -972,7 +937,7 @@ def test_2nd_power_series_ordinary():
     # assert checkodesol(eq, sol) == (True, 0)
 
     eq = f(x).diff(x, 2) + x*f(x)
-    assert classify_ode(eq) == ('2nd_linear_airy', '2nd_linear_bessel_transform', '2nd_power_series_ordinary')
+    assert classify_ode(eq) == ('2nd_linear_airy', '2nd_power_series_ordinary')
     sol = Eq(f(x), C2*(x**6/180 - x**3/6 + 1) + C1*x*(-x**3/12 + 1) + O(x**7))
     assert dsolve(eq, hint='2nd_power_series_ordinary', n=7) == sol
     assert checkodesol(eq, sol) == (True, 0)
@@ -1052,17 +1017,6 @@ def test_dsolve_remove_redundant_solutions():
     assert dsolve(eq) == sol
 
 
-def test_dsolve_ics_redundant_constant_solution():
-    t = symbols('t')
-    y = Function('y')(t)
-    C2 = symbols('C2')
-
-    eq = y.diff(t, 2) + 2*y.diff(t) + y
-    ics = {y.subs(t, 0): 0}
-
-    assert dsolve(eq, y, ics=ics) == Eq(y, C2*t*exp(-t))
-
-
 def test_issue_13060():
     A, B = symbols("A B", cls=Function)
     t = Symbol("t")
@@ -1102,86 +1056,6 @@ def test_issue_22604():
     eqs = [eq1, eq2]
     [x1sol, x2sol] = dsolve(eqs, [x1(t), x2(t)], ics = {x1(0):0, x1(t).diff().subs(t,0):0, \
                                                         x2(0):1, x2(t).diff().subs(t,0):0})
-    assert x1sol == Eq(x1(t), (-sqrt(5) + 3 + 3*sqrt(2)*sqrt(3 - sqrt(5)))
-                       *cos(sqrt(2)*t*sqrt(3 - sqrt(5))/2)/10 - sqrt(sqrt(5) + 3)
-                       *(-sqrt(3 - sqrt(5)) + 2*sqrt(2))*cos(sqrt(2)*t*sqrt(sqrt(5) + 3)/2)/10)
-    assert x2sol.equals(Eq(x2(t), (-2 + 3*sqrt(2)*sqrt(3 - sqrt(5))
-                        + 2*sqrt(5) + 3*sqrt(10)*sqrt(3 - sqrt(5)))*cos(sqrt(2)
-                        *t*sqrt(3 - sqrt(5))/2)/20 + sqrt(sqrt(5) + 3)*(-2*sqrt(2) - sqrt(5)
-                        *sqrt(3 - sqrt(5)) + sqrt(3 - sqrt(5)) + 2*sqrt(10))
-                        *cos(sqrt(2)*t*sqrt(sqrt(5) + 3)/2)/20))
-
-def test_issue_22462():
-    for de in [
-            Eq(f(x).diff(x), -20*f(x)**2 - 500*f(x)/7200),
-            Eq(f(x).diff(x), -2*f(x)**2 - 5*f(x)/7)]:
-        assert 'Bernoulli' in classify_ode(de, f(x))
-
-
-def test_issue_23425():
-    x = symbols('x')
-    y = Function('y')
-    eq = Eq(-E**x*y(x).diff().diff() + y(x).diff(), 0)
-    assert classify_ode(eq) == \
-        ('Liouville', 'nth_order_reducible', \
-        '2nd_power_series_ordinary', 'Liouville_Integral')
-
-
-@SKIP("too slow for @slow")
-def test_issue_25820():
-    x = Symbol('x')
-    y = Function('y')
-    eq = y(x)**3*y(x).diff(x, 2) + 49
-    assert dsolve(eq, y(x)) is not None  # doesn't raise
-
-
-def test_issue_27683():
-    from sympy import Float
-    x = Symbol('x')
-    u = Function('u')(x)
-    eq1 = Eq(diff(u, x, x) * 4000.0, 1)
-    eq2 = Eq(diff(u, x, x) * Float(4000), Float(1))
-    sol1 = dsolve(eq1, u)
-    sol2 = dsolve(eq2, u)
-    expected = Eq(u, C1 + C2*x + 0.000125*x**2)
-    assert sol1 == expected
-    assert sol2 == expected
-
-
-def test_issue_28438():
-    x = symbols("x")
-    k = symbols("k")
-    y = Function("y")
-
-    # Symbolic k
-    eq1 = Eq(Derivative(y(x), (x, 2)) + x**k * y(x), 0)
-    sol1 = dsolve(eq1, y(x))
-    expected1 = Eq(y(x), sqrt(x)*(C1*besselj(1/(k + 2), 2*x**(k/2 + 1)/(k + 2)) +
-                                   C2*bessely(1/(k + 2), 2*x**(k/2 + 1)/(k + 2))))
-    assert sol1 == expected1
-
-    # Numeric k=3
-    eq2 = Eq(Derivative(y(x), (x, 2)) + x**3 * y(x), 0)
-    sol2 = dsolve(eq2, y(x))
-    expected2 = Eq(y(x), sqrt(x)*(C1*besselj(S(1)/5, 2*x**(S(5)/2)/5) +
-                                   C2*bessely(S(1)/5, 2*x**(S(5)/2)/5)))
-    assert sol2 == expected2
-
-    # k=2 - this should be handled by 2nd_linear_bessel (numeric case)
-    eq3 = Eq(Derivative(y(x), (x, 2)) + x**2 * y(x), 0)
-    sol3 = dsolve(eq3, y(x))
-    expected3 = Eq(y(x), sqrt(x)*(C1*besselj(S(1)/4, x**2/2) +
-                                   C2*bessely(S(1)/4, x**2/2)))
-    assert sol3 == expected3
-
-
-def test_issue_29827():
-    ode = Eq(Derivative(f(x), x), log(f(x)))
-    result = dsolve(ode, func=f(x), ics={f(1): 1})
-    # `result` should basically match `Eq(f(x), 1)`.
-    # However, with the current implementation, when `x` is real,
-    # the solution includes `Eq(li(f(x)), -oo)`.
-    assert result == Eq(f(x), 1) or Eq(f(x), 1) in result
-
-    ode = Eq(Derivative(f(x), x), f(x)*(1 - f(x)))
-    assert dsolve(ode, f(x), ics={f(0): 0}) == Eq(f(x), 0)
+    assert x1sol == Eq(x1(t), sqrt(3 - sqrt(5))*(sqrt(10) + 5*sqrt(2))*cos(sqrt(2)*t*sqrt(3 - sqrt(5))/2)/20 + \
+                       (-5*sqrt(2) + sqrt(10))*sqrt(sqrt(5) + 3)*cos(sqrt(2)*t*sqrt(sqrt(5) + 3)/2)/20)
+    assert x2sol == Eq(x2(t), (sqrt(5) + 5)*cos(sqrt(2)*t*sqrt(3 - sqrt(5))/2)/10 + (5 - sqrt(5))*cos(sqrt(2)*t*sqrt(sqrt(5) + 3)/2)/10)

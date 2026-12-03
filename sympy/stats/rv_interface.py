@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.sets import FiniteSet
 from sympy.core.numbers import Rational
 from sympy.core.relational import Eq
@@ -105,7 +104,7 @@ std = standard_deviation
 
 def entropy(expr, condition=None, **kwargs):
     """
-    Calculates entropy of a probability distribution.
+    Calculuates entropy of a probability distribution.
 
     Parameters
     ==========
@@ -126,7 +125,7 @@ def entropy(expr, condition=None, **kwargs):
     >>> from sympy.stats import Normal, Die, entropy
     >>> X = Normal('X', 0, 1)
     >>> entropy(X)
-    log(2)/2 + log(pi)/2 + 1/2
+    log(2)/2 + 1/2 + log(pi)/2
 
     >>> D = Die('D', 4)
     >>> entropy(D)
@@ -135,14 +134,14 @@ def entropy(expr, condition=None, **kwargs):
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Entropy_%28information_theory%29
+    .. [1] https://en.wikipedia.org/wiki/Entropy_(information_theory)
     .. [2] https://www.crmarsh.com/static/pdf/Charles_Marsh_Continuous_Entropy.pdf
-    .. [3] https://kconrad.math.uconn.edu/blurbs/analysis/entropypost.pdf
+    .. [3] http://www.math.uconn.edu/~kconrad/blurbs/analysis/entropypost.pdf
     """
     pdf = density(expr, condition, **kwargs)
     base = kwargs.get('b', exp(1))
     if isinstance(pdf, dict):
-            return sum(-prob*log(prob, base) for prob in pdf.values())
+            return sum([-prob*log(prob, base) for prob in pdf.values()])
     return expectation(-log(pdf(expr), base))
 
 def covariance(X, Y, condition=None, **kwargs):
@@ -214,7 +213,6 @@ def correlation(X, Y, condition=None, **kwargs):
     0
     >>> correlation(X, Y + rate*X)
     1/sqrt(1 + lambda**(-2))
-
     """
     return covariance(X, Y, condition, **kwargs)/(std(X, condition, **kwargs)
      * std(Y, condition, **kwargs))
@@ -297,7 +295,7 @@ def skewness(X, condition=None, **kwargs):
     >>> skewness(X)
     0
     >>> skewness(X, X > 0) # find skewness given X > 0
-    (4*sqrt(2)/pi**(3/2) - sqrt(2)/sqrt(pi))/(1 - 2/pi)**(3/2)
+    (-sqrt(2)/sqrt(pi) + 4*sqrt(2)/pi**(3/2))/(1 - 2/pi)**(3/2)
 
     >>> rate = Symbol('lambda', positive=True, real=True)
     >>> Y = Exponential('Y', rate)
@@ -335,7 +333,7 @@ def kurtosis(X, condition=None, **kwargs):
     >>> kurtosis(X)
     3
     >>> kurtosis(X, X > 0) # find kurtosis given X > 0
-    (3 - 4/pi - 12/pi**2)/(1 - 2/pi)**2
+    (-4/pi - 12/pi**2 + 3)/(1 - 2/pi)**2
 
     >>> rate = Symbol('lamda', positive=True, real=True)
     >>> Y = Exponential('Y', rate)
@@ -346,7 +344,7 @@ def kurtosis(X, condition=None, **kwargs):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Kurtosis
-    .. [2] https://mathworld.wolfram.com/Kurtosis.html
+    .. [2] http://mathworld.wolfram.com/Kurtosis.html
     """
     return smoment(X, 4, condition=condition, **kwargs)
 
@@ -386,13 +384,13 @@ def factorial_moment(X, n, condition=None, **kwargs):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Factorial_moment
-    .. [2] https://mathworld.wolfram.com/FactorialMoment.html
+    .. [2] http://mathworld.wolfram.com/FactorialMoment.html
     """
     return expectation(FallingFactorial(X, n), condition=condition, **kwargs)
 
 def median(X, evaluate=True, **kwargs):
     r"""
-    Calculates the median of the probability distribution.
+    Calculuates the median of the probability distribution.
 
     Explanation
     ===========
@@ -451,7 +449,7 @@ def median(X, evaluate=True, **kwargs):
         x = Dummy('x')
         result = solveset(piecewise_fold(cdf(x) - Rational(1, 2)), x, pspace(X).set)
         return result
-    raise NotImplementedError("The median of %s is not implemented."%str(pspace(X)))
+    raise NotImplementedError("The median of %s is not implemeted."%str(pspace(X)))
 
 
 def coskewness(X, Y, Z, condition=None, **kwargs):

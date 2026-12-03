@@ -1,10 +1,9 @@
-from __future__ import annotations
 import collections
 from sympy.core.expr import Expr
 from sympy.core import sympify, S, preorder_traversal
 from sympy.vector.coordsysrect import CoordSys3D
-from sympy.vector.dyadic import Dyadic, DyadicAdd
 from sympy.vector.vector import Vector, VectorMul, VectorAdd, Cross, Dot
+from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.core.function import Derivative
 from sympy.core.add import Add
 from sympy.core.mul import Mul
@@ -18,6 +17,24 @@ def _get_coord_systems(expr):
             ret.add(i)
             g.skip()
     return frozenset(ret)
+
+
+def _get_coord_sys_from_expr(expr, coord_sys=None):
+    """
+    expr : expression
+        The coordinate system is extracted from this parameter.
+    """
+
+    # TODO: Remove this line when warning from issue #12884 will be removed
+    if coord_sys is not None:
+        SymPyDeprecationWarning(
+            feature="coord_sys parameter",
+            useinstead="do not use it",
+            deprecated_since_version="1.1",
+            issue=12884,
+        ).warn()
+
+    return _get_coord_systems(expr)
 
 
 def _split_mul_args_wrt_coordsys(expr):
@@ -48,7 +65,7 @@ class Gradient(Expr):
         obj._expr = expr
         return obj
 
-    def doit(self, **hints):
+    def doit(self, **kwargs):
         return gradient(self._expr, doit=True)
 
 
@@ -73,7 +90,7 @@ class Divergence(Expr):
         obj._expr = expr
         return obj
 
-    def doit(self, **hints):
+    def doit(self, **kwargs):
         return divergence(self._expr, doit=True)
 
 
@@ -98,11 +115,11 @@ class Curl(Expr):
         obj._expr = expr
         return obj
 
-    def doit(self, **hints):
+    def doit(self, **kwargs):
         return curl(self._expr, doit=True)
 
 
-def curl(vect, doit=True):
+def curl(vect, coord_sys=None, doit=True):
     """
     Returns the curl of a vector field computed wrt the base scalars
     of the given coordinate system.
@@ -112,6 +129,10 @@ def curl(vect, doit=True):
 
     vect : Vector
         The vector operand
+
+    coord_sys : CoordSys3D
+        The coordinate system to calculate the gradient in.
+        Deprecated since version 1.1
 
     doit : bool
         If True, the result is returned after calling .doit() on
@@ -132,7 +153,7 @@ def curl(vect, doit=True):
 
     """
 
-    coord_sys = _get_coord_systems(vect)
+    coord_sys = _get_coord_sys_from_expr(vect, coord_sys)
 
     if len(coord_sys) == 0:
         return Vector.zero
@@ -174,10 +195,10 @@ def curl(vect, doit=True):
         elif isinstance(vect, (Cross, Curl, Gradient)):
             return Curl(vect)
         else:
-            raise ValueError("Invalid argument for curl")
+            raise Curl(vect)
 
 
-def divergence(vect, doit=True):
+def divergence(vect, coord_sys=None, doit=True):
     """
     Returns the divergence of a vector field computed wrt the base
     scalars of the given coordinate system.
@@ -187,6 +208,10 @@ def divergence(vect, doit=True):
 
     vector : Vector
         The vector operand
+
+    coord_sys : CoordSys3D
+        The coordinate system to calculate the gradient in
+        Deprecated since version 1.1
 
     doit : bool
         If True, the result is returned after calling .doit() on
@@ -207,7 +232,7 @@ def divergence(vect, doit=True):
     2*R.z
 
     """
-    coord_sys = _get_coord_systems(vect)
+    coord_sys = _get_coord_sys_from_expr(vect, coord_sys)
     if len(coord_sys) == 0:
         return S.Zero
     elif len(coord_sys) == 1:
@@ -241,35 +266,23 @@ def divergence(vect, doit=True):
         elif isinstance(vect, (Cross, Curl, Gradient)):
             return Divergence(vect)
         else:
-            raise ValueError("Invalid argument for divergence")
+            raise Divergence(vect)
 
 
-def _christoffel_symbol_2nd_kind(h, q, i, j, k):
+def gradient(scalar_field, coord_sys=None, doit=True):
     """
-    Compute the Christoffel symbol of the second kind, Gamma^{k}_{ij},
-    for an orthogonal system.
-    """
-    if (i == j) and (i == k):
-        return Derivative(h[i], q[i]) / h[i]
-    if (i == k) and (i != j):
-        return Derivative(h[i], q[j]) / h[i]
-    if (j == k) and (i != j):
-        return Derivative(h[j], q[i]) / h[j]
-    if (i == j) and (i != k):
-        return -Derivative(h[i], q[k]) * h[i] / h[k]**2
-    return S.Zero
-
-
-def gradient(field, doit=True):
-    """
-    Returns the gradient of the field computed wrt the base scalars
-    of the given coordinate system.
+    Returns the vector gradient of a scalar field computed wrt the
+    base scalars of the given coordinate system.
 
     Parameters
     ==========
 
-    field : Expr, Vector
-        The scalar-valued or vector-valued function representing the field.
+    scalar_field : SymPy Expr
+        The scalar field to compute the gradient of
+
+    coord_sys : CoordSys3D
+        The coordinate system to calculate the gradient in
+        Deprecated since version 1.1
 
     doit : bool
         If True, the result is returned after calling .doit() on
@@ -279,11 +292,7 @@ def gradient(field, doit=True):
     Examples
     ========
 
-    >>> from sympy import Function
     >>> from sympy.vector import CoordSys3D, gradient
-
-    The gradient of a scalar field is a vector field:
-
     >>> R = CoordSys3D('R')
     >>> s1 = R.x*R.y*R.z
     >>> gradient(s1)
@@ -292,77 +301,30 @@ def gradient(field, doit=True):
     >>> gradient(s2)
     10*R.x*R.z*R.i + 5*R.x**2*R.k
 
-    The gradient of a vector field is a dyadic (second order tensor):
-
-    >>> C = CoordSys3D("C", transformation="cylindrical")
-    >>> e_r, e_theta, e_z = C.base_vectors()
-    >>> r, theta, z = C.base_scalars()
-    >>> v_r = Function('v_r')(r, theta, z)
-    >>> v_theta = Function('v_theta')(r, theta, z)
-    >>> v_z = Function('v_z')(r, theta, z)
-    >>> v = v_r * e_r + v_theta * e_theta + v_z * e_z
-    >>> gradient(v)     # doctest: +NORMALIZE_WHITESPACE
-    (Derivative(v_r(C.r, C.theta, C.z), C.r))*(C.i|C.i) + (Derivative(v_theta(C.r, C.theta, C.z), C.r))*(C.i|C.j) + (Derivative(v_z(C.r, C.theta, C.z), C.r))*(C.i|C.k) + (Derivative(v_r(C.r, C.theta, C.z), C.theta)/C.r - v_theta(C.r, C.theta, C.z)/C.r)*(C.j|C.i) + (v_r(C.r, C.theta, C.z)/C.r + Derivative(v_theta(C.r, C.theta, C.z), C.theta)/C.r)*(C.j|C.j) + (Derivative(v_z(C.r, C.theta, C.z), C.theta)/C.r)*(C.j|C.k) + (Derivative(v_r(C.r, C.theta, C.z), C.z))*(C.k|C.i) + (Derivative(v_theta(C.r, C.theta, C.z), C.z))*(C.k|C.j) + (Derivative(v_z(C.r, C.theta, C.z), C.z))*(C.k|C.k)
-
     """
-    coord_sys = _get_coord_systems(field)
+    coord_sys = _get_coord_sys_from_expr(scalar_field, coord_sys)
+
     if len(coord_sys) == 0:
         return Vector.zero
-
-    if not isinstance(field, (Vector, Dyadic)):
-        # scalar field
-        if len(coord_sys) > 1:
-            if isinstance(field, Add):
-                return VectorAdd.fromiter(gradient(i) for i in field.args)
-            if isinstance(field, Mul):
-                s = _split_mul_args_wrt_coordsys(field)
-                return VectorAdd.fromiter(field / i * gradient(i) for i in s)
-            return Gradient(field)
-
+    elif len(coord_sys) == 1:
         coord_sys = next(iter(coord_sys))
         h1, h2, h3 = coord_sys.lame_coefficients()
         i, j, k = coord_sys.base_vectors()
         x, y, z = coord_sys.base_scalars()
-        vx = Derivative(field, x) / h1
-        vy = Derivative(field, y) / h2
-        vz = Derivative(field, z) / h3
+        vx = Derivative(scalar_field, x) / h1
+        vy = Derivative(scalar_field, y) / h2
+        vz = Derivative(scalar_field, z) / h3
 
         if doit:
             return (vx * i + vy * j + vz * k).doit()
         return vx * i + vy * j + vz * k
-
-    elif isinstance(field, Vector):
-        # vector field
-        if len(coord_sys) > 1:
-            if isinstance(field, VectorAdd):
-                return DyadicAdd.fromiter(gradient(i) for i in field.args)
-            if isinstance(field, VectorMul):
-                s = _split_mul_args_wrt_coordsys(field)
-                return DyadicAdd.fromiter(field / i * gradient(i) for i in s)
-            return Gradient(field)
-
-        coord_sys = next(iter(coord_sys))
-        e = coord_sys.base_vectors()
-        q = coord_sys.base_scalars()
-        h = coord_sys.lame_coefficients()
-        A = [field & u for u in e]
-        s = Dyadic.zero
-
-        for i in range(3):
-            for j in range(3):
-                component = Derivative(A[j], q[i]) / h[i] - \
-                    A[j] / (h[i] * h[j]) * Derivative(h[j], q[i])
-
-                for k in range(3):
-                    Gamma = _christoffel_symbol_2nd_kind(h, q, i, k, j)
-                    component += h[j] / (h[i] * h[k]) * A[k] * Gamma
-
-                s += component * (e[i] | e[j])
-        if doit:
-            return s.doit()
-        return s
-
-    return Gradient(field)
+    else:
+        if isinstance(scalar_field, (Add, VectorAdd)):
+            return VectorAdd.fromiter(gradient(i) for i in scalar_field.args)
+        if isinstance(scalar_field, (Mul, VectorMul)):
+            s = _split_mul_args_wrt_coordsys(scalar_field)
+            return VectorAdd.fromiter(scalar_field / i * gradient(i) for i in s)
+        return Gradient(scalar_field)
 
 
 class Laplacian(Expr):
@@ -386,7 +348,7 @@ class Laplacian(Expr):
         obj._expr = expr
         return obj
 
-    def doit(self, **hints):
+    def doit(self, **kwargs):
         from sympy.vector.functions import laplacian
         return laplacian(self._expr)
 

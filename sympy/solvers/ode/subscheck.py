@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core import S, Pow
 from sympy.core.function import (Derivative, AppliedUndef, diff)
 from sympy.core.relational import Equality, Eq
@@ -34,7 +33,8 @@ def sub_func_doit(eq, func, new):
 
     >>> sub_func_doit(x*Derivative(y(x), x) - y(x)**2 + y(x), y(x),
     ... 1/(x*(z + 1/x)))
-    x*(1/(x**3*(z + 1/x)**2) - 1/(x**2*(z + 1/x)))...- 1/(x**2*(z + 1/x)**2)
+    x*(-1/(x**2*(z + 1/x)) + 1/(x**3*(z + 1/x)**2)) + 1/(x*(z + 1/x))
+    ...- 1/(x**2*(z + 1/x)**2)
     """
     reps= {func: new}
     for d in eq.atoms(Derivative):
@@ -351,7 +351,8 @@ def checksysodesol(eqs, sols, func=None):
         for eq in eqs:
             derivs = eq.atoms(Derivative)
             func = set().union(*[d.atoms(AppliedUndef) for d in derivs])
-            funcs.extend(func)
+            for func_ in  func:
+                funcs.append(func_)
         funcs = list(set(funcs))
     if not all(isinstance(func, AppliedUndef) and len(func.args) == 1 for func in funcs)\
     and len({func.args for func in funcs})!=1:
@@ -361,7 +362,7 @@ def checksysodesol(eqs, sols, func=None):
             raise ValueError("solutions should have one function only")
     if len(funcs) != len({sol.lhs for sol in sols}):
         raise ValueError("number of solutions provided does not match the number of equations")
-    dictsol = {}
+    dictsol = dict()
     for sol in sols:
         func = list(sol.atoms(AppliedUndef))[0]
         if sol.rhs == func:

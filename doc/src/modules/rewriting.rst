@@ -57,7 +57,7 @@ different kind. This is very general type of expanding and usually you would
 use ``rewrite()`` to do specific type of rewrite::
 
     >>> GoldenRatio.expand(func=True)
-    sqrt(5)/2 + 1/2
+    1/2 + sqrt(5)/2
 
 Common Subexpression Detection and Collection
 ---------------------------------------------
@@ -85,18 +85,18 @@ in the ``cse`` function. Examples::
     ⎝[(x₀, sin(x + 1) + cos(y))], ⎣╲╱ x₀ + 4 ⋅╲╱ x₀ + 5 ⎦⎠
 
     >>> pprint(cse((x-y)*(z-y) + sqrt((x-y)*(z-y))), use_unicode=True)
-    ⎛                         ⎡       ____⎤⎞
-    ⎝[(x₀, (x - y)⋅(z - y))], ⎣x₀ + ╲╱ x₀ ⎦⎠
+    ⎛                          ⎡  ____     ⎤⎞
+    ⎝[(x₀, (x - y)⋅(-y + z))], ⎣╲╱ x₀  + x₀⎦⎠
 
 Optimizations to be performed before and after common subexpressions
-elimination can be passed in the ``optimizations`` optional argument. A set of
+elimination can be passed in the``optimizations`` optional argument. A set of
 predefined basic optimizations can be applied by passing
 ``optimizations='basic'``::
 
     >>> pprint(cse((x-y)*(z-y) + sqrt((x-y)*(z-y)), optimizations='basic'),
     ...     use_unicode=True)
-    ⎛                          ⎡       ____⎤⎞
-    ⎝[(x₀, -(x - y)⋅(y - z))], ⎣x₀ + ╲╱ x₀ ⎦⎠
+    ⎛                          ⎡  ____     ⎤⎞
+    ⎝[(x₀, -(x - y)⋅(y - z))], ⎣╲╱ x₀  + x₀⎦⎠
 
 However, these optimizations can be very slow for large expressions. Moreover,
 if speed is a concern, one can pass the option ``order='none'``. Order of

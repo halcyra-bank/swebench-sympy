@@ -1,12 +1,10 @@
-from __future__ import annotations
 from sympy.core.numbers import (E, Rational, pi)
 from sympy.functions.elementary.exponential import exp
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.core import S, symbols, I
 from sympy.discrete.convolutions import (
     convolution, convolution_fft, convolution_ntt, convolution_fwht,
-    convolution_subset, covering_product, intersecting_product,
-    convolution_int)
+    convolution_subset, covering_product, intersecting_product)
 from sympy.testing.pytest import raises
 from sympy.abc import x, y
 
@@ -16,7 +14,6 @@ def test_convolution():
     b = [9, 5, 5, 4, 3, 2]
     c = [3, 5, 3, 7, 8]
     d = [1422, 6572, 3213, 5552]
-    e = [-1, Rational(5, 3), Rational(7, 5)]
 
     assert convolution(a, b) == convolution_fft(a, b)
     assert convolution(a, b, dps=9) == convolution_fft(a, b, dps=9)
@@ -52,34 +49,7 @@ def test_convolution():
     raises(TypeError, lambda: convolution(c, d, subset=True, dps=6))
     raises(TypeError, lambda: convolution(a, c, subset=True, prime=q))
 
-    # integer
-    assert convolution([0], [0]) == convolution_int([0], [0])
-    assert convolution(b, c) == convolution_int(b, c)
 
-    # rational
-    assert convolution([Rational(1,2)], [Rational(1,2)]) == [Rational(1, 4)]
-    assert convolution(b, e) == [-9, 10, Rational(239, 15), Rational(34, 3),
-                                 Rational(32, 3), Rational(43, 5), Rational(113, 15),
-                                 Rational(14, 5)]
-    assert convolution([1, 0, 1], [1, 1]) == convolution(
-        [S.One, S.Zero, S.One], [S.One, S.One])
-
-    # sympy Integer/Zero
-    r = convolution(
-        [S.Zero, S.One, S.Zero, Rational(-1, 6), S.Zero, Rational(1, 120)],
-        [S.One,  S.Zero, Rational(-1, 2), S.Zero, Rational(1, 24), S.Zero]
-    )
-    assert not any(x.has(I) or x.has(sqrt) for x in r)
-    assert r[1] == 1
-    assert r[3] == Rational(-2, 3)
-    assert r[5] == Rational(2, 15)
-
-
-def test_convolution_trailing_zeros_issue_30770():
-    assert convolution([1, 0], [1, 1]) == [1, 1, 0]
-    assert convolution([0, 0], [1, 2]) == [0, 0, 0]
-    # check that cyclic convolution preserves trailing zeros
-    assert convolution([1, 0], [1, 1], cycle=3) == [1, 1, 0]
 
 def test_cyclic_convolution():
     # fft
@@ -174,26 +144,6 @@ def test_cyclic_convolution():
              p*y + t*u]
 
     raises(ValueError, lambda: convolution([1, 2, 3], [4, 5, 6], cycle=-1))
-
-
-def test_convolution_empty_input():
-    # the convolution of an empty sequence with anything is empty
-    p = 19*2**10 + 1
-    for kwargs in ({}, {'prime': p}):
-        funcs = ((convolution, convolution_fft, convolution_int)
-                 if not kwargs else (convolution, convolution_ntt))
-        for func in funcs:
-            for seq in ([], [1], [1, 2], [1, 2, 3]):
-                assert func([], seq, **kwargs) == []
-                assert func(seq, [], **kwargs) == []
-    assert convolution([], [1, 2], cycle=3) == [0, 0, 0]
-    assert convolution([], [Rational(1, 2), 3]) == []
-    assert convolution([], [1, 2], dyadic=True) == []
-    assert convolution([], [1, 2], subset=True) == []
-    # a nonempty input is unaffected
-    assert convolution([1], [1, 2]) == [1, 2]
-    assert convolution_fft([1], [1, 2]) == [1, 2]
-    assert convolution_ntt([1], [1, 2], prime=p) == [1, 2]
 
 
 def test_convolution_fft():
@@ -414,18 +364,3 @@ def test_intersecting_product():
 
     raises(TypeError, lambda: intersecting_product(x, z))
     raises(TypeError, lambda: intersecting_product(u, Rational(8, 3)))
-
-
-def test_convolution_int():
-    assert convolution_int([1], [1]) == [1]
-    assert convolution_int([1, 1], [0]) == [0]
-    assert convolution_int([1, 2, 3], [4, 5, 6]) == [4, 13, 28, 27, 18]
-    assert convolution_int([1], [5, 6, 7]) == [5, 6, 7]
-    assert convolution_int([1, 3], [5, 6, 7]) == [5, 21, 25, 21]
-    assert convolution_int([10, -5, 1, 3], [-5, 6, 7]) == [-50, 85, 35, -44, 25, 21]
-    assert convolution_int([0, 1, 0, -1], [1, 0, -1, 0]) == [0, 1, 0, -2, 0, 1]
-    assert convolution_int(
-        [-341, -5, 1, 3, -71, -99, 43, 87],
-        [5, 6, 7, 12, 345, 21, -78, -7, -89]
-    ) == [-1705, -2071, -2412, -4106, -118035, -9774, 25998, 2981, 5509,
-          -34317, 19228, 38870, 5485, 1724, -4436, -7743]

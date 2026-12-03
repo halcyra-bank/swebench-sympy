@@ -18,13 +18,12 @@ e.g. "Integer(1)", parse it, dump it and you'll see that you need to do
 to bother with lineno and col_offset, just call fix_missing_locations()
 before returning the node.
 """
-from __future__ import annotations
 
 from sympy.core.basic import Basic
 from sympy.core.sympify import SympifyError
 
 from ast import parse, NodeTransformer, Call, Name, Load, \
-    fix_missing_locations, Constant, Tuple
+    fix_missing_locations, Str, Tuple
 
 class Transform(NodeTransformer):
 
@@ -33,11 +32,11 @@ class Transform(NodeTransformer):
         self.local_dict = local_dict
         self.global_dict = global_dict
 
-    def visit_Constant(self, node):
-        if isinstance(node.value, int):
+    def visit_Num(self, node):
+        if isinstance(node.n, int):
             return fix_missing_locations(Call(func=Name('Integer', Load()),
                     args=[node], keywords=[]))
-        elif isinstance(node.value, float):
+        elif isinstance(node.n, float):
             return fix_missing_locations(Call(func=Name('Float', Load()),
                     args=[node], keywords=[]))
         return node
@@ -53,7 +52,7 @@ class Transform(NodeTransformer):
         elif node.id in ['True', 'False']:
             return node
         return fix_missing_locations(Call(func=Name('Symbol', Load()),
-                args=[Constant(node.id)], keywords=[]))
+                args=[Str(node.id)], keywords=[]))
 
     def visit_Lambda(self, node):
         args = [self.visit(arg) for arg in node.args.args]

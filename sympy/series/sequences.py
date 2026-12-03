@@ -1,10 +1,9 @@
-from __future__ import annotations
 from sympy.core.basic import Basic
 from sympy.core.cache import cacheit
 from sympy.core.containers import Tuple
 from sympy.core.decorators import call_highest_priority
 from sympy.core.parameters import global_parameters
-from sympy.core.function import AppliedUndef, expand
+from sympy.core.function import AppliedUndef
 from sympy.core.mul import Mul
 from sympy.core.numbers import Integer
 from sympy.core.relational import Eq
@@ -12,11 +11,12 @@ from sympy.core.singleton import S, Singleton
 from sympy.core.sorting import ordered
 from sympy.core.symbol import Dummy, Symbol, Wild
 from sympy.core.sympify import sympify
-from sympy.matrices import Matrix
 from sympy.polys import lcm, factor
 from sympy.sets.sets import Interval, Intersection
+from sympy.simplify import simplify
 from sympy.tensor.indexed import Idx
 from sympy.utilities.iterables import flatten, is_sequence, iterable
+from sympy.core.function import expand
 
 
 ###############################################################################
@@ -38,7 +38,8 @@ class SeqBase(Basic):
         """
         try:
             start = expr.start
-        except NotImplementedError:
+        except (NotImplementedError,
+                AttributeError, ValueError):
             start = S.Infinity
         return start
 
@@ -331,11 +332,11 @@ class SeqBase(Basic):
         >>> sequence(x+y*(-2)**(-n), (n, 0, oo)).find_linear_recurrence(30)
         [1/2, 1/2]
         >>> sequence(3*5**n + 12).find_linear_recurrence(20,gfvar=x)
-        ([6, -5], (15 - 63*x)/((x - 1)*(5*x - 1)))
+        ([6, -5], 3*(5 - 21*x)/((x - 1)*(5*x - 1)))
         >>> sequence(lucas(n)).find_linear_recurrence(15,gfvar=x)
         ([1, 1], (x - 2)/(x**2 + x - 1))
         """
-        from sympy.simplify import simplify
+        from sympy.matrices import Matrix
         x = [simplify(expand(t)) for t in self[:n]]
         lx = len(x)
         if d is None:
@@ -423,8 +424,7 @@ class SeqExpr(SeqBase):
 
     >>> from sympy.series.sequences import SeqExpr
     >>> from sympy.abc import x
-    >>> from sympy import Tuple
-    >>> s = SeqExpr(Tuple(1, 2, 3), Tuple(x, 0, 10))
+    >>> s = SeqExpr((1, 2, 3), (x, 0, 10))
     >>> s.gen
     (1, 2, 3)
     >>> s.interval
@@ -571,68 +571,36 @@ class SeqPer(SeqExpr):
     def _add(self, other):
         """See docstring of SeqBase._add"""
         if isinstance(other, SeqPer):
-            return self._combine_periodic(other, lambda a, b: a + b)
+            per1, lper1 = self.periodical, self.period
+            per2, lper2 = other.periodical, other.period
+
+            per_length = lcm(lper1, lper2)
+
+            new_per = []
+            for x in range(per_length):
+                ele1 = per1[x % lper1]
+                ele2 = per2[x % lper2]
+                new_per.append(ele1 + ele2)
+
+            start, stop = self._intersect_interval(other)
+            return SeqPer(new_per, (self.variables[0], start, stop))
 
     def _mul(self, other):
         """See docstring of SeqBase._mul"""
         if isinstance(other, SeqPer):
-            return self._combine_periodic(other, lambda a, b: a * b)
+            per1, lper1 = self.periodical, self.period
+            per2, lper2 = other.periodical, other.period
 
-    def _combine_periodic(self, other, op):
-        per1, lper1 = self.periodical, self.period
-        per2, lper2 = other.periodical, other.period
+            per_length = lcm(lper1, lper2)
 
-        per_length = int(lcm(lper1, lper2))
+            new_per = []
+            for x in range(per_length):
+                ele1 = per1[x % lper1]
+                ele2 = per2[x % lper2]
+                new_per.append(ele1 * ele2)
 
-        start, stop = self._intersect_interval(other)
-        align_to_stop = start is S.NegativeInfinity
-
-        def _as_int(expr):
-            expr = sympify(expr)
-            if expr in (S.Infinity, S.NegativeInfinity):
-                return None
-            if expr.is_integer is not True:
-                return None
-            try:
-                return int(expr)
-            except (TypeError, ValueError):
-                return None
-
-        def _shift(seq):
-            if align_to_stop:
-                if seq.start is S.NegativeInfinity:
-                    shift_expr = seq.stop - stop
-                    direction = 1
-                else:
-                    shift_expr = stop - seq.start
-                    direction = -1
-            else:
-                if seq.start is S.NegativeInfinity:
-                    shift_expr = seq.stop - start
-                    direction = -1
-                else:
-                    shift_expr = start - seq.start
-                    direction = 1
-            shift_int = _as_int(shift_expr)
-            return shift_int, direction
-
-        shift1, dir1 = _shift(self)
-        shift2, dir2 = _shift(other)
-        if shift1 is None or shift2 is None:
-            return None
-
-        v1 = self.variables[0]
-        v2 = other.variables[0]
-        if v1 != v2:
-            per2 = [p.subs(v2, v1) for p in per2]
-
-        new_per = []
-        for x in range(per_length):
-            idx1 = (shift1 + dir1*x) % lper1
-            idx2 = (shift2 + dir2*x) % lper2
-            new_per.append(op(per1[idx1], per2[idx2]))
-
-        return SeqPer(new_per, (v1, start, stop))
+            start, stop = self._intersect_interval(other)
+            return SeqPer(new_per, (self.variables[0], start, stop))
 
     def coeff_mul(self, coeff):
         """See docstring of SeqBase.coeff_mul"""
@@ -929,7 +897,7 @@ class RecursiveSeq(SeqBase):
     @property
     def interval(self):
         """Interval on which sequence is defined."""
-        return Interval(self.start, S.Infinity)
+        return (self.start, S.Infinity)
 
     def _eval_coeff(self, index):
         if index - self.start < len(self.cache):
