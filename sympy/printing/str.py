@@ -6,6 +6,7 @@ from __future__ import print_function, division
 
 from sympy.core import S, Rational, Pow, Basic, Mul
 from sympy.core.mul import _keep_coeff
+from sympy.core.function import _coeff_isneg
 from .printer import Printer
 from sympy.printing.precedence import precedence, PRECEDENCE
 
@@ -312,8 +313,29 @@ class StrPrinter(Printer):
             for arg in expr.args])
 
     def _print_MatAdd(self, expr):
-        return ' + '.join([self.parenthesize(arg, precedence(expr))
-            for arg in expr.args])
+        # MatAdd represents subtraction internally as addition with negative
+        # scalar coefficients (e.g. A - B -> A + (-1)*B). Print using +/-.
+        terms = list(expr.args)
+        PREC = precedence(expr)
+        l = []
+        for term in terms:
+            coeff, mat = term.as_coeff_mmul()
+            coeff = S(coeff)
+            if _coeff_isneg(coeff):
+                sign = "-"
+                coeff = -coeff
+            else:
+                sign = "+"
+            texpr = mat if coeff == 1 else coeff*mat
+            t = self._print(texpr)
+            if precedence(texpr) < PREC:
+                l.extend([sign, "(%s)" % t])
+            else:
+                l.extend([sign, t])
+        sign = l.pop(0)
+        if sign == '+':
+            sign = ""
+        return sign + ' '.join(l)
 
     def _print_NaN(self, expr):
         return 'nan'
