@@ -4040,9 +4040,22 @@ class Poly(Expr):
     @_sympifyit('g', NotImplemented)
     def __mul__(f, g):
         if not g.is_Poly:
-            try:
-                g = f.__class__(g, *f.gens)
-            except PolynomialError:
+            # If g is a symbol or a number, try to create a Poly with the same generators
+            if g.is_Symbol or g.is_Number or g.is_Rational or g.is_Mul or g.is_Add or g.is_Constant or isinstance(g, S.Integer):
+                try:
+                    # First try to create a Poly with the same generators as f
+                    g_poly = f.__class__(g, *f.gens)
+                    return f.mul(g_poly)
+                except PolynomialError:
+                    # If that fails, try to create a Poly with the default generator
+                    try:
+                        g_poly = f.__class__(g)
+                        return f.mul(g_poly)
+                    except PolynomialError:
+                        # If all else fails, fall back to symbolic multiplication
+                        return f.as_expr()*g
+            else:
+                # If g is not a symbol or number, fall back to symbolic multiplication
                 return f.as_expr()*g
 
         return f.mul(g)
@@ -4050,9 +4063,22 @@ class Poly(Expr):
     @_sympifyit('g', NotImplemented)
     def __rmul__(f, g):
         if not g.is_Poly:
-            try:
-                g = f.__class__(g, *f.gens)
-            except PolynomialError:
+            # If g is a symbol or a number, try to create a Poly with the same generators
+            if g.is_Symbol or g.is_Number or g.is_Rational or g.is_Mul or g.is_Add or g.is_Constant or isinstance(g, S.Integer):
+                try:
+                    # First try to create a Poly with the same generators as f
+                    g_poly = f.__class__(g, *f.gens)
+                    return g_poly.mul(f)
+                except PolynomialError:
+                    # If that fails, try to create a Poly with the default generator
+                    try:
+                        g_poly = f.__class__(g)
+                        return g_poly.mul(f)
+                    except PolynomialError:
+                        # If all else fails, fall back to symbolic multiplication
+                        return g*f.as_expr()
+            else:
+                # If g is not a symbol or number, fall back to symbolic multiplication
                 return g*f.as_expr()
 
         return g.mul(f)
