@@ -819,7 +819,39 @@ class PrettyPrinter(Printer):
         return self._print(B.blocks)
 
     def _print_MatAdd(self, expr):
-        return self._print_seq(expr.args, None, None, ' + ')
+        # MatAdd represents subtraction internally as addition with negative
+        # scalar coefficients (e.g. A - B -> A + (-1)*B). Print using +/-.
+        terms = list(expr.args)
+        pforms = []
+
+        def pretty_negative(pform, index):
+            # Prepend a minus sign to a pretty form.
+            if index == 0:
+                pform_neg = '- ' if pform.height() > 1 else '-'
+            else:
+                pform_neg = ' - '
+
+            if (pform.binding > prettyForm.NEG or pform.binding == prettyForm.ADD):
+                p = stringPict(*pform.parens())
+            else:
+                p = pform
+            p = stringPict.next(pform_neg, p)
+            # Lower the binding to NEG so we don't get a + (-b).
+            return prettyForm(binding=prettyForm.NEG, *p)
+
+        for i, term in enumerate(terms):
+            coeff, mat = term.as_coeff_mmul()
+            coeff = S(coeff)
+            if _coeff_isneg(coeff):
+                coeff = -coeff
+                texpr = mat if coeff == 1 else coeff*mat
+                pform = self._print(texpr)
+                pforms.append(pretty_negative(pform, i))
+            else:
+                texpr = mat if coeff == 1 else coeff*mat
+                pforms.append(self._print(texpr))
+
+        return prettyForm.__add__(*pforms)
 
     def _print_MatMul(self, expr):
         args = list(expr.args)

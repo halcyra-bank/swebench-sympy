@@ -1477,8 +1477,29 @@ class LatexPrinter(Printer):
             return r"%s^\dagger" % self._print(mat)
 
     def _print_MatAdd(self, expr):
+        # MatAdd represents subtraction internally as addition with negative
+        # scalar coefficients (e.g. A - B -> A + (-1)*B). Print using +/-.
         terms = list(expr.args)
-        tex = " + ".join(map(self._print, terms))
+
+        tex = ""
+        for i, term in enumerate(terms):
+            coeff, mat = term.as_coeff_mmul()
+            coeff = S(coeff)
+
+            if i == 0:
+                if _coeff_isneg(coeff):
+                    tex += "-"
+                    coeff = -coeff
+            else:
+                if _coeff_isneg(coeff):
+                    tex += " - "
+                    coeff = -coeff
+                else:
+                    tex += " + "
+
+            texpr = mat if coeff == 1 else coeff*mat
+            tex += self._print(texpr)
+
         return tex
 
     def _print_MatMul(self, expr):
