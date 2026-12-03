@@ -1,14 +1,14 @@
-from __future__ import annotations
+from typing import Tuple as tTuple
 
 from sympy.calculus.singularities import is_decreasing
-from sympy.calculus.util import continuous_domain
 from sympy.calculus.accumulationbounds import AccumulationBounds
 from .expr_with_intlimits import ExprWithIntLimits
 from .expr_with_limits import AddWithLimits
 from .gosper import gosper_sum
+from sympy.core.expr import Expr
 from sympy.core.add import Add
 from sympy.core.containers import Tuple
-from sympy.core.function import Derivative, expand, expand_mul
+from sympy.core.function import Derivative, expand
 from sympy.core.mul import Mul
 from sympy.core.numbers import Float, _illegal
 from sympy.core.relational import Eq
@@ -17,30 +17,24 @@ from sympy.core.sorting import ordered
 from sympy.core.symbol import Dummy, Wild, Symbol, symbols
 from sympy.functions.combinatorial.factorials import factorial
 from sympy.functions.combinatorial.numbers import bernoulli, harmonic
-from sympy.functions.elementary.complexes import re
 from sympy.functions.elementary.exponential import exp, log
 from sympy.functions.elementary.piecewise import Piecewise
-from sympy.functions.elementary.trigonometric import tan, sin, cot, csc
+from sympy.functions.elementary.trigonometric import cot, csc
 from sympy.functions.special.hyper import hyper
 from sympy.functions.special.tensor_functions import KroneckerDelta
 from sympy.functions.special.zeta_functions import zeta
 from sympy.integrals.integrals import Integral
-from sympy.logic.boolalg import And, Not
-from sympy.matrices.expressions.special import ZeroMatrix
+from sympy.logic.boolalg import And
 from sympy.polys.partfrac import apart
 from sympy.polys.polyerrors import PolynomialError, PolificationFailed
 from sympy.polys.polytools import parallel_poly_from_expr, Poly, factor
 from sympy.polys.rationaltools import together
 from sympy.series.limitseq import limit_seq
 from sympy.series.order import O
-from sympy.sets.contains import Contains
+from sympy.series.residues import residue
 from sympy.sets.sets import FiniteSet, Interval
 from sympy.utilities.iterables import sift
 import itertools
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
 
 
 class Sum(AddWithLimits, ExprWithIntLimits):
@@ -60,58 +54,44 @@ class Sum(AddWithLimits, ExprWithIntLimits):
     Finite sums
     ===========
 
-    For finite sums (and sums with symbolic limits assumed to be finite), the
-    sum
+    For finite sums (and sums with symbolic limits assumed to be finite) we
+    follow the summation convention described by Karr [1], especially
+    definition 3 of section 1.4. The sum:
 
     .. math::
 
-        S_a^b = \sum_{a \leq i \leq b} f(i)
+        \sum_{m \leq i < n} f(i)
 
-    has *the obvious meaning* for `a \leq b`, namely:
-
-    .. math::
-
-        S_a^b = \sum_{a \leq i \leq b} f(i) = f(a) + f(a+1) + \cdots + f(b-1) + f(b) \quad \mathrm{for} \quad a \leq b
-
-    with the lower and upper limit values `f(a)` and `f(b)` included.
-
-    The convention for summations is built upon a single, elegant objective:
-    for any summation `S_a^b`, the following additivity rule must hold true for
-    all integers `a`, `b` and `c`:
+    has *the obvious meaning* for `m < n`, namely:
 
     .. math::
 
-        S_a^{b-1} + S_b^c = S_a^c
+        \sum_{m \leq i < n} f(i) = f(m) + f(m+1) + \ldots + f(n-2) + f(n-1)
 
-    This property is directly analogous to the additivity rule for definite
-    integrals.  By enforcing this consistency, the convention naturally extends
-    the definition of a sum to cases where the lower bound is not strictly less
-    than the upper bound, i.e. `a \nless b`, resulting in the following
-    generalizations:
+    with the upper limit value `f(n)` excluded. The sum over an empty set is
+    zero if and only if `m = n`:
 
     .. math::
-        S_b^{b-1} = 0 \quad \mbox{because} \quad S_a^{b-1} + S_b^{b-1} = S_a^{b-1}
 
-    and
+        \sum_{m \leq i < n} f(i) = 0  \quad \mathrm{for} \quad  m = n
 
-    .. math::
-        S_a^b = -S_{b+1}^{a-1} \quad \mbox{because} \quad S_a^b + S_{b+1}^{a-1} = S_a^{a-1} = 0
-
-    therefore, in case `a > b`:
+    Finally, for all other sums over empty sets we assume the following
+    definition:
 
     .. math::
-        S_a^b = -S_{b+1}^{a-1} = - \sum_{b + 1 \leq i \leq a - 1} f(i) = - f(b+1) - f(b+2) - \cdots - f(a-1)
 
-    with the lower and upper limit values `f(b)` and `f(a)` excluded.
+        \sum_{m \leq i < n} f(i) = - \sum_{n \leq i < m} f(i)  \quad \mathrm{for} \quad  m > n
 
-    .. note::
+    It is important to note that Karr defines all sums with the upper
+    limit being exclusive. This is in contrast to the usual mathematical notation,
+    but does not affect the summation convention. Indeed we have:
 
-       The closed forms returned by ``Sum.doit()`` and ``summation()`` are
-       guaranteed to be correct only when the series converges. A
-       ``Piecewise`` guard attached to a result is a condition under which the
-       summation routine supplies that formula. It is not a convergence test,
-       and it does not necessarily describe the full convergence domain. The
-       same applies to sums of matrices, which are evaluated entry by entry.
+    .. math::
+
+        \sum_{m \leq i < n} f(i) = \sum_{i = m}^{n - 1} f(i)
+
+    where the difference in notation is intentional to emphasize the meaning,
+    with limits typeset on the top being inclusive.
 
     Examples
     ========
@@ -132,16 +112,6 @@ class Sum(AddWithLimits, ExprWithIntLimits):
     Piecewise((1/(1 - x), Abs(x) < 1), (Sum(x**k, (k, 0, oo)), True))
     >>> Sum(x**k/factorial(k), (k, 0, oo)).doit()
     exp(x)
-
-    An entrywise result can contain finite closed forms even when another
-    entry diverges:
-
-    >>> from sympy import Matrix, Rational
-    >>> A = Matrix([[Rational(1, 2), 0], [0, 2]])
-    >>> Sum(A**n, (n, 0, oo)).doit()
-    Matrix([
-    [2,  0],
-    [0, oo]])
 
     Here are examples to do summation with symbolic indices.  You
     can use either Function of IndexedBase classes:
@@ -195,16 +165,16 @@ class Sum(AddWithLimits, ExprWithIntLimits):
 
     .. [1] Michael Karr, "Summation in Finite Terms", Journal of the ACM,
            Volume 28 Issue 2, April 1981, Pages 305-350
-           https://dl.acm.org/doi/10.1145/322248.322255
+           http://dl.acm.org/citation.cfm?doid=322248.322255
     .. [2] https://en.wikipedia.org/wiki/Summation#Capital-sigma_notation
     .. [3] https://en.wikipedia.org/wiki/Empty_sum
     """
 
     __slots__ = ()
 
-    limits: tuple[tuple[Symbol, Expr, Expr]]
+    limits: tTuple[tTuple[Symbol, Expr, Expr]]
 
-    def __new__(cls, function, *symbols, **assumptions) -> Sum:
+    def __new__(cls, function, *symbols, **assumptions):
         obj = AddWithLimits.__new__(cls, function, *symbols, **assumptions)
         if not hasattr(obj, 'limits'):
             return obj
@@ -218,10 +188,7 @@ class Sum(AddWithLimits, ExprWithIntLimits):
         # cancel out. This only answers whether the summand is zero; if
         # not then None is returned since we don't analyze whether all
         # terms cancel out.
-        if self.function.is_zero:
-            return True
-
-        if self.has_empty_sequence and not self.function.is_Matrix:
+        if self.function.is_zero or self.has_empty_sequence:
             return True
 
     def _eval_is_extended_real(self):
@@ -270,9 +237,7 @@ class Sum(AddWithLimits, ExprWithIntLimits):
             expanded = self.expand()
             if self != expanded:
                 return expanded.doit()
-            expr = _eval_matrix_sum(self)
-            if expr is not None:
-                return expr
+            return _eval_matrix_sum(self)
 
         for n, limit in enumerate(self.limits):
             i, a, b = limit
@@ -307,23 +272,17 @@ class Sum(AddWithLimits, ExprWithIntLimits):
     def eval_zeta_function(self, f, limits):
         """
         Check whether the function matches with the zeta function.
-
         If it matches, then return a `Piecewise` expression because
         zeta function does not converge unless `s > 1` and `q > 0`
         """
         i, a, b = limits
-        if a.is_comparable and b.is_comparable and a > b:
-            return self.eval_zeta_function(f, (i, b + S.One, a - S.One))
-        if b is not S.Infinity:
-            return
         w, y, z = Wild('w', exclude=[i]), Wild('y', exclude=[i]), Wild('z', exclude=[i])
-        if result := f.match((w * i + y) ** (-z)):
+        result = f.match((w * i + y) ** (-z))
+        if result is not None and b is S.Infinity:
             coeff = 1 / result[w] ** result[z]
             s = result[z]
             q = result[y] / result[w] + a
-            return Piecewise((coeff * zeta(s, q),
-                              And(Not(Contains(-q, S.Naturals0)), re(s) > S.One)),
-                             (self, True))
+            return Piecewise((coeff * zeta(s, q), And(q > 0, s > 1)), (self, True))
 
     def _eval_derivative(self, x):
         """
@@ -373,13 +332,8 @@ class Sum(AddWithLimits, ExprWithIntLimits):
 
     def _eval_simplify(self, **kwargs):
 
-        function = self.function
-
-        if kwargs.get('deep', True):
-            function = function.simplify(**kwargs)
-
         # split the function into adds
-        terms = Add.make_args(expand(function))
+        terms = Add.make_args(expand(self.function))
         s_t = [] # Sum Terms
         o_t = [] # Other Terms
 
@@ -394,7 +348,7 @@ class Sum(AddWithLimits, ExprWithIntLimits):
                     # go through each term
                     if isinstance(subterm, Sum):
                         # if it's a sum, simplify it
-                        out_terms.append(subterm._eval_simplify(**kwargs))
+                        out_terms.append(subterm._eval_simplify())
                     else:
                         # otherwise, add it as is
                         out_terms.append(subterm)
@@ -481,8 +435,8 @@ class Sum(AddWithLimits, ExprWithIntLimits):
         See Also
         ========
 
-        Sum.is_absolutely_convergent
-        sympy.concrete.products.Product.is_convergent
+        Sum.is_absolutely_convergent()
+        sympy.concrete.products.Product.is_convergent()
         """
         p, q, r = symbols('p q r', cls=Wild)
 
@@ -526,9 +480,9 @@ class Sum(AddWithLimits, ExprWithIntLimits):
 
         ###  -------- Divergence test ----------- ###
         try:
-            lim_val = limit_seq(sequence_term, sym)
-            if lim_val is not None and lim_val.is_zero is False:
-                return S.false
+           lim_val = limit_seq(sequence_term, sym)
+           if lim_val is not None and lim_val.is_zero is False:
+               return S.false
         except NotImplementedError:
             pass
 
@@ -576,7 +530,7 @@ class Sum(AddWithLimits, ExprWithIntLimits):
         ratio = combsimp(powsimp(next_sequence_term/sequence_term))
         try:
             lim_ratio = limit_seq(ratio, sym)
-            if lim_ratio is not None and lim_ratio.is_number and lim_ratio is not S.NaN:
+            if lim_ratio is not None and lim_ratio.is_number:
                 if abs(lim_ratio) > 1:
                     return S.false
                 if abs(lim_ratio) < 1:
@@ -613,13 +567,8 @@ class Sum(AddWithLimits, ExprWithIntLimits):
 
         ### ------------- alternating series test ----------- ###
         dict_val = sequence_term.match(S.NegativeOne**(sym + p)*q)
-        if not dict_val[p].has(sym):
-            try:
-                cont_dom = continuous_domain(dict_val[q], sym, interval)
-                if interval.is_subset(cont_dom) and is_decreasing(dict_val[q], interval):
-                    return S.true
-            except NotImplementedError:
-                pass
+        if not dict_val[p].has(sym) and is_decreasing(dict_val[q], interval):
+            return S.true
 
         ### ------------- integral test -------------- ###
         check_interval = None
@@ -629,22 +578,17 @@ class Sum(AddWithLimits, ExprWithIntLimits):
             check_interval = interval
         elif isinstance(maxima, FiniteSet) and maxima.sup.is_number:
             check_interval = Interval(maxima.sup, interval.sup)
-        if check_interval is not None:
-            try:
-                cont_dom = continuous_domain(sequence_term, sym, check_interval)
-                if (check_interval.is_subset(cont_dom) and
-                    (is_decreasing(sequence_term, check_interval) or
-                    is_decreasing(-sequence_term, check_interval))):
-                        integral_val = Integral(
-                            sequence_term, (sym, lower_limit, upper_limit))
-                        try:
-                            integral_val_evaluated = integral_val.doit()
-                            if integral_val_evaluated.is_number:
-                                return S(integral_val_evaluated.is_finite)
-                        except NotImplementedError:
-                            pass
-            except NotImplementedError:
-                pass
+        if (check_interval is not None and
+            (is_decreasing(sequence_term, check_interval) or
+            is_decreasing(-sequence_term, check_interval))):
+                integral_val = Integral(
+                    sequence_term, (sym, lower_limit, upper_limit))
+                try:
+                    integral_val_evaluated = integral_val.doit()
+                    if integral_val_evaluated.is_number:
+                        return S(integral_val_evaluated.is_finite)
+                except NotImplementedError:
+                    pass
 
         ### ----- Dirichlet and bounded times convergent tests ----- ###
         # TODO
@@ -698,15 +642,10 @@ class Sum(AddWithLimits, ExprWithIntLimits):
                     a_n = Mul(*a_tuple)
                     b_n = Mul(*b_set)
 
-                    try:
-                        cont_dom = continuous_domain(a_n, sym, interval)
-                        if interval.is_subset(cont_dom): # Defensive: ensure continuity even though is_decreasing now checks singularities
-                            if is_decreasing(a_n, interval):
-                                dirich = _dirichlet_test(b_n)
-                                if dirich is not None:
-                                    return dirich
-                    except NotImplementedError:
-                        pass
+                    if is_decreasing(a_n, interval):
+                        dirich = _dirichlet_test(b_n)
+                        if dirich is not None:
+                            return dirich
 
                     bc_test = _bounded_convergent_test(a_n, b_n)
                     if bc_test is not None:
@@ -742,7 +681,7 @@ class Sum(AddWithLimits, ExprWithIntLimits):
         See Also
         ========
 
-        Sum.is_convergent
+        Sum.is_convergent()
         """
         return Sum(abs(self.function), self.limits).is_convergent()
 
@@ -765,7 +704,7 @@ class Sum(AddWithLimits, ExprWithIntLimits):
             1.28333333333333
             >>> s, e = Sum(1/k, (k, 2, 5)).euler_maclaurin()
             >>> s
-            -log(2) + log(5) + 7/20
+            -log(2) + 7/20 + log(5)
             >>> from sympy import sstr
             >>> print(sstr((s.evalf(), e.evalf()), full_prec=True))
             (1.26629073187415, 0.0175000000000000)
@@ -913,7 +852,7 @@ class Sum(AddWithLimits, ExprWithIntLimits):
 
         .. [1] Michael Karr, "Summation in Finite Terms", Journal of the ACM,
                Volume 28 Issue 2, April 1981, Pages 305-350
-               https://dl.acm.org/doi/10.1145/322248.322255
+               http://dl.acm.org/citation.cfm?doid=322248.322255
         """
         l_indices = list(indices)
 
@@ -959,16 +898,7 @@ def summation(f, *symbols, **kwargs):
                                   i = a
 
     If it cannot compute the sum, it returns an unevaluated Sum object.
-    Repeated sums can be computed by introducing additional limit tuples.
-
-    .. note::
-
-       The closed forms returned by ``Sum.doit()`` and ``summation()`` are
-       guaranteed to be correct only when the series converges. A
-       ``Piecewise`` guard attached to a result is a condition under which the
-       summation routine supplies that formula. It is not a convergence test,
-       and it does not necessarily describe the full convergence domain. The
-       same applies to sums of matrices, which are evaluated entry by entry.
+    Repeated sums can be computed by introducing additional symbols tuples::
 
     Examples
     ========
@@ -984,13 +914,6 @@ def summation(f, *symbols, **kwargs):
     Sum(log(n)**(-n), (n, 2, oo))
     >>> summation(i, (i, 0, n), (n, 0, m))
     m**3/6 + m**2/2 + m/3
-
-    A condition attached to a closed form is not necessarily a complete
-    convergence condition:
-
-    >>> r = symbols('r')
-    >>> summation(r**n, (n, 0, oo))
-    Piecewise((1/(1 - r), Abs(r) < 1), (Sum(r**n, (n, 0, oo)), True))
 
     >>> from sympy.abc import x
     >>> from sympy import factorial
@@ -1085,8 +1008,6 @@ def eval_sum(f, limits):
         return f*(b - a + 1)
     if a == b:
         return f.subs(i, a)
-    if a.is_comparable and b.is_comparable and a > b:
-        return eval_sum(f, (i, b + S.One, a - S.One))
     if isinstance(f, Piecewise):
         if not any(i in arg.args[1].free_symbols for arg in f.args):
             # Piecewise conditions do not depend on the dummy summation variable,
@@ -1488,7 +1409,7 @@ def eval_sum_residue(f, i_a_b):
     Infinite series of even rational functions.
 
     >>> Sum(1 / (x**2 + 1), (x, 0, oo)).doit()
-    pi/(2*tanh(pi)) + 1/2
+    1/2 + pi/(2*tanh(pi))
 
     Infinite series of alternating even rational functions.
 
@@ -1500,13 +1421,13 @@ def eval_sum_residue(f, i_a_b):
     formula can handle.
 
     >>> Sum(1 / (x**2 + 2*x + 2), (x, -1, oo)).doit()
-    pi/(2*tanh(pi)) + 1/2
+    1/2 + pi/(2*tanh(pi))
     >>> Sum(1 / (x**2 + 4*x + 5), (x, -2, oo)).doit()
-    pi/(2*tanh(pi)) + 1/2
+    1/2 + pi/(2*tanh(pi))
     >>> Sum(1 / (x**2 + 1), (x, 1, oo)).doit()
-    pi/(2*tanh(pi)) - 1/2
+    -1/2 + pi/(2*tanh(pi))
     >>> Sum(1 / (x**2 + 1), (x, 2, oo)).doit()
-    pi/(2*tanh(pi)) - 1
+    -1 + pi/(2*tanh(pi))
 
     References
     ==========
@@ -1519,25 +1440,6 @@ def eval_sum_residue(f, i_a_b):
            https://doi.org/10.1007/978-3-319-94063-2_5
     """
     i, a, b = i_a_b
-
-    # We don't know how to deal with symbolic constants in summand
-    if f.free_symbols - {i}:
-        return None
-
-    if not (a.is_Integer or a in (S.Infinity, S.NegativeInfinity)):
-        return None
-    if not (b.is_Integer or b in (S.Infinity, S.NegativeInfinity)):
-        return None
-
-    # Quick exit heuristic for the sums without infinite bound;
-    # right now the order is arbitrary
-    if not any(x in (S.NegativeInfinity, S.Infinity) for x in (a, b)):
-        return None
-
-    # If lower limit > upper limit: Karr Summation Convention;
-    # now order is canonical
-    if a > b:
-        return -eval_sum_residue(f, (i, b + S.One, a - S.One))
 
     def is_even_function(numer, denom):
         """Test if the rational function is an even function"""
@@ -1570,8 +1472,29 @@ def eval_sum_residue(f, i_a_b):
         shift = - b / a / n
         return shift
 
-    def residues(numer, denom, alternating, poles):
-        return [_get_residue(numer, denom, a, alternating) for a in poles]
+    #Need a dummy symbol with no assumptions set for get_residue_factor
+    z = Dummy('z')
+
+    def get_residue_factor(numer, denom, alternating):
+        residue_factor = (numer.as_expr() / denom.as_expr()).subs(i, z)
+        if not alternating:
+            residue_factor *= cot(S.Pi * z)
+        else:
+            residue_factor *= csc(S.Pi * z)
+        return residue_factor
+
+    # We don't know how to deal with symbolic constants in summand
+    if f.free_symbols - set([i]):
+        return None
+
+    if not (a.is_Integer or a in (S.Infinity, S.NegativeInfinity)):
+        return None
+    if not (b.is_Integer or b in (S.Infinity, S.NegativeInfinity)):
+        return None
+
+    # Quick exit heuristic for the sums which doesn't have infinite range
+    if a != S.NegativeInfinity and b != S.Infinity:
+        return None
 
     match = match_rational(f, i)
     if match:
@@ -1588,51 +1511,44 @@ def eval_sum_residue(f, i_a_b):
     if denom.degree(i) - numer.degree(i) < 2:
         return None
 
-    # handle non-even function with limits (-oo, oo), (-oo, k) or (k, oo)
-
-    both_inf = (a,b) == (S.NegativeInfinity, S.Infinity)
-
-    if not is_even_function(numer, denom):
-        # Try shifting summation and check if the summand can be made
-        # even wrt the origin.
-        # Sum(f(n), (n, a, b)) => Sum(f(n + s), (n, a - s, b - s))
-        shift = get_shift(denom)
-
-        if not shift:
-            return None
-
-        if shift.is_Integer:
-            numer = numer.shift(shift)
-            denom = denom.shift(shift)
-            if not is_even_function(numer, denom):
-                return None
-
-            if alternating:
-                f = S.NegativeOne**i * (S.NegativeOne**shift * numer.as_expr() / denom.as_expr())
-            else:
-                f = numer.as_expr() / denom.as_expr()
-            return eval_sum_residue(f, (i, a-shift, b-shift))
-        elif not both_inf:
-            return None  # can't make a shift that keeps limits integer
-
-    if both_inf:  # even or not
+    if (a, b) == (S.NegativeInfinity, S.Infinity):
         poles = get_poles(denom)
         if poles is None:
             return None
         int_roots, nonint_roots = poles
+
         if int_roots:
             return None
 
-        return -S.Pi * sum(residues(numer, denom, alternating, nonint_roots))
+        residue_factor = get_residue_factor(numer, denom, alternating)
+        residues = [residue(residue_factor, z, root) for root in nonint_roots]
+        return -S.Pi * sum(residues)
 
-    # handle even function with semi-infinite limits
+    if not (a.is_finite and b is S.Infinity):
+        return None
 
-    if a is S.NegativeInfinity:
-        # this is ok for an even function and will be necessary
-        # so the extraneous roots can be handled properly below
-        a, b = -b, -a
+    if not is_even_function(numer, denom):
+        # Try shifting summation and check if the summand can be made
+        # and even function from the origin.
+        # Sum(f(n), (n, a, b)) => Sum(f(n + s), (n, a - s, b - s))
+        shift = get_shift(denom)
 
-    assert a.is_Integer and b is S.Infinity  # even function with limits (k, oo)
+        if not shift.is_Integer:
+            return None
+        if shift == 0:
+            return None
+
+        numer = numer.shift(shift)
+        denom = denom.shift(shift)
+
+        if not is_even_function(numer, denom):
+            return None
+
+        if alternating:
+            f = S.NegativeOne**i * (S.NegativeOne**shift * numer.as_expr() / denom.as_expr())
+        else:
+            f = numer.as_expr() / denom.as_expr()
+        return eval_sum_residue(f, (i, a-shift, b-shift))
 
     poles = get_poles(denom)
     if poles is None:
@@ -1640,10 +1556,11 @@ def eval_sum_residue(f, i_a_b):
     int_roots, nonint_roots = poles
 
     if int_roots:
+        int_roots = [int(root) for root in int_roots]
         int_roots_max = max(int_roots)
         int_roots_min = min(int_roots)
         # Integer valued poles must be next to each other
-        # and also symmetric from origin (because the function is even)
+        # and also symmetric from origin (Because the function is even)
         if not len(int_roots) == int_roots_max - int_roots_min + 1:
             return None
 
@@ -1651,7 +1568,9 @@ def eval_sum_residue(f, i_a_b):
         if a <= max(int_roots):
             return None
 
-    full_sum = -S.Pi * sum(residues(numer, denom, alternating, int_roots + nonint_roots))
+    residue_factor = get_residue_factor(numer, denom, alternating)
+    residues = [residue(residue_factor, z, root) for root in int_roots + nonint_roots]
+    full_sum = -S.Pi * sum(residues)
 
     if not int_roots:
         # Compute Sum(f, (i, 0, oo)) by adding a extraneous evaluation
@@ -1675,66 +1594,13 @@ def eval_sum_residue(f, i_a_b):
     return result
 
 
-def _get_residue(numer: Poly, denom: Poly, a: Expr, alternating: bool) -> Expr:
-    """``Res((cot/csc)(pi*z)*numer(z)/denom(z))`` at ``a``."""
-    #
-    # Helper for eval_sum_residue. Since we know that a is a root of denom, we
-    # can factor out ``(x - a)^p`` from denom exactly using polynomials over
-    # the extension field containing ``a``. This is more efficient and more
-    # robust than the current implementation of ``residue`` which uses a series
-    # expansion.
-    #
-    x = denom.gen
-    z = Dummy("z")
-
-    if (2 * a).is_Integer:
-        # In this case we have to deal with zeros and poles of cot(pi*z) or
-        # csc(pi*z) which complicate the residue calculation. The series
-        # residue function handles rational roots well enough though.
-        from sympy.series.residues import residue
-        if not alternating:
-            return residue(cot(S.Pi*z)*(numer(z)/denom(z)), z, a)
-        else:
-            return residue(csc(S.Pi*z)*(numer(z)/denom(z)), z, a)
-
-    numer = numer.xreplace({x: z})
-    denom = denom.xreplace({x: z})
-    za = Poly(z - a, z, extension=True)
-    za, denom = za.unify(denom)
-
-    # Divide out (z - a)^p from denom
-    # Should this first cancel factors of (z - a) between numer and denom?
-    p = 0
-    q, r = denom.div(za)
-    while r == 0 and denom != 0:
-        denom = q
-        p += 1
-        q, r = denom.div(za)
-
-    assert p > 0, "a is not a pole"
-
-    if not alternating:
-        expr = (1/tan(S.Pi*z))*(numer/denom)
-    else:
-        expr = (1/sin(S.Pi*z))*(numer/denom)
-
-    if p > 1:
-        expr = expr.diff((z, p-1)) / factorial(p - 1)
-
-    expr = expr.xreplace({S.Pi*z: expand_mul(S.Pi*a), z: a})
-
-    return expr
-
-
 def _eval_matrix_sum(expression):
     f = expression.function
-    for limit in expression.limits:
+    for n, limit in enumerate(expression.limits):
         i, a, b = limit
         dif = b - a
-        if dif == -1:
-            return ZeroMatrix(*f.shape)
         if dif.is_Integer:
-            if dif.is_negative:
+            if (dif < 0) == True:
                 a, b = b + 1, a - 1
                 f = -f
 

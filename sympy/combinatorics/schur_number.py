@@ -1,16 +1,15 @@
 """
 The Schur number S(k) is the largest integer n for which the interval [1,n]
-can be partitioned into k sum-free sets.(https://mathworld.wolfram.com/SchurNumber.html)
+can be partitioned into k sum-free sets.(http://mathworld.wolfram.com/SchurNumber.html)
 """
-from __future__ import annotations
 import math
 from sympy.core import S
 from sympy.core.basic import Basic
-from sympy.core.function import DefinedFunction
+from sympy.core.function import Function
 from sympy.core.numbers import Integer
 
 
-class SchurNumber(DefinedFunction):
+class SchurNumber(Function):
     r"""
     This function creates a SchurNumber object
     which is evaluated for `k \le 5` otherwise only

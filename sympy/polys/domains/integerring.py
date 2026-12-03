@@ -1,31 +1,23 @@
 """Implementation of :class:`IntegerRing` class. """
-from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from sympy.external.gmpy import MPZ, HAS_GMPY
 
-from sympy.external.gmpy import MPZ, GROUND_TYPES
-
-from sympy.core.numbers import int_valued
 from sympy.polys.domains.groundtypes import (
     SymPyInteger,
     factorial,
-    gcdex, gcd, lcm, sqrt, is_square, sqrtrem,
+    gcdex, gcd, lcm, sqrt,
 )
 
 from sympy.polys.domains.characteristiczero import CharacteristicZero
 from sympy.polys.domains.ring import Ring
 from sympy.polys.domains.simpledomain import SimpleDomain
-from sympy.polys.domains.conjugatedomain import ConjugateDomain
 from sympy.polys.polyerrors import CoercionFailed
 from sympy.utilities import public
 
 import math
 
-if TYPE_CHECKING:
-    from sympy.polys.domains.cyclotomicfield import CyclotomicField
-
 @public
-class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
+class IntegerRing(Ring, CharacteristicZero, SimpleDomain):
     r"""The domain ``ZZ`` representing the integers `\mathbb{Z}`.
 
     The :py:class:`IntegerRing` class represents the ring of integers as a
@@ -47,6 +39,7 @@ class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
     one = dtype(1)
     tp = type(one)
 
+
     is_IntegerRing = is_ZZ = True
     is_Numerical = True
     is_PID = True
@@ -57,17 +50,6 @@ class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
     def __init__(self):
         """Allow instantiation of this domain. """
 
-    def __eq__(self, other):
-        """Returns ``True`` if two domains are equivalent. """
-        if isinstance(other, IntegerRing):
-            return True
-        else:
-            return NotImplemented
-
-    def __hash__(self):
-        """Compute a hash value for this domain. """
-        return hash('ZZ')
-
     def to_sympy(self, a):
         """Convert ``a`` to a SymPy object. """
         return SymPyInteger(int(a))
@@ -76,7 +58,7 @@ class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
         """Convert SymPy's Integer to ``dtype``. """
         if a.is_Integer:
             return MPZ(a.p)
-        elif int_valued(a):
+        elif a.is_Float and int(a) == a:
             return MPZ(int(a))
         else:
             raise CoercionFailed("expected an integer, got %s" % a)
@@ -131,16 +113,6 @@ class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
         """
         return self.get_field().algebraic_field(*extension, alias=alias)
 
-    def cyclotomic_field(
-        self,
-        n: int,
-        ss: bool = True,
-        alias: str = "zeta",
-        root_index: int = -1,
-    ) -> CyclotomicField:
-        from sympy.polys.domains.cyclotomicfield import CyclotomicField
-        return CyclotomicField(n, ss=ss, alias=alias, root_index=root_index)
-
     def from_AlgebraicField(K1, a, K0):
         """Convert a :py:class:`~.ANP` object to :ref:`ZZ`.
 
@@ -150,7 +122,7 @@ class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
             return K1.convert(a.LC(), K0.dom)
 
     def log(self, a, b):
-        r"""Logarithm of *a* to the base *b*.
+        r"""logarithm of *a* to the base *b*
 
         Parameters
         ==========
@@ -179,15 +151,15 @@ class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
         This function uses ``math.log`` which is based on ``float`` so it will
         fail for large integer arguments.
         """
-        return self.dtype(int(math.log(int(a), b)))
+        return self.dtype(math.log(int(a), b))
 
     def from_FF(K1, a, K0):
         """Convert ``ModularInteger(int)`` to GMPY's ``mpz``. """
-        return MPZ(K0.to_int(a))
+        return MPZ(a.to_int())
 
     def from_FF_python(K1, a, K0):
         """Convert ``ModularInteger(int)`` to GMPY's ``mpz``. """
-        return MPZ(K0.to_int(a))
+        return MPZ(a.to_int())
 
     def from_ZZ(K1, a, K0):
         """Convert Python's ``int`` to GMPY's ``mpz``. """
@@ -209,7 +181,7 @@ class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
 
     def from_FF_gmpy(K1, a, K0):
         """Convert ``ModularInteger(mpz)`` to GMPY's ``mpz``. """
-        return MPZ(K0.to_int(a))
+        return a.to_int()
 
     def from_ZZ_gmpy(K1, a, K0):
         """Convert GMPY's ``mpz`` to GMPY's ``mpz``. """
@@ -225,25 +197,16 @@ class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
         p, q = K0.to_rational(a)
 
         if q == 1:
-            # XXX: If MPZ is flint.fmpz and p is a gmpy2.mpz, then we need
-            # to convert via int because fmpz and mpz do not know about each
-            # other.
-            return MPZ(int(p))
+            return MPZ(p)
 
     def from_GaussianIntegerRing(K1, a, K0):
         if a.y == 0:
             return a.x
 
-    def from_EX(K1, a, K0):
-        """Convert ``Expression`` to GMPY's ``mpz``. """
-        if a.is_Integer:
-            return K1.from_sympy(a)
-
-    def gcdex(self, a: MPZ, b: MPZ) -> tuple[MPZ, MPZ, MPZ]:
+    def gcdex(self, a, b):
         """Compute extended GCD of ``a`` and ``b``. """
         h, s, t = gcdex(a, b)
-        # XXX: This conditional logic should be handled somewhere else.
-        if GROUND_TYPES == 'gmpy':
+        if HAS_GMPY:
             return s, t, h
         else:
             return h, s, t
@@ -260,37 +223,9 @@ class IntegerRing(Ring[MPZ], CharacteristicZero, SimpleDomain, ConjugateDomain):
         """Compute square root of ``a``. """
         return sqrt(a)
 
-    def is_square(self, a):
-        """Return ``True`` if ``a`` is a square.
-
-        Explanation
-        ===========
-        An integer is a square if and only if there exists an integer
-        ``b`` such that ``b * b == a``.
-        """
-        return is_square(a)
-
-    def exsqrt(self, a):
-        """Non-negative square root of ``a`` if ``a`` is a square.
-
-        See also
-        ========
-        is_square
-        """
-        if a < 0:
-            return None
-        root, rem = sqrtrem(a)
-        if rem != 0:
-            return None
-        return root
-
     def factorial(self, a):
         """Compute factorial of ``a``. """
         return factorial(a)
-
-    def conjugate(self, a: MPZ) -> MPZ:
-        """Returns the complex conjugate of ``a``."""
-        return a
 
 
 ZZ = IntegerRing()

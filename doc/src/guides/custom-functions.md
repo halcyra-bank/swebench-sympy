@@ -28,7 +28,7 @@ class, such as {class}`~.Boolean`, {class}`~.MatrixExpr`, {class}`~.Expr`, or
 Before digging into the more advanced functionality for custom functions, we
 should mention two common cases, the case where the function is fully
 symbolic, and the case where the function is fully evaluated. Both of these
-cases have much simpler alternatives than the full mechanisms described in this
+cases have much simpler alternatives than the full mechanisms described in ths
 guide.
 
 (custom-functions-fully-symbolic)=
@@ -357,7 +357,6 @@ avoided.
   function unevaluated in `eval()` and define a [`doit()`
   method](custom-functions-doit) to evaluate it.
 
-(custom-functions-automatic-evaluation)=
 - **Avoid too much automatic evaluation.**
 
   It is recommended to minimize what is evaluated automatically by `eval()`.
@@ -399,8 +398,8 @@ avoided.
   Let's consider an example. Using the identity $\cos(x + y) = \cos(x)\cos(y) - \sin(x)\sin(y)$, we can derive the identity
 
   $$\operatorname{versin}(x + y) =
-  \operatorname{versin}(x) + \operatorname{versin}(y) -
-  \operatorname{versin}(x)\operatorname{versin}(y) + \sin(x)\sin(y).$$
+  \operatorname{versin}(x)\operatorname{versin}(y) -
+  \operatorname{versin}(x) - \operatorname{versin}(y) - \sin(x)\sin(y) + 1.$$
 
   Suppose we decided to automatically expand this in `eval()`:
 
@@ -412,8 +411,8 @@ avoided.
   ...         # !! Not actually a good eval() method !!
   ...         if isinstance(x, Add):
   ...             a, b = x.as_two_terms()
-  ...             return (versin(a) + versin(b) - versin(a)*versin(b)
-  ...                     + sin(a)*sin(b))
+  ...             return (versin(a)*versin(b) - versin(a) - versin(b)
+  ...                     - sin(a)*sin(b) + 1)
   ```
 
   This method recursively splits `Add` terms into two parts and applies the
@@ -422,7 +421,7 @@ avoided.
   ```
   >>> x, y, z = symbols('x y z')
   >>> versin(x + y)
-  sin(x)*sin(y) - versin(x)*versin(y) + versin(x) + versin(y)
+  -sin(x)*sin(y) + versin(x)*versin(y) - versin(x) - versin(y) + 1
   ```
 
   But now it's impossible to represent `versin(x + y)` without it expanding.
@@ -436,8 +435,8 @@ avoided.
   ...         # !! Not actually a good eval() method !!
   ...         if isinstance(x, Add):
   ...             a, b = x.as_two_terms()
-  ...             return (versin(a) + versin(b) - versin(a)*versin(b)
-  ...                     + sin(a)*sin(b))
+  ...             return (versin(a)*versin(b) - versin(a) - versin(b)
+  ...                     - sin(a)*sin(b) + 1)
   ...
   ...     def fdiff(self, argindex=1):
   ...         return sin(self.args[0])
@@ -451,15 +450,15 @@ avoided.
 
   ```
   >>> versin(x + y).diff(x)
-  -sin(x)*versin(y) + sin(x) + sin(y)*cos(x)
+  sin(x)*versin(y) - sin(x) - sin(y)*cos(x)
   ```
 
   And things are even worse than that. Let's try an `Add` with three terms:
 
   ```
   >>> versin(x + y + z)
-  -(sin(y)*sin(z) - versin(y)*versin(z) + versin(y) +
-  versin(z))*versin(x) + sin(x)*sin(y + z) + sin(y)*sin(z) + versin(x) -
+  (-sin(y)*sin(z) + versin(y)*versin(z) - versin(y) - versin(z) +
+  1)*versin(x) - sin(x)*sin(y + z) + sin(y)*sin(z) - versin(x) -
   versin(y)*versin(z) + versin(y) + versin(z)
   ```
 
@@ -686,7 +685,7 @@ nonnegative for nonreal $x$, for example:
 ```py
 >>> from sympy import I
 >>> 1 - cos(pi + I*pi)
-cosh(pi) + 1
+1 + cosh(pi)
 >>> (1 - cos(pi + I*pi)).evalf()
 12.5919532755215
 ```
@@ -896,8 +895,7 @@ To implement rewriting, define a method `_eval_rewrite(self, rule, args,
 
 - `**hints` are additional keyword arguments which may be used to specify the
   behavior of the rewrite. Unknown hints should be ignored as they may be
-  passed to other `_eval_rewrite()` methods. If you recursively call rewrite,
-  you should pass the `**hints` through.
+  passed to other `_eval_rewrite()` methods.
 
 
 The method should return a rewritten expression, using `args` as the
@@ -1341,8 +1339,8 @@ expression separately.
 
 `as_real_imag(self, deep=True, **hints)` should return a 2-tuple containing
 the real part and imaginary part of the function. That is
-`expr.as_real_imag()` returns `(re(expr), im(expr))`, where
-`expr == re(expr) + im(expr)*I`, and `re(expr)` and `im(expr)` are real.
+`expr.as_real_imag()` returns `(re(expr), im(expr))`, where `expr == re(expr)
++ im(expr)*I`, and `re(expr)` and `im(expr)` are real.
 
 If `deep=True`, it should recursively call `as_real_imag(deep=True, **hints)`
 on its arguments. As with [`doit()`](custom-functions-doit) and [the
@@ -1359,7 +1357,7 @@ recursively use the `as_real_imag()` that is already defined for `1 - cos(x)`.
 ...     def as_real_imag(self, deep=True, **hints):
 ...         return (1 - cos(self.args[0])).as_real_imag(deep=deep, **hints)
 >>> versin(x).as_real_imag()
-(1 - cos(re(x))*cosh(im(x)), sin(re(x))*sinh(im(x)))
+(-cos(re(x))*cosh(im(x)) + 1, sin(re(x))*sinh(im(x)))
 ```
 
 Defining `as_real_imag()` also automatically makes {func}`~.expand_complex`

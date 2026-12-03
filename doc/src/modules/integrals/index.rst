@@ -11,7 +11,7 @@ Contents
 ========
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 2
 
-   g-functions.rst
-   integrals.rst
+    g-functions.rst
+    integrals.rst

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.external import import_module
 
 lfortran = import_module('lfortran')
@@ -46,8 +45,8 @@ if lfortran:
     LFortran : Required to parse Fortran source code into ASR
 
 
-    References
-    ==========
+    Refrences
+    =========
 
     .. [1] https://github.com/sympy/sympy/issues
     .. [2] https://gitlab.com/lfortran/lfortran
@@ -100,7 +99,7 @@ if lfortran:
             NotImplementedError() when called for Numeric assignments or Arrays
 
             """
-            # TODO: Arithmetic Assignment
+            # TODO: Arithmatic Assignment
             if isinstance(node.target, asr.Variable):
                 target = node.target
                 value = node.value

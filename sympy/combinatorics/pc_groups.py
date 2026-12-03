@@ -1,5 +1,3 @@
-from __future__ import annotations
-from itertools import pairwise
 from sympy.ntheory.primetest import isprime
 from sympy.combinatorics.perm_groups import PermutationGroup
 from sympy.printing.defaults import DefaultPrinting
@@ -129,7 +127,10 @@ class Collector(DefaultPrinting):
             if re[index[s1]] and (e1 < 0 or e1 > re[index[s1]]-1):
                 return ((s1, e1), )
 
-        for (s1, e1), (s2, e2) in pairwise(array):
+        for i in range(len(array)-1):
+            s1, e1 = array[i]
+            s2, e2 = array[i+1]
+
             if index[s1] > index[s2]:
                 e = 1 if e2 > 0 else -1
                 return ((s1, e1), (s2, e))
@@ -195,7 +196,7 @@ class Collector(DefaultPrinting):
 
         (i, j)
             A tuple containing starting and ending index of ``w``
-            in the given word. If not exists, (-1,-1) is returned.
+            in the given word.
 
         Examples
         ========
@@ -213,9 +214,6 @@ class Collector(DefaultPrinting):
         >>> w = x1**7
         >>> collector.subword_index(word, w)
         (2, 9)
-        >>> w = x1**8
-        >>> collector.subword_index(word, w)
-        (-1, -1)
 
         """
         low = -1
@@ -225,6 +223,8 @@ class Collector(DefaultPrinting):
                 low = i
                 high = i+len(w)
                 break
+        if low == high == -1:
+            return -1, -1
         return low, high
 
     def map_relation(self, w):
@@ -393,11 +393,11 @@ class Collector(DefaultPrinting):
         There are two types of relations used in polycyclic
         presentation.
 
-        * Power relations : Power relators are of the form `x_i^{re_i}`,
+        * ``Power relations`` : Power relators are of the form `x_i^{re_i}`,
           where `i \in \{0, \ldots, \mathrm{len(pcgs)}\}`, ``x`` represents polycyclic
           generator and ``re`` is the corresponding relative order.
 
-        * Conjugate relations : Conjugate relators are of the form `x_j^-1x_ix_j`,
+        * ``Conjugate relations`` : Conjugate relators are of the form `x_j^-1x_ix_j`,
           where `j < i \in \{0, \ldots, \mathrm{len(pcgs)}\}`.
 
         Returns
@@ -455,7 +455,6 @@ class Collector(DefaultPrinting):
         pc_relators = {}
         perm_to_free = {}
         pcgs = self.pcgs
-        dtype = type(free_group.identity)
 
         for gen, s in zip(pcgs, free_group.generators):
             perm_to_free[gen**-1] = s**-1
@@ -474,7 +473,9 @@ class Collector(DefaultPrinting):
             l = G.generator_product(gen**re, original = True)
             l.reverse()
 
-            word = dtype.prod(perm_to_free[g] for g in l)
+            word = free_group.identity
+            for g in l:
+                word = word*perm_to_free[g]
 
             word = self.collected_word(word)
             pc_relators[relation] = word if word else ()
@@ -493,7 +494,9 @@ class Collector(DefaultPrinting):
 
                     l = G.generator_product(gens, original = True)
                     l.reverse()
-                    word = dtype.prod(perm_to_free[g] for g in l)
+                    word = free_group.identity
+                    for g in l:
+                        word = word*perm_to_free[g]
 
                     word = self.collected_word(word)
                     pc_relators[relation] = word if word else ()
@@ -557,8 +560,9 @@ class Collector(DefaultPrinting):
         for sym, g in zip(free_group.generators, self.pcgs):
             perm_to_free[g**-1] = sym**-1
             perm_to_free[g] = sym
-        dtype = type(free_group.identity)
-        w = dtype.prod(perm_to_free[g] for g in gens)
+        w = free_group.identity
+        for g in gens:
+            w = w*perm_to_free[g]
 
         word = self.collected_word(w)
 
@@ -669,7 +673,7 @@ class Collector(DefaultPrinting):
         >>> gens = [G[0], G[1]]
         >>> ipcgs = collector.induced_pcgs(gens)
         >>> [gen.order() for gen in ipcgs]
-        [3, 3]
+        [3]
 
         """
         z = [1]*len(self.pcgs)
@@ -678,11 +682,11 @@ class Collector(DefaultPrinting):
             g = G.pop(0)
             h = self._sift(z, g)
             d = self.depth(h)
-            if d <= len(self.pcgs) and z[d-1] == 1:
+            if d < len(self.pcgs):
                 for gen in z:
                     if gen != 1:
                         G.append(h**-1*gen**-1*h*gen)
-                z[d-1] = h
+                z[d-1] = h;
         z = [gen for gen in z if gen != 1]
         return z
 
@@ -700,6 +704,6 @@ class Collector(DefaultPrinting):
                 h = gen**(-f)*h
                 e[i] = f
                 d = self.depth(h)
-        if h.is_identity:
+        if h == 1:
             return e
         return False

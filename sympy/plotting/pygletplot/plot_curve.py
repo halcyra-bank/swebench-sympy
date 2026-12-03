@@ -1,4 +1,3 @@
-from __future__ import annotations
 import pyglet.gl as pgl
 from sympy.core import S
 from sympy.plotting.pygletplot.plot_mode_base import PlotModeBase
@@ -19,7 +18,7 @@ class PlotCurve(PlotModeBase):
         self._calculating_verts_pos = 0.0
         self._calculating_verts_len = float(self.t_interval.v_len)
 
-        self.verts = []
+        self.verts = list()
         b = self.bounds
         for t in self.t_set:
             try:

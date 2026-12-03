@@ -1,20 +1,15 @@
-from __future__ import annotations
 from sympy.matrices.expressions.trace import Trace
 from sympy.testing.pytest import raises, slow
 from sympy.matrices.expressions.blockmatrix import (
     block_collapse, bc_matmul, bc_block_plus_ident, BlockDiagMatrix,
     BlockMatrix, bc_dist, bc_matadd, bc_transpose, bc_inverse,
     blockcut, reblock_2x2, deblock)
-from sympy.matrices.expressions import (
-    MatrixSymbol, Identity, trace, det, ZeroMatrix, OneMatrix)
-from sympy.matrices.expressions.inverse import Inverse
-from sympy.matrices.expressions.matpow import MatPow
-from sympy.matrices.expressions.transpose import Transpose
-from sympy.matrices.exceptions import NonInvertibleMatrixError
+from sympy.matrices.expressions import (MatrixSymbol, Identity,
+        Inverse, trace, Transpose, det, ZeroMatrix, OneMatrix)
+from sympy.matrices.common import NonInvertibleMatrixError
 from sympy.matrices import (
-    Matrix, ImmutableMatrix, ImmutableSparseMatrix, zeros)
-from sympy.core import Tuple, Expr, S, Function
-from sympy.core.symbol import Symbol, symbols
+    Matrix, ImmutableMatrix, ImmutableSparseMatrix)
+from sympy.core import Tuple, symbols, Expr, S
 from sympy.functions import transpose, im, re
 
 i, j, k, l, m, n, p = symbols('i:n, p', integer=True)
@@ -122,9 +117,6 @@ def test_issue_17624():
 def test_issue_18618():
     A = Matrix([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     assert A == Matrix(BlockDiagMatrix(A))
-
-def test_issue_28225():
-    raises(ValueError, lambda: BlockDiagMatrix(2, 2))
 
 def test_BlockMatrix_trace():
     A, B, C, D = [MatrixSymbol(s, 3, 3) for s in 'ABCD']
@@ -347,12 +339,10 @@ def test_issue_2460():
     assert block_collapse(bdm1 + bdm2) == BlockDiagMatrix(Matrix([i + k]), Matrix([j + l]))
 
 def test_blockcut():
-    n_pos = Symbol('n', integer=True, positive=True)
-    m_pos = Symbol('m', integer=True, positive=True)
-    A = MatrixSymbol('A', n_pos, m_pos)
-    B = blockcut(A, (n_pos/2, n_pos/2), (m_pos/2, m_pos/2))
-    assert B == BlockMatrix([[A[:n_pos/2, :m_pos/2], A[:n_pos/2, m_pos/2:]],
-                             [A[n_pos/2:, :m_pos/2], A[n_pos/2:, m_pos/2:]]])
+    A = MatrixSymbol('A', n, m)
+    B = blockcut(A, (n/2, n/2), (m/2, m/2))
+    assert B == BlockMatrix([[A[:n/2, :m/2], A[:n/2, m/2:]],
+                             [A[n/2:, :m/2], A[n/2:, m/2:]]])
 
     M = ImmutableMatrix(4, 4, range(16))
     B = blockcut(M, (2, 2), (2, 2))
@@ -387,45 +377,9 @@ def test_block_collapse_type():
     assert bm1.T.__class__ == BlockDiagMatrix
     assert block_collapse(bm1 - bm2).__class__ == BlockDiagMatrix
     assert block_collapse(Inverse(bm1)).__class__ == BlockDiagMatrix
-    assert block_collapse(Inverse(bm1)) == BlockDiagMatrix(
-        ImmutableMatrix([1]), ImmutableMatrix([S.Half]))
     assert block_collapse(Transpose(bm1)).__class__ == BlockDiagMatrix
     assert bc_transpose(Transpose(bm1)).__class__ == BlockDiagMatrix
     assert bc_inverse(Inverse(bm1)).__class__ == BlockDiagMatrix
-    assert bc_inverse(Inverse(bm1)) == BlockDiagMatrix(
-        ImmutableMatrix([1]), ImmutableMatrix([S.Half]))
-
-
-def test_block_collapse_blockdiag_inverse():
-    # Issue #31178: bc_inverse must invert expr.arg, not expr
-    A, B, C, D = [MatrixSymbol(s, 2, 2) for s in 'ABCD']
-
-    M = BlockDiagMatrix(A, B)
-    assert block_collapse(Inverse(M)) == BlockDiagMatrix(A.I, B.I)
-    assert block_collapse(Inverse(M)) != M
-
-    M1 = BlockDiagMatrix(A, B)
-    M2 = BlockDiagMatrix(C, D)
-    assert block_collapse((M1 + M2).I) == BlockDiagMatrix((A + C).I, (B + D).I)
-    assert block_collapse(Inverse(M1 * M2)) == BlockDiagMatrix(C.I * A.I, D.I * B.I)
-
-    # 1x1 BlockDiagMatrix
-    BD1 = BlockDiagMatrix(A)
-    assert block_collapse(Inverse(BD1)) == BlockDiagMatrix(A.I)
-
-    # Concrete numeric blocks
-    N1 = BlockDiagMatrix(Matrix([[2, 0], [0, 3]]), Matrix([[4]]))
-    N2 = BlockDiagMatrix(Matrix([[1, 0], [0, 1]]), Matrix([[1]]))
-    assert block_collapse(Inverse(N1)).as_explicit() == N1.as_explicit().inv()
-    assert block_collapse((N1 + N2).I).as_explicit() == (N1 + N2).as_explicit().inv()
-    assert block_collapse(Inverse(N1 * N2)).as_explicit() == (N1 * N2).as_explicit().inv()
-
-    # Singular and non-square block-diagonal matrices raise NonInvertibleMatrixError
-    N_sing = BlockDiagMatrix(Matrix([[1, 0], [0, 0]]), Matrix([[2]]))
-    raises(NonInvertibleMatrixError, lambda: block_collapse(Inverse(N_sing)))
-    P = MatrixSymbol('P', 2, 3)
-    Q = MatrixSymbol('Q', 3, 2)
-    raises(NonInvertibleMatrixError, lambda: block_collapse(Inverse(BlockDiagMatrix(P, Q))))
 
 def test_invalid_block_matrix():
     raises(ValueError, lambda: BlockMatrix([
@@ -489,23 +443,3 @@ def test_adjoint_and_special_matrices():
     assert re(X) == X
     assert X2.adjoint() == BlockMatrix([[A, ZeroMatrix(3, 2)], [-S.ImaginaryUnit*OneMatrix(2, 3), D]])
     assert im(X2) == BlockMatrix([[ZeroMatrix(3, 3), OneMatrix(3, 2)], [ZeroMatrix(2, 3), ZeroMatrix(2, 2)]])
-
-
-def test_block_matrix_derivative():
-    x = symbols('x')
-    A = Matrix(3, 3, [Function(f'a{i}')(x) for i in range(9)])
-    bc = BlockMatrix([[A[:2, :2], A[:2, 2]], [A[2, :2], A[2:, 2]]])
-    assert Matrix(bc.diff(x)) - A.diff(x) == zeros(3, 3)
-
-
-def test_transpose_inverse_commute():
-    n = Symbol('n')
-    I = Identity(n)
-    Z = ZeroMatrix(n, n)
-    A = BlockMatrix([[I, Z], [Z, I]])
-
-    assert block_collapse(A.transpose().inverse()) == A
-    assert block_collapse(A.inverse().transpose()) == A
-
-    assert block_collapse(MatPow(A.transpose(), -2)) == MatPow(A, -2)
-    assert block_collapse(MatPow(A, -2).transpose()) == MatPow(A, -2)

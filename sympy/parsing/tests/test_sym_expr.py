@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.parsing.sym_expr import SymPyExpression
 from sympy.testing.pytest import raises
 from sympy.external import import_module

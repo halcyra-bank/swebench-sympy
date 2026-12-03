@@ -1,14 +1,11 @@
-from __future__ import annotations
 from sympy.core.basic import Basic
 
 new = Basic.__new__
-
 
 def assoc(d, k, v):
     d = d.copy()
     d[k] = v
     return d
-
 
 basic_fns = {'op': type,
              'new': Basic.__new__,

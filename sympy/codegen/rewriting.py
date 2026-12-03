@@ -15,7 +15,7 @@ expressions for this purpose::
     >>> optimize(exp(2*x) - 1 - exp(-33), optims_c99)
     expm1(2*x) - exp(-33)
     >>> optimize(log(3*x + 3), optims_c99)
-    log(3) + log1p(x)
+    log1p(x) + log(3)
     >>> optimize(log(2*x + 3), optims_c99)
     log(2*x + 3)
 
@@ -30,7 +30,6 @@ The ``optims_c99`` imported above is tuple containing the following instances
 
 
 """
-from __future__ import annotations
 from sympy.core.function import expand_log
 from sympy.core.singleton import S
 from sympy.core.symbol import Wild
@@ -44,7 +43,7 @@ from sympy.codegen.matrix_nodes import MatrixSolve
 from sympy.core.expr import UnevaluatedExpr
 from sympy.core.power import Pow
 from sympy.codegen.numpy_nodes import logaddexp, logaddexp2
-from sympy.codegen.scipy_nodes import cosm1, powm1
+from sympy.codegen.scipy_nodes import cosm1
 from sympy.core.mul import Mul
 from sympy.matrices.expressions.matexpr import MatrixSymbol
 from sympy.utilities.iterables import sift
@@ -67,7 +66,7 @@ class Optimization:
         self.priority=priority
 
     def cheapest(self, *args):
-        return min(args, key=self.cost_function)
+        return sorted(args, key=self.cost_function)[0]
 
 
 class ReplaceOptim(Optimization):
@@ -275,7 +274,6 @@ class FuncMinusOneOptim(ReplaceOptim):
 
 expm1_opt = FuncMinusOneOptim(exp, expm1)
 cosm1_opt = FuncMinusOneOptim(cos, cosm1)
-powm1_opt = FuncMinusOneOptim(Pow, powm1)
 
 log1p_opt = ReplaceOptim(
     lambda e: isinstance(e, log),
@@ -355,4 +353,4 @@ optims_c99 = (expm1_opt, log1p_opt, exp2_opt, log2_opt, log2const_opt)
 
 optims_numpy = optims_c99 + (logaddexp_opt, logaddexp2_opt,) + sinc_opts
 
-optims_scipy = (cosm1_opt, powm1_opt)
+optims_scipy = (cosm1_opt,)

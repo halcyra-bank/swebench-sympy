@@ -1,4 +1,3 @@
-from __future__ import annotations
 import pyglet.gl as pgl
 from pyglet import font
 
@@ -35,7 +34,7 @@ class PlotAxes(PlotObject):
             self._render_object = PlotAxesOrdinate(self)
         elif style in ['frame', 'box']:
             self._render_object = PlotAxesFrame(self)
-        elif style == 'none':
+        elif style in ['none']:
             self._render_object = None
         else:
             raise ValueError(("Unrecognized axes style %s.") % (style))

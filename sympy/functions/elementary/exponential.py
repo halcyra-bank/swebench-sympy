@@ -1,28 +1,24 @@
-from __future__ import annotations
 from itertools import product
+from typing import Tuple as tTuple
 
+from sympy.core.expr import Expr
+from sympy.core import sympify
 from sympy.core.add import Add
 from sympy.core.cache import cacheit
-from sympy.core.function import (DefinedFunction, ArgumentIndexError, expand_log,
+from sympy.core.function import (Function, ArgumentIndexError, expand_log,
     expand_mul, FunctionClass, PoleError, expand_multinomial, expand_complex)
 from sympy.core.logic import fuzzy_and, fuzzy_not, fuzzy_or
 from sympy.core.mul import Mul
-from sympy.core.numbers import Integer, Rational, pi, I
+from sympy.core.numbers import Integer, Rational, pi, I, ImaginaryUnit
 from sympy.core.parameters import global_parameters
 from sympy.core.power import Pow
 from sympy.core.singleton import S
 from sympy.core.symbol import Wild, Dummy
-from sympy.core.sympify import sympify
 from sympy.functions.combinatorial.factorials import factorial
 from sympy.functions.elementary.complexes import arg, unpolarify, im, re, Abs
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.ntheory import multiplicity, perfect_power
 from sympy.ntheory.factor_ import factorint
-from typing import TYPE_CHECKING, overload
-
-if TYPE_CHECKING:
-    from typing import Literal
-    from sympy.core.expr import Expr
 
 # NOTE IMPORTANT
 # The series expansion code in this file is an important part of the gruntz
@@ -36,15 +32,10 @@ if TYPE_CHECKING:
 # p.is_positive.]
 
 
-class ExpBase(DefinedFunction):
+class ExpBase(Function):
 
     unbranched = True
     _singularities = (S.ComplexInfinity,)
-
-    if TYPE_CHECKING:
-        @property
-        def args(self) -> tuple[Expr]:
-            ...
 
     @property
     def kind(self):
@@ -72,8 +63,6 @@ class ExpBase(DefinedFunction):
         """
         # this should be the same as Pow.as_numer_denom wrt
         # exponent handling
-        if not self.is_commutative:
-            return self, S.One
         exp = self.exp
         neg_exp = exp.is_negative
         if not neg_exp and not (-exp).is_negative:
@@ -83,7 +72,7 @@ class ExpBase(DefinedFunction):
         return self, S.One
 
     @property
-    def exp(self) -> Expr:
+    def exp(self):
         """
         Returns the exponent of the function.
         """
@@ -249,7 +238,7 @@ class exp(ExpBase, metaclass=ExpMeta):
     See Also
     ========
 
-    sympy.functions.elementary.exponential.log
+    log
     """
 
     def fdiff(self, argindex=1):
@@ -265,11 +254,11 @@ class exp(ExpBase, metaclass=ExpMeta):
         from sympy.assumptions import ask, Q
         arg = self.args[0]
         if arg.is_Mul:
-            Ioo = I*S.Infinity
+            Ioo = S.ImaginaryUnit*S.Infinity
             if arg in [Ioo, -Ioo]:
                 return S.NaN
 
-            coeff = arg.as_coefficient(pi*I)
+            coeff = arg.as_coefficient(S.Pi*S.ImaginaryUnit)
             if coeff:
                 if ask(Q.integer(2*coeff)):
                     if ask(Q.even(coeff)):
@@ -277,14 +266,14 @@ class exp(ExpBase, metaclass=ExpMeta):
                     elif ask(Q.odd(coeff)):
                         return S.NegativeOne
                     elif ask(Q.even(coeff + S.Half)):
-                        return -I
+                        return -S.ImaginaryUnit
                     elif ask(Q.odd(coeff + S.Half)):
-                        return I
+                        return S.ImaginaryUnit
 
     @classmethod
     def eval(cls, arg):
         from sympy.calculus import AccumBounds
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         from sympy.sets.setexpr import SetExpr
         from sympy.simplify.simplify import logcombine
         if isinstance(arg, MatrixBase):
@@ -311,7 +300,7 @@ class exp(ExpBase, metaclass=ExpMeta):
         elif isinstance(arg, SetExpr):
             return arg._eval_func(cls)
         elif arg.is_Mul:
-            coeff = arg.as_coefficient(pi*I)
+            coeff = arg.as_coefficient(S.Pi*S.ImaginaryUnit)
             if coeff:
                 if (2*coeff).is_integer:
                     if coeff.is_even:
@@ -319,15 +308,15 @@ class exp(ExpBase, metaclass=ExpMeta):
                     elif coeff.is_odd:
                         return S.NegativeOne
                     elif (coeff + S.Half).is_even:
-                        return -I
+                        return -S.ImaginaryUnit
                     elif (coeff + S.Half).is_odd:
-                        return I
+                        return S.ImaginaryUnit
                 elif coeff.is_Rational:
                     ncoeff = coeff % 2 # restrict to [0, 2pi)
                     if ncoeff > 1: # restrict to (-pi, pi]
                         ncoeff -= 2
                     if ncoeff != coeff:
-                        return cls(ncoeff*pi*I)
+                        return cls(ncoeff*S.Pi*S.ImaginaryUnit)
 
             # Warning: code in risch.py will be very sensitive to changes
             # in this (see DifferentialExtension).
@@ -347,9 +336,6 @@ class exp(ExpBase, metaclass=ExpMeta):
                         return S.ComplexInfinity
                     if re(terms).is_negative:
                         return S.Zero
-                return None
-
-            if not terms.has(log):
                 return None
 
             coeffs, log_term = [coeff], None
@@ -459,13 +445,13 @@ class exp(ExpBase, metaclass=ExpMeta):
 
         if old is exp and not new.is_Function:
             return new**self.exp._subs(old, new)
-        return super()._eval_subs(old, new)
+        return Function._eval_subs(self, old, new)
 
     def _eval_is_extended_real(self):
         if self.args[0].is_extended_real:
             return True
         elif self.args[0].is_imaginary:
-            arg2 = -S(2) * I * self.args[0] / pi
+            arg2 = -S(2) * S.ImaginaryUnit * self.args[0] / S.Pi
             return arg2.is_even
 
     def _eval_is_complex(self):
@@ -475,19 +461,19 @@ class exp(ExpBase, metaclass=ExpMeta):
         return fuzzy_or(complex_extended_negative(self.args[0]))
 
     def _eval_is_algebraic(self):
-        if (self.exp / pi / I).is_rational:
+        if (self.exp / S.Pi / S.ImaginaryUnit).is_rational:
             return True
         if fuzzy_not(self.exp.is_zero):
             if self.exp.is_algebraic:
                 return False
-            elif (self.exp / pi).is_rational:
+            elif (self.exp / S.Pi).is_rational:
                 return False
 
     def _eval_is_extended_positive(self):
         if self.exp.is_extended_real:
             return self.args[0] is not S.NegativeInfinity
         elif self.exp.is_imaginary:
-            arg2 = -I * self.args[0] / pi
+            arg2 = -S.ImaginaryUnit * self.args[0] / S.Pi
             return arg2.is_even
 
     def _eval_nseries(self, x, n, logx, cdir=0):
@@ -507,10 +493,8 @@ class exp(ExpBase, metaclass=ExpMeta):
             return Order(x**n, x)
         if arg0 is S.Infinity:
             return self
-        if arg0.is_infinite:
-            raise PoleError("Cannot expand %s around 0" % (self))
         # checking for indecisiveness/ sign terms in arg0
-        if any(isinstance(arg, sign) for arg in arg0.args):
+        if any(isinstance(arg, (sign, ImaginaryUnit)) for arg in arg0.args):
             return self
         t = Dummy("t")
         nterms = n
@@ -546,7 +530,7 @@ class exp(ExpBase, metaclass=ExpMeta):
             l.append(g.removeO())
         return Add(*l)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.calculus.util import AccumBounds
         arg = self.args[0].cancel().as_leading_term(x, logx=logx)
         arg0 = arg.subs(x, 0)
@@ -569,11 +553,13 @@ class exp(ExpBase, metaclass=ExpMeta):
 
     def _eval_rewrite_as_sin(self, arg, **kwargs):
         from sympy.functions.elementary.trigonometric import sin
-        return sin(I*arg + pi/2) - I*sin(I*arg)
+        I = S.ImaginaryUnit
+        return sin(I*arg + S.Pi/2) - I*sin(I*arg)
 
     def _eval_rewrite_as_cos(self, arg, **kwargs):
         from sympy.functions.elementary.trigonometric import cos
-        return cos(I*arg) + I*cos(I*arg + pi/2)
+        I = S.ImaginaryUnit
+        return cos(I*arg) + I*cos(I*arg + S.Pi/2)
 
     def _eval_rewrite_as_tanh(self, arg, **kwargs):
         from sympy.functions.elementary.hyperbolic import tanh
@@ -582,11 +568,11 @@ class exp(ExpBase, metaclass=ExpMeta):
     def _eval_rewrite_as_sqrt(self, arg, **kwargs):
         from sympy.functions.elementary.trigonometric import sin, cos
         if arg.is_Mul:
-            coeff = arg.coeff(pi*I)
+            coeff = arg.coeff(S.Pi*S.ImaginaryUnit)
             if coeff and coeff.is_number:
-                cosine, sine = cos(pi*coeff), sin(pi*coeff)
+                cosine, sine = cos(S.Pi*coeff), sin(S.Pi*coeff)
                 if not isinstance(cosine, cos) and not isinstance (sine, sin):
-                    return cosine + I*sine
+                    return cosine + S.ImaginaryUnit*sine
 
     def _eval_rewrite_as_Pow(self, arg, **kwargs):
         if arg.is_Mul:
@@ -601,22 +587,22 @@ def match_real_imag(expr):
 
     ``match_real_imag`` returns a tuple containing the real and imaginary
     parts of expr or ``(None, None)`` if direct matching is not possible. Contrary
-    to :func:`~.re`, :func:`~.im``, and ``as_real_imag()``, this helper will not force things
+    to :func:`~.re()`, :func:`~.im()``, and ``as_real_imag()``, this helper will not force things
     by returning expressions themselves containing ``re()`` or ``im()`` and it
     does not expand its argument either.
 
     """
-    r_, i_ = expr.as_independent(I, as_Add=True)
+    r_, i_ = expr.as_independent(S.ImaginaryUnit, as_Add=True)
     if i_ == 0 and r_.is_real:
         return (r_, i_)
-    i_ = i_.as_coefficient(I)
+    i_ = i_.as_coefficient(S.ImaginaryUnit)
     if i_ and i_.is_real and r_.is_real:
         return (r_, i_)
     else:
         return (None, None) # simpler to check for than None
 
 
-class log(DefinedFunction):
+class log(Function):
     r"""
     The natural logarithm function `\ln(x)` or `\log(x)`.
 
@@ -639,48 +625,18 @@ class log(DefinedFunction):
     >>> log(8, 2)
     3
     >>> log(S(8)/3, 2)
-    3 - log(3)/log(2)
+    -log(3)/log(2) + 3
     >>> log(-1 + I*sqrt(3))
     log(2) + 2*I*pi/3
 
     See Also
     ========
 
-    sympy.functions.elementary.exponential.exp
+    exp
 
     """
 
-    if TYPE_CHECKING:
-
-        @overload
-        def __new__(
-            cls,
-            arg: Expr | complex,
-            base: Expr | complex | None = None,
-            *,
-            evaluate: Literal[False],
-        ) -> log: ...
-        @overload
-        def __new__( # type: ignore[misc]
-            cls,
-            arg: Expr | complex,
-            base: Expr | complex | None = None,
-            *,
-            evaluate: bool = True,
-        ) -> Expr: ...
-
-        def __new__( # type: ignore[misc]
-            cls,
-            arg: Expr | complex,
-            base: Expr | complex | None = None,
-            *,
-            evaluate: bool = True,
-        ) -> Expr:
-            ...
-
-        @property
-        def args(self) -> tuple[Expr]:
-            ...
+    args: tTuple[Expr]
 
     _singularities = (S.Zero, S.ComplexInfinity)
 
@@ -733,7 +689,9 @@ class log(DefinedFunction):
                 return S.ComplexInfinity
             elif arg is S.One:
                 return S.Zero
-            elif arg is S.Infinity or arg is S.NegativeInfinity:
+            elif arg is S.Infinity:
+                return S.Infinity
+            elif arg is S.NegativeInfinity:
                 return S.Infinity
             elif arg is S.NaN:
                 return S.NaN
@@ -742,14 +700,15 @@ class log(DefinedFunction):
 
         if arg.is_Pow and arg.base is S.Exp1 and arg.exp.is_extended_real:
             return arg.exp
+        I = S.ImaginaryUnit
         if isinstance(arg, exp) and arg.exp.is_extended_real:
             return arg.exp
         elif isinstance(arg, exp) and arg.exp.is_number:
             r_, i_ = match_real_imag(arg.exp)
             if i_ and i_.is_comparable:
-                i_ %= 2*pi
-                if i_ > pi:
-                    i_ -= 2*pi
+                i_ %= 2*S.Pi
+                if i_ > S.Pi:
+                    i_ -= 2*S.Pi
                 return r_ + expand_mul(i_ * I, deep=False)
         elif isinstance(arg, exp_polar):
             return unpolarify(arg.exp)
@@ -765,7 +724,7 @@ class log(DefinedFunction):
 
         if arg.is_number:
             if arg.is_negative:
-                return pi * I + cls(-arg)
+                return S.Pi * I + cls(-arg)
             elif arg is S.ComplexInfinity:
                 return S.ComplexInfinity
             elif arg is S.Exp1:
@@ -779,13 +738,15 @@ class log(DefinedFunction):
             coeff = arg.as_coefficient(I)
 
             if coeff is not None:
-                if coeff is S.Infinity or coeff is S.NegativeInfinity:
+                if coeff is S.Infinity:
+                    return S.Infinity
+                elif coeff is S.NegativeInfinity:
                     return S.Infinity
                 elif coeff.is_Rational:
                     if coeff.is_nonnegative:
-                        return pi * I * S.Half + cls(coeff)
+                        return S.Pi * I * S.Half + cls(coeff)
                     else:
-                        return -pi * I * S.Half + cls(-coeff)
+                        return -S.Pi * I * S.Half + cls(-coeff)
 
         if arg.is_number and arg.is_algebraic:
             # Match arg = coeff*(r_ + i_*I) with coeff>0, r_ and i_ real.
@@ -799,27 +760,54 @@ class log(DefinedFunction):
             if coeff.is_real and i_ and i_.is_real and r_.is_real:
                 if r_.is_zero:
                     if i_.is_positive:
-                        return pi * I * S.Half + cls(coeff * i_)
+                        return S.Pi * I * S.Half + cls(coeff * i_)
                     elif i_.is_negative:
-                        return -pi * I * S.Half + cls(coeff * -i_)
+                        return -S.Pi * I * S.Half + cls(coeff * -i_)
                 else:
                     from sympy.simplify import ratsimp
                     # Check for arguments involving rational multiples of pi
                     t = (i_/r_).cancel()
                     t1 = (-t).cancel()
-                    atan_table = _log_atan_table()
+                    atan_table = {
+                        # first quadrant only
+                        sqrt(3): S.Pi/3,
+                        1: S.Pi/4,
+                        sqrt(5 - 2*sqrt(5)): S.Pi/5,
+                        sqrt(2)*sqrt(5 - sqrt(5))/(1 + sqrt(5)): S.Pi/5,
+                        sqrt(5 + 2*sqrt(5)): S.Pi*Rational(2, 5),
+                        sqrt(2)*sqrt(sqrt(5) + 5)/(-1 + sqrt(5)): S.Pi*Rational(2, 5),
+                        sqrt(3)/3: S.Pi/6,
+                        sqrt(2) - 1: S.Pi/8,
+                        sqrt(2 - sqrt(2))/sqrt(sqrt(2) + 2): S.Pi/8,
+                        sqrt(2) + 1: S.Pi*Rational(3, 8),
+                        sqrt(sqrt(2) + 2)/sqrt(2 - sqrt(2)): S.Pi*Rational(3, 8),
+                        sqrt(1 - 2*sqrt(5)/5): S.Pi/10,
+                        (-sqrt(2) + sqrt(10))/(2*sqrt(sqrt(5) + 5)): S.Pi/10,
+                        sqrt(1 + 2*sqrt(5)/5): S.Pi*Rational(3, 10),
+                        (sqrt(2) + sqrt(10))/(2*sqrt(5 - sqrt(5))): S.Pi*Rational(3, 10),
+                        2 - sqrt(3): S.Pi/12,
+                        (-1 + sqrt(3))/(1 + sqrt(3)): S.Pi/12,
+                        2 + sqrt(3): S.Pi*Rational(5, 12),
+                        (1 + sqrt(3))/(-1 + sqrt(3)): S.Pi*Rational(5, 12)
+                    }
                     if t in atan_table:
                         modulus = ratsimp(coeff * Abs(arg_))
                         if r_.is_positive:
                             return cls(modulus) + I * atan_table[t]
                         else:
-                            return cls(modulus) + I * (atan_table[t] - pi)
+                            return cls(modulus) + I * (atan_table[t] - S.Pi)
                     elif t1 in atan_table:
                         modulus = ratsimp(coeff * Abs(arg_))
                         if r_.is_positive:
                             return cls(modulus) + I * (-atan_table[t1])
                         else:
-                            return cls(modulus) + I * (pi - atan_table[t1])
+                            return cls(modulus) + I * (S.Pi - atan_table[t1])
+
+    def as_base_exp(self):
+        """
+        Returns this function in the form (base, exponent).
+        """
+        return self, S.One
 
     @staticmethod
     @cacheit
@@ -969,7 +957,9 @@ class log(DefinedFunction):
 
     def _eval_is_finite(self):
         arg = self.args[0]
-        return fuzzy_and([arg.is_finite, fuzzy_not(arg.is_zero)])
+        if arg.is_zero:
+            return False
+        return arg.is_finite
 
     def _eval_is_extended_positive(self):
         return (self.args[0] - 1).is_extended_positive
@@ -1031,7 +1021,7 @@ class log(DefinedFunction):
             except ValueError:
                 a, b = s.removeO().as_leading_term(t, cdir=1), S.Zero
 
-        p = (z/(a*t**b) - 1).cancel()._eval_nseries(t, n=n, logx=logx, cdir=1)
+        p = (z/(a*t**b) - 1)._eval_nseries(t, n=n, logx=logx, cdir=1)
         if p.has(exp):
             p = logcombine(p)
         if isinstance(p, Order):
@@ -1042,9 +1032,9 @@ class log(DefinedFunction):
         if not d.is_positive:
             res = log(a) - b*log(cdir) + b*logx
             _res = res
-            logflags = {"deep": True, "log": True, "mul": False, "power_exp": False,
-                "power_base": False, "multinomial": False, "basic": False, "force": True,
-                "factor": False}
+            logflags = dict(deep=True, log=True, mul=False, power_exp=False,
+                power_base=False, multinomial=False, basic=False, force=True,
+                factor=False)
             expr = self.expand(**logflags)
             if (not a.could_extract_minus_sign() and
                 logx.could_extract_minus_sign()):
@@ -1076,13 +1066,14 @@ class log(DefinedFunction):
         while k*d < n:
             coeff = -S.NegativeOne**k/k
             for ex in pk:
-                terms[ex] = terms.get(ex, S.Zero) + coeff*pk[ex]
+                _ = terms.get(ex, S.Zero) + coeff*pk[ex]
+                terms[ex] = _.nsimplify()
             pk = mul(pk, pterms)
             k += S.One
 
         res = log(a) - b*log(cdir) + b*logx
         for ex in terms:
-            res += terms[ex].cancel()*t**(ex)
+            res += terms[ex]*t**(ex)
 
         if a.is_negative and im(z) != 0:
             from sympy.functions.special.delta_functions import Heaviside
@@ -1091,12 +1082,12 @@ class log(DefinedFunction):
                     break
             if i < 5:
                 coeff, _ = term.as_coeff_exponent(t)
-                res += -2*I*pi*Heaviside(-im(coeff), 0)
+                res += -2*I*S.Pi*Heaviside(-im(coeff), 0)
 
         res = res.subs(t, x/cdir)
         return res + Order(x**n, x)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         # NOTE
         # Refer https://github.com/sympy/sympy/pull/23592 for more information
         # on each of the following steps involved in this method.
@@ -1137,16 +1128,11 @@ class log(DefinedFunction):
                     break
             if i < 5:
                 coeff, _ = term.as_coeff_exponent(t)
-                res += -2*I*pi*Heaviside(-im(coeff), 0)
+                res += -2*I*S.Pi*Heaviside(-im(coeff), 0)
         return res
 
-    def _eval_derivative_n_times(self, s, n):
-        if self.args[0] == s and n.is_integer and n.is_positive:
-            return S.NegativeOne**(n-1) * factorial(n - 1) / s**n
-        return super()._eval_derivative_n_times(s, n)
 
-
-class LambertW(DefinedFunction):
+class LambertW(Function):
     r"""
     The Lambert W function $W(z)$ is defined as the inverse
     function of $w \exp(w)$ [1]_.
@@ -1201,19 +1187,21 @@ class LambertW(DefinedFunction):
                 return -log(2)
             if x == 2*log(2):
                 return log(2)
-            if x == -pi/2:
-                return I*pi/2
+            if x == -S.Pi/2:
+                return S.ImaginaryUnit*S.Pi/2
             if x == exp(1 + S.Exp1):
                 return S.Exp1
             if x is S.Infinity:
                 return S.Infinity
+            if x.is_zero:
+                return S.Zero
 
         if fuzzy_not(k.is_zero):
             if x.is_zero:
                 return S.NegativeInfinity
         if k is S.NegativeOne:
-            if x == -pi/2:
-                return -I*pi/2
+            if x == -S.Pi/2:
+                return -S.ImaginaryUnit*S.Pi/2
             elif x == -1/S.Exp1:
                 return S.NegativeOne
             elif x == -2*exp(-2):
@@ -1266,7 +1254,7 @@ class LambertW(DefinedFunction):
         else:
             return s.is_algebraic
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         if len(self.args) == 1:
             arg = self.args[0]
             arg0 = arg.subs(x, 0).cancel()
@@ -1279,7 +1267,7 @@ class LambertW(DefinedFunction):
             from sympy.functions.elementary.integers import ceiling
             from sympy.series.order import Order
             arg = self.args[0].nseries(x, n=n, logx=logx)
-            lt = arg.as_leading_term(x, logx=logx)
+            lt = arg.compute_leading_term(x, logx=logx)
             lte = 1
             if lt.is_Pow:
                 lte = lt.exp
@@ -1299,29 +1287,3 @@ class LambertW(DefinedFunction):
             return x.is_zero
         else:
             return fuzzy_and([x.is_zero, self.args[1].is_zero])
-
-
-@cacheit
-def _log_atan_table():
-    return {
-        # first quadrant only
-        sqrt(3): pi / 3,
-        1: pi / 4,
-        sqrt(5 - 2 * sqrt(5)): pi / 5,
-        sqrt(2) * sqrt(5 - sqrt(5)) / (1 + sqrt(5)): pi / 5,
-        sqrt(5 + 2 * sqrt(5)): pi * Rational(2, 5),
-        sqrt(2) * sqrt(sqrt(5) + 5) / (-1 + sqrt(5)): pi * Rational(2, 5),
-        sqrt(3) / 3: pi / 6,
-        sqrt(2) - 1: pi / 8,
-        sqrt(2 - sqrt(2)) / sqrt(sqrt(2) + 2): pi / 8,
-        sqrt(2) + 1: pi * Rational(3, 8),
-        sqrt(sqrt(2) + 2) / sqrt(2 - sqrt(2)): pi * Rational(3, 8),
-        sqrt(1 - 2 * sqrt(5) / 5): pi / 10,
-        (-sqrt(2) + sqrt(10)) / (2 * sqrt(sqrt(5) + 5)): pi / 10,
-        sqrt(1 + 2 * sqrt(5) / 5): pi * Rational(3, 10),
-        (sqrt(2) + sqrt(10)) / (2 * sqrt(5 - sqrt(5))): pi * Rational(3, 10),
-        2 - sqrt(3): pi / 12,
-        (-1 + sqrt(3)) / (1 + sqrt(3)): pi / 12,
-        2 + sqrt(3): pi * Rational(5, 12),
-        (1 + sqrt(3)) / (-1 + sqrt(3)): pi * Rational(5, 12)
-    }

@@ -1,13 +1,12 @@
 """ This module contains the Mathieu functions.
 """
-from __future__ import annotations
 
-from sympy.core.function import DefinedFunction, ArgumentIndexError
+from sympy.core.function import Function, ArgumentIndexError
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.trigonometric import sin, cos
 
 
-class MathieuBase(DefinedFunction):
+class MathieuBase(Function):
     """
     Abstract base class for Mathieu functions.
 
@@ -62,9 +61,9 @@ class mathieus(MathieuBase):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Mathieu_function
-    .. [2] https://dlmf.nist.gov/28
-    .. [3] https://mathworld.wolfram.com/MathieuFunction.html
-    .. [4] https://functions.wolfram.com/MathieuandSpheroidalFunctions/MathieuS/
+    .. [2] http://dlmf.nist.gov/28
+    .. [3] http://mathworld.wolfram.com/MathieuBase.html
+    .. [4] http://functions.wolfram.com/MathieuandSpheroidalFunctions/MathieuS/
 
     """
 
@@ -124,9 +123,9 @@ class mathieuc(MathieuBase):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Mathieu_function
-    .. [2] https://dlmf.nist.gov/28
-    .. [3] https://mathworld.wolfram.com/MathieuFunction.html
-    .. [4] https://functions.wolfram.com/MathieuandSpheroidalFunctions/MathieuC/
+    .. [2] http://dlmf.nist.gov/28
+    .. [3] http://mathworld.wolfram.com/MathieuBase.html
+    .. [4] http://functions.wolfram.com/MathieuandSpheroidalFunctions/MathieuC/
 
     """
 
@@ -173,7 +172,7 @@ class mathieusprime(MathieuBase):
     sqrt(a)*cos(sqrt(a)*z)
 
     >>> diff(mathieusprime(a, q, z), z)
-    (2*q*cos(2*z) - a)*mathieus(a, q, z)
+    (-a + 2*q*cos(2*z))*mathieus(a, q, z)
 
     See Also
     ========
@@ -186,9 +185,9 @@ class mathieusprime(MathieuBase):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Mathieu_function
-    .. [2] https://dlmf.nist.gov/28
-    .. [3] https://mathworld.wolfram.com/MathieuFunction.html
-    .. [4] https://functions.wolfram.com/MathieuandSpheroidalFunctions/MathieuSPrime/
+    .. [2] http://dlmf.nist.gov/28
+    .. [3] http://mathworld.wolfram.com/MathieuBase.html
+    .. [4] http://functions.wolfram.com/MathieuandSpheroidalFunctions/MathieuSPrime/
 
     """
 
@@ -235,7 +234,7 @@ class mathieucprime(MathieuBase):
     -sqrt(a)*sin(sqrt(a)*z)
 
     >>> diff(mathieucprime(a, q, z), z)
-    (2*q*cos(2*z) - a)*mathieuc(a, q, z)
+    (-a + 2*q*cos(2*z))*mathieuc(a, q, z)
 
     See Also
     ========
@@ -248,9 +247,9 @@ class mathieucprime(MathieuBase):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Mathieu_function
-    .. [2] https://dlmf.nist.gov/28
-    .. [3] https://mathworld.wolfram.com/MathieuFunction.html
-    .. [4] https://functions.wolfram.com/MathieuandSpheroidalFunctions/MathieuCPrime/
+    .. [2] http://dlmf.nist.gov/28
+    .. [3] http://mathworld.wolfram.com/MathieuBase.html
+    .. [4] http://functions.wolfram.com/MathieuandSpheroidalFunctions/MathieuCPrime/
 
     """
 

@@ -1,5 +1,4 @@
 """ A module which handles Matrix Expressions """
-from __future__ import annotations
 
 from .slice import MatrixSlice
 from .blockmatrix import BlockMatrix, BlockDiagMatrix, block_collapse, blockcut
@@ -14,14 +13,13 @@ from .trace import Trace, trace
 from .determinant import Determinant, det, Permanent, per
 from .transpose import Transpose
 from .adjoint import Adjoint
-from .conjugate import Conjugate
 from .hadamard import hadamard_product, HadamardProduct, hadamard_power, HadamardPower
 from .diagonal import DiagonalMatrix, DiagonalOf, DiagMatrix, diagonalize_vector
 from .dotproduct import DotProduct
 from .kronecker import kronecker_product, KroneckerProduct, combine_kronecker
 from .permutation import PermutationMatrix, MatrixPermute
 from .sets import MatrixSet
-from .special import ZeroMatrix, Identity, OneMatrix, MatrixUnit
+from .special import ZeroMatrix, Identity, OneMatrix
 
 __all__ = [
     'MatrixSlice',
@@ -36,7 +34,6 @@ __all__ = [
     'MatAdd',
 
     'Identity', 'MatrixExpr', 'MatrixSymbol', 'ZeroMatrix', 'OneMatrix',
-    'MatrixUnit',
     'matrix_symbols', 'MatrixSet',
 
     'MatMul',
@@ -50,7 +47,6 @@ __all__ = [
     'Transpose',
 
     'Adjoint',
-    'Conjugate',
 
     'hadamard_product', 'HadamardProduct', 'hadamard_power', 'HadamardPower',
 

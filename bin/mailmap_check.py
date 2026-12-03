@@ -7,13 +7,14 @@ to get the order in AUTHORS. bin/mailmap_check.py should be run before
 committing the results.
 
 See here for instructions on using this script:
-https://docs.sympy.org/dev/contributing/new-contributors-guide/workflow-process.html#mailmap-instructions
+https://github.com/sympy/sympy/wiki/Development-workflow#update-mailmap
 """
 
 from __future__ import unicode_literals
 from __future__ import print_function
 
 import sys
+import os
 if sys.version_info < (3, 8):
     sys.exit("This script requires Python 3.8 or newer")
 
@@ -27,6 +28,7 @@ def sympy_dir():
 
 # put sympy on the path
 sys.path.insert(0, str(sympy_dir()))
+import sympy
 from sympy.utilities.misc import filldedent
 from sympy.external.importtools import version_tuple
 
@@ -34,10 +36,12 @@ from sympy.external.importtools import version_tuple
 def main(*args):
 
     parser = ArgumentParser(description='Update the .mailmap file')
-    authors_options = parser.add_mutually_exclusive_group()
-    authors_options.add_argument('--check-authors', action='store_true',
-            help='Fail if AUTHORS needs updating.')
-    authors_options.add_argument('--update-authors', action='store_true',
+    parser.add_argument('--skip-last-commit', action='store_true',
+            help=filldedent("""
+            Do not check metadata from the most recent commit. This is used
+            when the script runs in CI to ignore the merge commit that is
+            implicitly created by github."""))
+    parser.add_argument('--update-authors', action='store_true',
             help=filldedent("""
             Also updates the AUTHORS file. DO NOT use this option as part of a
             pull request. The AUTHORS file will be updated later at the time a
@@ -50,6 +54,10 @@ def main(*args):
     # find who git knows ahout
     try:
         git_people = get_authors_from_git()
+        if args.skip_last_commit:
+            git_people_skip = get_authors_from_git(skip_last=True)
+        else:
+            git_people_skip = git_people
     except AssertionError as msg:
         print(red(msg))
         return 1
@@ -82,7 +90,7 @@ def main(*args):
     # means we don't need to add .mailmap entries for the temporary merge
     # commit created in CI on a PR.
     #
-    for person in git_people:
+    for person in git_people_skip:
         email = key(person)
         dups[email].append(person)
         if email not in who:
@@ -145,16 +153,13 @@ def main(*args):
     if problems:
         print(red(filldedent("""
         For instructions on updating the .mailmap file see:
-https://docs.sympy.org/dev/contributing/new-contributors-guide/workflow-process.html#mailmap-instructions""",
+        https://github.com/sympy/sympy/wiki/Development-workflow#add-your-name-and-email-address-to-the-mailmap-file""",
                              break_on_hyphens=False, break_long_words=False)))
     else:
         print(green("No changes needed in .mailmap"))
 
     # Actually update the AUTHORS file (if --update-authors was passed)
     authors_changed = update_authors_file(lines_authors, old_lines_authors, args.update_authors)
-    if args.check_authors and lines_authors != old_lines_authors:
-        print(red('AUTHORS needs updating. Run bin/mailmap_check.py --update-authors.'))
-        authors_changed = 1
 
     return int(problems) + int(authors_changed)
 
@@ -233,8 +238,16 @@ def author_name(line):
     return line.split("<", 1)[0].strip()
 
 
-def get_authors_from_git():
+def get_authors_from_git(skip_last=False):
     git_command = ["git", "log", "--topo-order", "--reverse", "--format=%aN <%aE>"]
+
+    if skip_last:
+        # Skip the most recent commit. Used to ignore the merge commit created
+        # when this script runs in CI. We use HEAD^2 rather than HEAD^1 to
+        # select the parent commit that is part of the PR rather than the
+        # parent commit that was the previous tip of master.
+        git_command.append("HEAD^2")
+
     git_people = run(git_command, stdout=PIPE, encoding='utf-8').stdout.strip().split("\n")
 
     # remove duplicates, keeping the original order
@@ -278,10 +291,6 @@ def get_authors_from_git():
         "whitesource-bolt-for-github[bot] " +
         "<whitesource-bolt-for-github[bot]@users.noreply.github.com>")
     git_people.pop(index)
-    index = git_people.index(
-        "dependabot[bot] " +
-        "<49699333+dependabot[bot]@users.noreply.github.com>")
-    git_people.pop(index)
 
     return git_people
 
@@ -316,11 +325,11 @@ def sort_lines_mailmap(lines):
 
 def read_lines(path):
     with open(path, 'r', encoding='utf-8') as fin:
-        return [line.strip() for line in fin]
+        return [line.strip() for line in fin.readlines()]
 
 
 def write_lines(path, lines):
-    with open(path, 'w', encoding='utf-8', newline='') as fout:
+    with open(path, 'w', encoding='utf-8') as fout:
         fout.write('\n'.join(lines))
         fout.write('\n')
 

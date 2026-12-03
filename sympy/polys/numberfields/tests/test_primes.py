@@ -1,4 +1,3 @@
-from __future__ import annotations
 from math import prod
 
 from sympy import QQ, ZZ
@@ -150,7 +149,7 @@ def test_decomp_5():
 
 def test_decomp_6():
     # Another case where 2 divides the index. This is Dedekind's example of
-    # an essential discriminant divisor. (See Cohen, Exercise 6.10.)
+    # an essential discriminant divisor. (See Cohen, Excercise 6.10.)
     T = Poly(x ** 3 + x ** 2 - 2 * x + 8)
     rad = {}
     ZK, dK = round_two(T, radicals=rad)
@@ -243,7 +242,7 @@ def test_str():
     # Without alias:
     k = QQ.alg_field_from_poly(Poly(x**2 + 7))
     frp = k.primes_above(2)[0]
-    assert str(frp) == '(2, 3*_0/2 + 1/2)'
+    assert str(frp) == '(2, 3*_x/2 + 1/2)'
 
     frp = k.primes_above(3)[0]
     assert str(frp) == '(3)'

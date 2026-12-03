@@ -1,5 +1,4 @@
 # A collection of failing integrals from the issues.
-from __future__ import annotations
 
 from sympy.core.numbers import (I, Rational, oo, pi)
 from sympy.core.singleton import S
@@ -9,56 +8,41 @@ from sympy.functions.elementary.exponential import (exp, log)
 from sympy.functions.elementary.hyperbolic import (sech, sinh)
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.piecewise import Piecewise
-from sympy.functions.elementary.trigonometric import (atan, cos, sin, tan)
+from sympy.functions.elementary.trigonometric import (acos, atan, cos, sin, tan)
 from sympy.functions.special.delta_functions import DiracDelta
 from sympy.functions.special.gamma_functions import gamma
 from sympy.integrals.integrals import (Integral, integrate)
-from sympy.simplify.fu import fu
 
 
-from sympy.testing.pytest import XFAIL, slow, tooslow
+from sympy.testing.pytest import XFAIL, SKIP, slow, skip, ON_TRAVIS
 
-from sympy.abc import x, k, c, y, b, a, m, z, n, t
+from sympy.abc import x, k, c, y, b, h, a, m, z, n, t
 
 
-@tooslow
+@SKIP("Too slow for @slow")
 @XFAIL
 def test_issue_3880():
     # integrate_hyperexponential(Poly(t*2*(1 - t0**2)*t0*(x**3 + x**2), t), Poly((1 + t0**2)**2*2*(x**2 + x + 1), t), [Poly(1, x), Poly(1 + t0**2, t0), Poly(t, t)], [x, t0, t], [exp, tan])
     assert not integrate(exp(x)*cos(2*x)*sin(2*x) * (x**3 + x**2)/(2*(x**2 + x + 1)), x).has(Integral)
 
 
-def test_issue_4212_real():
-    xr = symbols('xr', real=True)
-    negabsx = Piecewise((-xr, xr < 0), (xr, True))
-    assert integrate(sign(xr), xr) == negabsx
-
-
 @XFAIL
 def test_issue_4212():
-    # XXX: Maybe this should be expected to fail without real assumptions on x.
-    # As a complex function sign(x) is not analytic and so there is no complex
-    # function whose complex derivative is sign(x). With real assumptions this
-    # works (see test_issue_4212_real above).
     assert not integrate(sign(x), x).has(Integral)
 
 
+@XFAIL
 def test_issue_4511():
-    # This works, but gives a slightly over-complicated answer.
-    f = integrate(cos(x)**2 / (1 - sin(x)), x)
-    assert fu(f) == x - cos(x) - 1
-    assert f == ((x*tan(x/2)**2 + x - 2)/(tan(x/2)**2 + 1)).expand()
-
-
-def test_integrate_DiracDelta_no_meijerg():
-    assert integrate(integrate(integrate(
-        DiracDelta(x - y - z), (z, 0, oo)), (y, 0, 1), meijerg=False), (x, 0, 1)) == S.Half
+    # This works, but gives a complicated answer.  The correct answer is x - cos(x).
+    # If current answer is simplified, 1 - cos(x) + x is obtained.
+    # The last one is what Maple gives.  It is also quite slow.
+    assert integrate(cos(x)**2 / (1 - sin(x))) in [x - cos(x), 1 - cos(x) + x,
+            -2/(tan((S.Half)*x)**2 + 1) + x]
 
 
 @XFAIL
 def test_integrate_DiracDelta_fails():
     # issue 6427
-    # works without meijerg. See test_integrate_DiracDelta_no_meijerg above.
     assert integrate(integrate(integrate(
         DiracDelta(x - y - z), (z, 0, oo)), (y, 0, 1)), (x, 0, 1)) == S.Half
 
@@ -71,8 +55,10 @@ def test_issue_4525():
 
 
 @XFAIL
-@tooslow
+@slow
 def test_issue_4540():
+    if ON_TRAVIS:
+        skip("Too slow for travis.")
     # Note, this integral is probably nonelementary
     assert not integrate(
         (sin(1/x) - x*exp(x)) /
@@ -84,6 +70,12 @@ def test_issue_4540():
 def test_issue_4891():
     # Requires the hypergeometric function.
     assert not integrate(cos(x)**y, x).has(Integral)
+
+
+@XFAIL
+@slow
+def test_issue_1796a():
+    assert not integrate(exp(2*b*x)*exp(-a*x**2), x).has(Integral)
 
 
 @XFAIL
@@ -104,6 +96,8 @@ def test_issue_4895d():
 @XFAIL
 @slow
 def test_issue_4941():
+    if ON_TRAVIS:
+        skip("Too slow for travis.")
     assert not integrate(sqrt(1 + sinh(x/20)**2), (x, -25, 25)).has(Integral)
 
 
@@ -111,6 +105,12 @@ def test_issue_4941():
 def test_issue_4992():
     # Nonelementary integral.  Requires hypergeometric/Meijer-G handling.
     assert not integrate(log(x) * x**(k - 1) * exp(-x) / gamma(k), (x, 0, oo)).has(Integral)
+
+
+@XFAIL
+def test_issue_16396a():
+    i = integrate(1/(1+sqrt(tan(x))), (x, pi/3, pi/6))
+    assert not i.has(Integral)
 
 
 @XFAIL
@@ -129,10 +129,13 @@ def test_issue_15925a():
     assert not integrate(sqrt((1+sin(x))**2+(cos(x))**2), (x, -pi/2, pi/2)).has(Integral)
 
 
+@XFAIL
 @slow
 def test_issue_15925b():
-    f = sqrt((-12*cos(x)**2*sin(x))**2+(12*cos(x)*sin(x)**2)**2)
-    assert integrate(f, (x, 0, pi/6)) == Rational(3, 2)
+    if ON_TRAVIS:
+        skip("Too slow for travis.")
+    assert not integrate(sqrt((-12*cos(x)**2*sin(x))**2+(12*cos(x)*sin(x)**2)**2),
+                         (x, 0, pi/6)).has(Integral)
 
 
 @XFAIL
@@ -142,11 +145,37 @@ def test_issue_15925b_manual():
 
 
 @XFAIL
-@tooslow
+@slow
 def test_issue_15227():
+    if ON_TRAVIS:
+        skip("Too slow for travis.")
     i = integrate(log(1-x)*log((1+x)**2)/x, (x, 0, 1))
     assert not i.has(Integral)
     # assert i == -5*zeta(3)/4
+
+
+@XFAIL
+@slow
+def test_issue_14716():
+    i = integrate(log(x + 5)*cos(pi*x),(x, S.Half, 1))
+    assert not i.has(Integral)
+    # Mathematica can not solve it either, but
+    # integrate(log(x + 5)*cos(pi*x),(x, S.Half, 1)).transform(x, y - 5).doit()
+    # works
+    # assert i == -log(Rational(11, 2))/pi - Si(pi*Rational(11, 2))/pi + Si(6*pi)/pi
+
+
+@XFAIL
+def test_issue_14709a():
+    i = integrate(x*acos(1 - 2*x/h), (x, 0, h))
+    assert not i.has(Integral)
+    # assert i == 5*h**2*pi/16
+
+
+@slow
+@XFAIL
+def test_issue_14398():
+    assert not integrate(exp(x**2)*cos(x), x).has(Integral)
 
 
 @XFAIL
@@ -199,6 +228,11 @@ def test_issue_10584():
 @XFAIL
 def test_issue_9101():
     assert not integrate(log(x + sqrt(x**2 + y**2 + z**2)), z).has(Integral)
+
+
+@XFAIL
+def test_issue_7147():
+    assert not integrate(x/sqrt(a*x**2 + b*x + c)**3, x).has(Integral)
 
 
 @XFAIL

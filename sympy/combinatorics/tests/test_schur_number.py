@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core import S, Rational
 from sympy.combinatorics.schur_number import schur_partition, SchurNumber
 from sympy.core.random import _randint
@@ -31,7 +30,7 @@ def test_schur_partition():
         for item in result:
             _sum_free_test(item)
             """
-            Checks if the occurrence of all numbers is exactly one
+            Checks if the occurance of all numbers  is exactly one
             """
             t += len(item)
             for l in item:

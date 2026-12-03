@@ -1,7 +1,4 @@
 """Tools for setting up interactive sessions. """
-from __future__ import annotations
-import enum
-from code import InteractiveConsole
 
 from sympy.external.gmpy import GROUND_TYPES
 from sympy.external.importtools import version_tuple
@@ -29,12 +26,6 @@ Could not locate IPython. Having IPython installed is greatly recommended.
 See http://ipython.scipy.org for more details. If you use Debian/Ubuntu,
 just install the 'ipython' package and start isympy again.
 """
-
-
-class ConsoleBackend(enum.Enum):
-    PYTHON = "python"
-    IPYTHON = "ipython"
-    BPYTHON = "bpython"
 
 
 def _make_message(ipython=True, quiet=False, source=None):
@@ -95,9 +86,8 @@ def int_to_Integer(s):
     """
     Wrap integer literals with Integer.
 
-    This uses the tokenize module, as in the decistmt example from
-    https://docs.python.org/3/library/tokenize.html, but rewrites the
-    original source in place so that whitespace is preserved.
+    This is based on the decistmt example from
+    http://docs.python.org/library/tokenize.html.
 
     Only integer literals are converted.  Float literals are left alone.
 
@@ -108,16 +98,16 @@ def int_to_Integer(s):
     >>> from sympy.interactive.session import int_to_Integer
     >>> s = '1.2 + 1/2 - 0x12 + a1'
     >>> int_to_Integer(s)
-    '1.2 + Integer(1)/Integer(2) - Integer(0x12) + a1'
+    '1.2 +Integer (1 )/Integer (2 )-Integer (0x12 )+a1 '
     >>> s = 'print (1/2)'
     >>> int_to_Integer(s)
-    'print (Integer(1)/Integer(2))'
+    'print (Integer (1 )/Integer (2 ))'
     >>> exec(s)
     0.5
     >>> exec(int_to_Integer(s))
     1/2
     """
-    from tokenize import generate_tokens, NUMBER
+    from tokenize import generate_tokens, untokenize, NUMBER, NAME, OP
     from io import StringIO
 
     def _is_int(num):
@@ -129,17 +119,19 @@ def int_to_Integer(s):
             return False
         return True
 
-    lines = StringIO(s).readlines()
-    # Columns shift as the line is edited, so collect the spans first and
-    # apply them from the end of each line backwards.
-    spans = []
-    for toknum, tokval, (srow, scol), (_, ecol), _ in generate_tokens(StringIO(s).readline):
-        if toknum == NUMBER and _is_int(tokval):
-            spans.append((srow, scol, ecol))
-    for srow, scol, ecol in reversed(spans):
-        line = lines[srow - 1]
-        lines[srow - 1] = line[:scol] + 'Integer(' + line[scol:ecol] + ')' + line[ecol:]
-    return ''.join(lines)
+    result = []
+    g = generate_tokens(StringIO(s).readline)  # tokenize the string
+    for toknum, tokval, _, _, _ in g:
+        if toknum == NUMBER and _is_int(tokval):  # replace NUMBER tokens
+            result.extend([
+                (NAME, 'Integer'),
+                (OP, '('),
+                (NUMBER, tokval),
+                (OP, ')')
+            ])
+        else:
+            result.append((toknum, tokval))
+    return untokenize(result)
 
 
 def enable_automatic_int_sympification(shell):
@@ -147,8 +139,9 @@ def enable_automatic_int_sympification(shell):
     Allow IPython to automatically convert integer literals to Integer.
     """
     import ast
+    old_run_cell = shell.run_cell
 
-    def _transform(cell):
+    def my_run_cell(cell, *args, **kwargs):
         try:
             # Check the cell for syntax errors.  This way, the syntax error
             # will show the original input, not the transformed input.  The
@@ -157,23 +150,10 @@ def enable_automatic_int_sympification(shell):
             # that doesn't expect transformed input will continue to work).
             ast.parse(cell)
         except SyntaxError:
-            return cell
-        return int_to_Integer(cell)
-
-    if hasattr(shell, 'input_transformers_post'):
-        # Registering an input transformer keeps the original input in the
-        # history, so that the up arrow recalls what was typed rather than
-        # the transformed code.
-        def int_to_Integer_transformer(lines):
-            return _transform(''.join(lines)).splitlines(keepends=True)
-
-        shell.input_transformers_post.append(int_to_Integer_transformer)
-        return
-
-    old_run_cell = shell.run_cell
-
-    def my_run_cell(cell, *args, **kwargs):
-        return old_run_cell(_transform(cell), *args, **kwargs)
+            pass
+        else:
+            cell = int_to_Integer(cell)
+        old_run_cell(cell, *args, **kwargs)
 
     shell.run_cell = my_run_cell
 
@@ -317,40 +297,7 @@ def init_python_session():
     return SymPyConsole()
 
 
-def init_bpython_session():
-    import bpython
-    import bpython.curtsiesfrontend
-    import bpython.curtsiesfrontend.interpreter
-    import bpython.curtsies
-    import bpython.config
-    import bpython.translations
-
-    bpython.translations.init()
-
-    class SympyBPythonConsole(InteractiveConsole):
-        def __init__(self):
-            super().__init__()
-            self.__local_ns = {}
-            self.__interp = bpython.curtsiesfrontend.interpreter.Interp(locals=self.__local_ns)
-            self.__repl = bpython.curtsies.FullCurtsiesRepl(bpython.config.Config(bpython.config.default_config_path()),
-                                                            interp=self.__interp)
-
-        def interact(self, banner=None, exitmsg=None):
-            if banner is not None:
-                print(banner)
-            with self.__repl.input_generator:
-                with self.__repl.window as win_:
-                    with self.__repl:
-                        self.__repl.height, self.__repl.width = win_.t.height, win_.t.width
-                        self.__repl.mainloop()
-
-        def runsource(self, source, filename="<input>", symbol="single"):
-            self.__interp.runsource(source, filename, symbol)
-
-    return SympyBPythonConsole()
-
-
-def init_session(console_backend=None, pretty_print=True, order=None,
+def init_session(ipython=None, pretty_print=True, order=None,
                  use_unicode=None, use_latex=None, quiet=False, auto_symbols=False,
                  auto_int_to_Integer=False, str_printer=None, pretty_printer=None,
                  latex_printer=None, argv=[]):
@@ -449,12 +396,11 @@ def init_session(console_backend=None, pretty_print=True, order=None,
 
     in_ipython = False
 
-    ip = None
-    if console_backend == ConsoleBackend.IPYTHON or console_backend is None:
+    if ipython is not False:
         try:
             import IPython
         except ImportError:
-            if console_backend == ConsoleBackend.IPYTHON:
+            if ipython is True:
                 raise RuntimeError("IPython is not available on this system")
             ip = None
         else:
@@ -464,25 +410,13 @@ def init_session(console_backend=None, pretty_print=True, order=None,
             except ImportError:
                 ip = None
         in_ipython = bool(ip)
-        if console_backend is None:
-            if in_ipython:
-                console_backend = ConsoleBackend.IPYTHON
-            else:
-                console_backend = ConsoleBackend.PYTHON
+        if ipython is None:
+            ipython = in_ipython
 
-    if console_backend == ConsoleBackend.BPYTHON:
-        try:
-            import bpython
-            import bpython.translations
-            bpython.translations.init()
-        except ImportError:
-            raise RuntimeError("bpython is not available on this system")
-            ip = None
-
-    if console_backend == ConsoleBackend.PYTHON:
+    if ipython is False:
         ip = init_python_session()
         mainloop = ip.interact
-    elif console_backend == ConsoleBackend.IPYTHON:
+    else:
         ip = init_ipython_session(ip, argv=argv, auto_symbols=auto_symbols,
                                   auto_int_to_Integer=auto_int_to_Integer)
 
@@ -495,7 +429,7 @@ def init_session(console_backend=None, pretty_print=True, order=None,
             # Enable interactive plotting using pylab.
             try:
                 ip.enable_pylab(import_all=False)
-            except Exception: # noqa: BLE001
+            except Exception:
                 # Causes an import error if matplotlib is not installed.
                 # Causes other errors (depending on the backend) if there
                 # is no display, or if there is some problem in the
@@ -503,18 +437,10 @@ def init_session(console_backend=None, pretty_print=True, order=None,
                 pass
         if not in_ipython:
             mainloop = ip.mainloop
-    elif console_backend == ConsoleBackend.BPYTHON:
-        ip = init_bpython_session()
-        mainloop = ip.interact
-    else:
-        print("Unknown console backend")
-        return
 
-    if auto_symbols and (
-        console_backend != ConsoleBackend.IPYTHON or version_tuple(IPython.__version__) < version_tuple('0.11')):
+    if auto_symbols and (not ipython or version_tuple(IPython.__version__) < version_tuple('0.11')):
         raise RuntimeError("automatic construction of symbols is possible only in IPython 0.11 or above")
-    if auto_int_to_Integer and (
-        console_backend != ConsoleBackend.IPYTHON or version_tuple(IPython.__version__) < version_tuple('0.11')):
+    if auto_int_to_Integer and (not ipython or version_tuple(IPython.__version__) < version_tuple('0.11')):
         raise RuntimeError("automatic int to Integer transformation is possible only in IPython 0.11 or above")
 
     _preexec_source = preexec_source
@@ -525,9 +451,9 @@ def init_session(console_backend=None, pretty_print=True, order=None,
                   str_printer=str_printer, pretty_printer=pretty_printer,
                   latex_printer=latex_printer)
 
-    message = _make_message(console_backend == ConsoleBackend.IPYTHON, quiet, _preexec_source)
+    message = _make_message(ipython, quiet, _preexec_source)
 
-    if not in_ipython or console_backend == ConsoleBackend.BPYTHON:
+    if not in_ipython:
         print(message)
         mainloop()
         sys.exit('Exiting ...')

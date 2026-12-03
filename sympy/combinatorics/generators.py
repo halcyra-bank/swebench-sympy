@@ -1,17 +1,10 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
 from sympy.combinatorics.permutations import Permutation
 from sympy.core.symbol import symbols
 from sympy.matrices import Matrix
 from sympy.utilities.iterables import variations, rotate_left
 
 
-def symmetric(n: int) -> Iterator[Permutation]:
+def symmetric(n):
     """
     Generates the symmetric group of order n, Sn.
 
@@ -22,10 +15,11 @@ def symmetric(n: int) -> Iterator[Permutation]:
     >>> list(symmetric(3))
     [(2), (1 2), (2)(0 1), (0 1 2), (0 2 1), (0 2)]
     """
-    yield from (Permutation(perm) for perm in variations(range(n), n))
+    for perm in variations(list(range(n)), n):
+        yield Permutation(perm)
 
 
-def cyclic(n: int) -> Iterator[Permutation]:
+def cyclic(n):
     """
     Generates the cyclic group of order n, Cn.
 
@@ -48,7 +42,7 @@ def cyclic(n: int) -> Iterator[Permutation]:
         gen = rotate_left(gen, 1)
 
 
-def alternating(n: int) -> Iterator[Permutation]:
+def alternating(n):
     """
     Generates the alternating group of order n, An.
 
@@ -59,13 +53,13 @@ def alternating(n: int) -> Iterator[Permutation]:
     >>> list(alternating(3))
     [(2), (0 1 2), (0 2 1)]
     """
-    for perm in variations(range(n), n):
+    for perm in variations(list(range(n)), n):
         p = Permutation(perm)
         if p.is_even:
             yield p
 
 
-def dihedral(n: int) -> Iterator[Permutation]:
+def dihedral(n):
     """
     Generates the dihedral group of order 2n, Dn.
 
@@ -101,9 +95,9 @@ def dihedral(n: int) -> Iterator[Permutation]:
             gen = rotate_left(gen, 1)
 
 
-def rubik_cube_generators() -> list[Permutation]:
+def rubik_cube_generators():
     """Return the permutations of the 3x3 Rubik's cube, see
-    https://www.gap-system.org/Doc/Examples/rubik.html
+    http://www.gap-system.org/Doc/Examples/rubik.html
     """
     a = [
         [(1, 3, 8, 6), (2, 5, 7, 4), (9, 33, 25, 17), (10, 34, 26, 18),
@@ -122,7 +116,7 @@ def rubik_cube_generators() -> list[Permutation]:
     return [Permutation([[i - 1 for i in xi] for xi in x], size=48) for x in a]
 
 
-def rubik(n: int) -> list[Permutation]:
+def rubik(n):
     """Return permutations for an nxn Rubik's cube.
 
     Permutations returned are for rotation of each of the slice
@@ -247,7 +241,7 @@ def rubik(n: int) -> list[Permutation]:
             return p
         g.append(Permutation(p))
 
-    g: list[Permutation] = []  # container for the group's permutations
+    g = []  # container for the group's permutations
     I = list(range(6*n**2))  # the identity permutation used for checking
 
     # define permutations corresponding to cw rotations of the planes

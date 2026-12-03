@@ -1,14 +1,15 @@
-from __future__ import annotations
+from typing import Tuple as tTuple
+
 from sympy.core.add import Add
-from sympy.core.cache import cacheit
-from sympy.core.function import DefinedFunction, ArgumentIndexError, PoleError, expand_mul
+from sympy.core.basic import sympify, cacheit
+from sympy.core.expr import Expr
+from sympy.core.function import Function, ArgumentIndexError, PoleError, expand_mul
 from sympy.core.logic import fuzzy_not, fuzzy_or, FuzzyBool, fuzzy_and
 from sympy.core.mod import Mod
-from sympy.core.numbers import Rational, pi, Integer, Float, equal_valued
+from sympy.core.numbers import igcdex, Rational, pi, Integer, Float
 from sympy.core.relational import Ne, Eq
 from sympy.core.singleton import S
 from sympy.core.symbol import Symbol, Dummy
-from sympy.core.sympify import sympify
 from sympy.functions.combinatorial.factorials import factorial, RisingFactorial
 from sympy.functions.combinatorial.numbers import bernoulli, euler
 from sympy.functions.elementary.complexes import arg as arg_f, im, re
@@ -16,18 +17,10 @@ from sympy.functions.elementary.exponential import log, exp
 from sympy.functions.elementary.integers import floor
 from sympy.functions.elementary.miscellaneous import sqrt, Min, Max
 from sympy.functions.elementary.piecewise import Piecewise
-from sympy.functions.elementary._trigonometric_special import (
-    cos_table, ipartfrac, fermat_coords)
 from sympy.logic.boolalg import And
 from sympy.ntheory import factorint
 from sympy.polys.specialpolys import symmetric_poly
 from sympy.utilities.iterables import numbered_symbols
-from typing import TYPE_CHECKING
-from typing import cast
-
-if TYPE_CHECKING:
-    from typing import ClassVar
-    from sympy.core.expr import Expr
 
 
 ###############################################################################
@@ -47,13 +40,8 @@ def _imaginary_unit_as_coefficient(arg):
 ###############################################################################
 
 
-class TrigonometricFunction(DefinedFunction):
+class TrigonometricFunction(Function):
     """Base class for trigonometric functions. """
-
-    if TYPE_CHECKING:
-        @property
-        def args(self) -> tuple[Expr]:
-            ...
 
     unbranched = True
     _singularities = (S.ComplexInfinity,)
@@ -120,24 +108,6 @@ class TrigonometricFunction(DefinedFunction):
         raise NotImplementedError("Use the periodicity function instead.")
 
 
-@cacheit
-def _table2():
-    # If nested sqrt's are worse than un-evaluation
-    # you can require q to be in (1, 2, 3, 4, 6, 12)
-    # q <= 12, q=15, q=20, q=24, q=30, q=40, q=60, q=120 return
-    # expressions with 2 or fewer sqrt nestings.
-    return {
-        12: (3, 4),
-        20: (4, 5),
-        30: (5, 6),
-        15: (6, 10),
-        24: (6, 8),
-        40: (8, 10),
-        60: (20, 30),
-        120: (40, 60)
-    }
-
-
 def _peeloff_pi(arg):
     r"""
     Split ARG into two parts, a "rest" and a multiple of $\pi$.
@@ -175,7 +145,7 @@ def _peeloff_pi(arg):
     return arg, S.Zero
 
 
-def _pi_coeff(arg: Expr, cycles: int = 1) -> Expr | None:
+def _pi_coeff(arg, cycles=1):
     r"""
     When arg is a Number times $\pi$ (e.g. $3\pi/2$) then return the Number
     normalized to be in the range $[0, 2]$, else `None`.
@@ -228,7 +198,7 @@ def _pi_coeff(arg: Expr, cycles: int = 1) -> Expr | None:
                     m = 2**p
                     cm = c*m
                     i = int(cm)
-                    if equal_valued(i, cm):
+                    if i == cm:
                         c = Rational(i, m)
                         cx = c*x
                 else:
@@ -247,7 +217,6 @@ def _pi_coeff(arg: Expr, cycles: int = 1) -> Expr | None:
             return cx
     elif arg.is_zero:
         return S.Zero
-    return None
 
 
 class sin(TrigonometricFunction):
@@ -279,32 +248,22 @@ class sin(TrigonometricFunction):
     >>> sin(pi/6)
     1/2
     >>> sin(pi/12)
-    sqrt(6)/4 - sqrt(2)/4
+    -sqrt(2)/4 + sqrt(6)/4
 
 
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    csc, cos, sec, tan, cot
+    asin, acsc, acos, asec, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.14
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/Sin
-    .. [4] https://mathworld.wolfram.com/TrigonometryAngles.html
+    .. [2] http://dlmf.nist.gov/4.14
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/Sin
+    .. [4] http://mathworld.wolfram.com/TrigonometryAngles.html
 
     """
 
@@ -454,7 +413,7 @@ class sin(TrigonometricFunction):
             arg = arg.subs(log(x), logx)
         if arg.subs(x, 0).has(S.NaN, S.ComplexInfinity):
             raise PoleError("Cannot expand %s around 0" % (self))
-        return super()._eval_nseries(x, n=n, logx=logx, cdir=cdir)
+        return Function._eval_nseries(self, x, n=n, logx=logx, cdir=cdir)
 
     def _eval_rewrite_as_exp(self, arg, **kwargs):
         from sympy.functions.elementary.hyperbolic import HyperbolicFunction
@@ -485,10 +444,10 @@ class sin(TrigonometricFunction):
                          (2*cot_half/(1 + cot_half**2), True))
 
     def _eval_rewrite_as_pow(self, arg, **kwargs):
-        return self.rewrite(cos, **kwargs).rewrite(pow, **kwargs)
+        return self.rewrite(cos).rewrite(pow)
 
     def _eval_rewrite_as_sqrt(self, arg, **kwargs):
-        return self.rewrite(cos, **kwargs).rewrite(sqrt, **kwargs)
+        return self.rewrite(cos).rewrite(sqrt)
 
     def _eval_rewrite_as_csc(self, arg, **kwargs):
         return 1/csc(arg)
@@ -498,10 +457,6 @@ class sin(TrigonometricFunction):
 
     def _eval_rewrite_as_sinc(self, arg, **kwargs):
         return arg*sinc(arg)
-
-    def _eval_rewrite_as_besselj(self, arg, **kwargs):
-        from sympy.functions.special.bessel import besselj
-        return sqrt(pi*arg/2)*besselj(S.Half, arg)
 
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
@@ -528,15 +483,19 @@ class sin(TrigonometricFunction):
             if n.is_Integer:  # n will be positive because of .eval
                 # canonicalization
 
-                # See https://mathworld.wolfram.com/Multiple-AngleFormulas.html
+                # See http://mathworld.wolfram.com/Multiple-AngleFormulas.html
                 if n.is_odd:
                     return S.NegativeOne**((n - 1)/2)*chebyshevt(n, sin(x))
                 else:
                     return expand_mul(S.NegativeOne**(n/2 - 1)*cos(x)*
                                       chebyshevu(n - 1, sin(x)), deep=False)
+            pi_coeff = _pi_coeff(arg)
+            if pi_coeff is not None:
+                if pi_coeff.is_Rational:
+                    return self.rewrite(sqrt)
         return sin(arg)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.calculus.accumulationbounds import AccumBounds
         arg = self.args[0]
         x0 = arg.subs(x, 0).cancel()
@@ -568,21 +527,6 @@ class sin(TrigonometricFunction):
         if self.args[0].is_extended_real \
                 or self.args[0].is_complex:
             return True
-
-    def _eval_derivative_n_times(self, s, n):
-        if self.args[0] == s and n.is_integer and n.is_nonnegative:
-            if n.is_Integer:
-                match n % 4:
-                    case 0:
-                        return sin(s)
-                    case 1:
-                        return cos(s)
-                    case 2:
-                        return -sin(s)
-                    case 3:
-                        return -cos(s)
-            return sin(s + pi*n/2)
-        return super()._eval_derivative_n_times(s, n)
 
 
 class cos(TrigonometricFunction):
@@ -617,25 +561,15 @@ class cos(TrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    sin, csc, sec, tan, cot
+    asin, acsc, acos, asec, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.14
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/Cos
+    .. [2] http://dlmf.nist.gov/4.14
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/Cos
 
     """
 
@@ -708,6 +642,10 @@ class cos(TrigonometricFunction):
             # Some other exact values like cos(k pi/240) can be
             # calculated using a partial-fraction decomposition
             # by calling cos( X ).rewrite(sqrt)
+            cst_table_some = {
+                3: S.Half,
+                5: (sqrt(5) + 1)/4,
+            }
             if pi_coeff.is_Rational:
                 q = pi_coeff.q
                 p = pi_coeff.p % (2*q)
@@ -722,10 +660,18 @@ class cos(TrigonometricFunction):
                 # you can require q to be in (1, 2, 3, 4, 6, 12)
                 # q <= 12, q=15, q=20, q=24, q=30, q=40, q=60, q=120 return
                 # expressions with 2 or fewer sqrt nestings.
-                table2 = _table2()
+                table2 = {
+                    12: (3, 4),
+                    20: (4, 5),
+                    30: (5, 6),
+                    15: (6, 10),
+                    24: (6, 8),
+                    40: (8, 10),
+                    60: (20, 30),
+                    120: (40, 60)
+                    }
                 if q in table2:
-                    a, b = table2[q]
-                    a, b = p*pi/a, p*pi/b
+                    a, b = p*pi/table2[q][0], p*pi/table2[q][1]
                     nvala, nvalb = cls(a), cls(b)
                     if None in (nvala, nvalb):
                         return None
@@ -734,10 +680,6 @@ class cos(TrigonometricFunction):
                 if q > 12:
                     return None
 
-                cst_table_some = {
-                    3: S.Half,
-                    5: (sqrt(5) + 1) / 4,
-                }
                 if q in cst_table_some:
                     cts = cst_table_some[pi_coeff.q]
                     return chebyshevt(pi_coeff.p, cts).expand()
@@ -745,7 +687,7 @@ class cos(TrigonometricFunction):
                 if 0 == q % 2:
                     narg = (pi_coeff*2)*pi
                     nval = cls(narg)
-                    if None == nval:  # noqa: E711
+                    if None == nval:
                         return None
                     x = (2*pi_coeff + 1)/2
                     sign_cos = (-1)**((-1 if x < 0 else 1)*int(abs(x)))
@@ -808,13 +750,13 @@ class cos(TrigonometricFunction):
             arg = arg.subs(log(x), logx)
         if arg.subs(x, 0).has(S.NaN, S.ComplexInfinity):
             raise PoleError("Cannot expand %s around 0" % (self))
-        return super()._eval_nseries(x, n=n, logx=logx, cdir=cdir)
+        return Function._eval_nseries(self, x, n=n, logx=logx, cdir=cdir)
 
     def _eval_rewrite_as_exp(self, arg, **kwargs):
         I = S.ImaginaryUnit
         from sympy.functions.elementary.hyperbolic import HyperbolicFunction
         if isinstance(arg, (TrigonometricFunction, HyperbolicFunction)):
-            arg = arg.func(arg.args[0]).rewrite(exp, **kwargs)
+            arg = arg.func(arg.args[0]).rewrite(exp)
         return (exp(arg*I) + exp(-arg*I))/2
 
     def _eval_rewrite_as_Pow(self, arg, **kwargs):
@@ -839,63 +781,150 @@ class cos(TrigonometricFunction):
                          ((cot_half - 1)/(cot_half + 1), True))
 
     def _eval_rewrite_as_pow(self, arg, **kwargs):
-        return self._eval_rewrite_as_sqrt(arg, **kwargs)
+        return self._eval_rewrite_as_sqrt(arg)
 
-    def _eval_rewrite_as_sqrt(self, arg: Expr, **kwargs):
+    def _eval_rewrite_as_sqrt(self, arg, **kwargs):
         from sympy.functions.special.polynomials import chebyshevt
 
+        def migcdex(x):
+            # recursive calcuation of gcd and linear combination
+            # for a sequence of integers.
+            # Given  (x1, x2, x3)
+            # Returns (y1, y1, y3, g)
+            # such that g is the gcd and x1*y1+x2*y2+x3*y3 - g = 0
+            # Note, that this is only one such linear combination.
+            if len(x) == 1:
+                return (1, x[0])
+            if len(x) == 2:
+                return igcdex(x[0], x[-1])
+            g = migcdex(x[1:])
+            u, v, h = igcdex(x[0], g[-1])
+            return tuple([u] + [v*i for i in g[0:-1] ] + [h])
+
+        def ipartfrac(r, factors=None):
+            if isinstance(r, int):
+                return r
+            if not isinstance(r, Rational):
+                raise TypeError("r is not rational")
+            n = r.q
+            if 2 > r.q*r.q:
+                return r.q
+
+            if None == factors:
+                a = [n//x**y for x, y in factorint(r.q).items()]
+            else:
+                a = [n//x for x in factors]
+            if len(a) == 1:
+                return [ r ]
+            h = migcdex(a)
+            ans = [ r.p*Rational(i*j, r.q) for i, j in zip(h[:-1], a) ]
+            assert r == sum(ans)
+            return ans
         pi_coeff = _pi_coeff(arg)
         if pi_coeff is None:
             return None
 
-        if isinstance(pi_coeff, Integer):
+        if pi_coeff.is_integer:
+            # it was unevaluated
+            return self.func(pi_coeff*pi)
+
+        if not pi_coeff.is_Rational:
             return None
 
-        if not isinstance(pi_coeff, Rational):
-            return None
+        def _cospi257():
+            """ Express cos(pi/257) explicitly as a function of radicals
+                Based upon the equations in
+                http://math.stackexchange.com/questions/516142/how-does-cos2-pi-257-look-like-in-real-radicals
+                See also http://www.susqu.edu/brakke/constructions/257-gon.m.txt
+            """
+            def f1(a, b):
+                return (a + sqrt(a**2 + b))/2, (a - sqrt(a**2 + b))/2
 
-        cst_table_some = cos_table()
+            def f2(a, b):
+                return (a - sqrt(a**2 + b))/2
+
+            t1, t2 = f1(-1, 256)
+            z1, z3 = f1(t1, 64)
+            z2, z4 = f1(t2, 64)
+            y1, y5 = f1(z1, 4*(5 + t1 + 2*z1))
+            y6, y2 = f1(z2, 4*(5 + t2 + 2*z2))
+            y3, y7 = f1(z3, 4*(5 + t1 + 2*z3))
+            y8, y4 = f1(z4, 4*(5 + t2 + 2*z4))
+            x1, x9 = f1(y1, -4*(t1 + y1 + y3 + 2*y6))
+            x2, x10 = f1(y2, -4*(t2 + y2 + y4 + 2*y7))
+            x3, x11 = f1(y3, -4*(t1 + y3 + y5 + 2*y8))
+            x4, x12 = f1(y4, -4*(t2 + y4 + y6 + 2*y1))
+            x5, x13 = f1(y5, -4*(t1 + y5 + y7 + 2*y2))
+            x6, x14 = f1(y6, -4*(t2 + y6 + y8 + 2*y3))
+            x15, x7 = f1(y7, -4*(t1 + y7 + y1 + 2*y4))
+            x8, x16 = f1(y8, -4*(t2 + y8 + y2 + 2*y5))
+            v1 = f2(x1, -4*(x1 + x2 + x3 + x6))
+            v2 = f2(x2, -4*(x2 + x3 + x4 + x7))
+            v3 = f2(x8, -4*(x8 + x9 + x10 + x13))
+            v4 = f2(x9, -4*(x9 + x10 + x11 + x14))
+            v5 = f2(x10, -4*(x10 + x11 + x12 + x15))
+            v6 = f2(x16, -4*(x16 + x1 + x2 + x5))
+            u1 = -f2(-v1, -4*(v2 + v3))
+            u2 = -f2(-v4, -4*(v5 + v6))
+            w1 = -2*f2(-u1, -4*u2)
+            return sqrt(sqrt(2)*sqrt(w1 + 4)/8 + S.Half)
+
+        cst_table_some = {
+            3: S.Half,
+            5: (sqrt(5) + 1)/4,
+            17: sqrt((15 + sqrt(17))/32 + sqrt(2)*(sqrt(17 - sqrt(17)) +
+                sqrt(sqrt(2)*(-8*sqrt(17 + sqrt(17)) - (1 - sqrt(17))
+                *sqrt(17 - sqrt(17))) + 6*sqrt(17) + 34))/32),
+            257: _cospi257()
+            # 65537 is the only other known Fermat prime and the very
+            # large expression is intentionally omitted from SymPy; see
+            # http://www.susqu.edu/brakke/constructions/65537-gon.m.txt
+        }
+
+        def _fermatCoords(n):
+            # if n can be factored in terms of Fermat primes with
+            # multiplicity of each being 1, return those primes, else
+            # False
+            primes = []
+            for p_i in cst_table_some:
+                quotient, remainder = divmod(n, p_i)
+                if remainder == 0:
+                    n = quotient
+                    primes.append(p_i)
+                    if n == 1:
+                        return tuple(primes)
+            return False
 
         if pi_coeff.q in cst_table_some:
-            rv = chebyshevt(pi_coeff.p, cst_table_some[pi_coeff.q]())
+            rv = chebyshevt(pi_coeff.p, cst_table_some[pi_coeff.q])
             if pi_coeff.q < 257:
                 rv = rv.expand()
             return rv
 
         if not pi_coeff.q % 2:  # recursively remove factors of 2
-            pico2 = pi_coeff * 2
-            nval = cos(pico2 * pi).rewrite(sqrt, **kwargs)
-            x = (pico2 + 1) / 2
+            pico2 = pi_coeff*2
+            nval = cos(pico2*pi).rewrite(sqrt)
+            x = (pico2 + 1)/2
             sign_cos = -1 if int(x) % 2 else 1
-            return sign_cos * sqrt((1 + nval) / 2)
+            return sign_cos*sqrt( (1 + nval)/2 )
 
-        FC = fermat_coords(pi_coeff.q)
+        FC = _fermatCoords(pi_coeff.q)
         if FC:
-            denoms = FC
+            decomp = ipartfrac(pi_coeff, FC)
+            X = [(x[1], x[0]*pi) for x in zip(decomp, numbered_symbols('z'))]
+            pcls = cos(sum([x[0] for x in X]))._eval_expand_trig().subs(X)
+            return pcls.rewrite(sqrt)
         else:
-            denoms = [b**e for b, e in factorint(pi_coeff.q).items()]
-
-        apart = ipartfrac(*denoms)
-        decomp = (pi_coeff.p * Rational(n, d) for n, d in zip(apart, denoms))
-        X = [(x[1], x[0]*pi) for x in zip(decomp, numbered_symbols('z'))]
-        pcls = cast('cos', cos(sum(x[0] for x in X)))._eval_expand_trig().subs(X)
-
-        if not FC or len(FC) == 1:
+            decomp = ipartfrac(pi_coeff)
+            X = [(x[1], x[0]*pi) for x in zip(decomp, numbered_symbols('z'))]
+            pcls = cos(sum([x[0] for x in X]))._eval_expand_trig().subs(X)
             return pcls
-        return pcls.rewrite(sqrt, **kwargs)
 
     def _eval_rewrite_as_sec(self, arg, **kwargs):
         return 1/sec(arg)
 
     def _eval_rewrite_as_csc(self, arg, **kwargs):
-        return 1/sec(arg).rewrite(csc, **kwargs)
-
-    def _eval_rewrite_as_besselj(self, arg, **kwargs):
-        from sympy.functions.special.bessel import besselj
-        return Piecewise(
-                (sqrt(pi*arg/2)*besselj(-S.Half, arg), Ne(arg, 0)),
-                (1, True)
-            )
+        return 1/sec(arg).rewrite(csc)
 
     def _eval_conjugate(self):
         return self.func(self.args[0].conjugate())
@@ -920,9 +949,13 @@ class cos(TrigonometricFunction):
             coeff, terms = arg.as_coeff_Mul(rational=True)
             if coeff.is_Integer:
                 return chebyshevt(coeff, cos(terms))
+            pi_coeff = _pi_coeff(arg)
+            if pi_coeff is not None:
+                if pi_coeff.is_Rational:
+                    return self.rewrite(sqrt)
         return cos(arg)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.calculus.accumulationbounds import AccumBounds
         arg = self.args[0]
         x0 = arg.subs(x, 0).cancel()
@@ -953,23 +986,10 @@ class cos(TrigonometricFunction):
 
     def _eval_is_zero(self):
         rest, pi_mult = _peeloff_pi(self.args[0])
-        if rest.is_zero and pi_mult:
-            return (pi_mult - S.Half).is_integer
-
-    def _eval_derivative_n_times(self, s, n):
-        if self.args[0] == s and n.is_integer and n.is_nonnegative:
-            if n.is_Integer:
-                match n % 4:
-                    case 0:
-                        return cos(s)
-                    case 1:
-                        return -sin(s)
-                    case 2:
-                        return -cos(s)
-                    case 3:
-                        return sin(s)
-            return cos(s + pi*n/2)
-        return super()._eval_derivative_n_times(s, n)
+        if pi_mult:
+            return fuzzy_and([(pi_mult - S.Half).is_integer, rest.is_zero])
+        else:
+            return rest.is_zero
 
 
 class tan(TrigonometricFunction):
@@ -993,30 +1013,20 @@ class tan(TrigonometricFunction):
     >>> tan(1).diff(x)
     0
     >>> tan(pi/8).expand()
-    sqrt(2) - 1
+    -1 + sqrt(2)
 
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    sin, csc, cos, sec, cot
+    asin, acsc, acos, asec, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.14
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/Tan
+    .. [2] http://dlmf.nist.gov/4.14
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/Tan
 
     """
 
@@ -1106,11 +1116,18 @@ class tan(TrigonometricFunction):
                         if sresult == 0:
                             return S.ComplexInfinity
                         return 1/sresult - cresult/sresult
-
-                table2 = _table2()
+                table2 = {
+                    12: (3, 4),
+                    20: (4, 5),
+                    30: (5, 6),
+                    15: (6, 10),
+                    24: (6, 8),
+                    40: (8, 10),
+                    60: (20, 30),
+                    120: (40, 60)
+                    }
                 if q in table2:
-                    a, b = table2[q]
-                    nvala, nvalb = cls(p*pi/a), cls(p*pi/b)
+                    nvala, nvalb = cls(p*pi/table2[q][0]), cls(p*pi/table2[q][1])
                     if None in (nvala, nvalb):
                         return None
                     return (nvala - nvalb)/(1 + nvala*nvalb)
@@ -1184,7 +1201,7 @@ class tan(TrigonometricFunction):
         i = self.args[0].limit(x, 0)*2/pi
         if i and i.is_Integer:
             return self.rewrite(cos)._eval_nseries(x, n=n, logx=logx)
-        return super()._eval_nseries(x, n=n, logx=logx)
+        return Function._eval_nseries(self, x, n=n, logx=logx)
 
     def _eval_rewrite_as_Pow(self, arg, **kwargs):
         if isinstance(arg, log):
@@ -1252,32 +1269,28 @@ class tan(TrigonometricFunction):
         return 1/cot(arg)
 
     def _eval_rewrite_as_sec(self, arg, **kwargs):
-        sin_in_sec_form = sin(arg).rewrite(sec, **kwargs)
-        cos_in_sec_form = cos(arg).rewrite(sec, **kwargs)
+        sin_in_sec_form = sin(arg).rewrite(sec)
+        cos_in_sec_form = cos(arg).rewrite(sec)
         return sin_in_sec_form/cos_in_sec_form
 
     def _eval_rewrite_as_csc(self, arg, **kwargs):
-        sin_in_csc_form = sin(arg).rewrite(csc, **kwargs)
-        cos_in_csc_form = cos(arg).rewrite(csc, **kwargs)
+        sin_in_csc_form = sin(arg).rewrite(csc)
+        cos_in_csc_form = cos(arg).rewrite(csc)
         return sin_in_csc_form/cos_in_csc_form
 
     def _eval_rewrite_as_pow(self, arg, **kwargs):
-        y = self.rewrite(cos, **kwargs).rewrite(pow, **kwargs)
+        y = self.rewrite(cos).rewrite(pow)
         if y.has(cos):
             return None
         return y
 
     def _eval_rewrite_as_sqrt(self, arg, **kwargs):
-        y = self.rewrite(cos, **kwargs).rewrite(sqrt, **kwargs)
+        y = self.rewrite(cos).rewrite(sqrt)
         if y.has(cos):
             return None
         return y
 
-    def _eval_rewrite_as_besselj(self, arg, **kwargs):
-        from sympy.functions.special.bessel import besselj
-        return besselj(S.Half, arg)/besselj(-S.Half, arg)
-
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.calculus.accumulationbounds import AccumBounds
         from sympy.functions.elementary.complexes import re
         arg = self.args[0]
@@ -1348,25 +1361,15 @@ class cot(TrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    sin, csc, cos, sec, tan
+    asin, acsc, acos, asec, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.14
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/Cot
+    .. [2] http://dlmf.nist.gov/4.14
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/Cot
 
     """
 
@@ -1430,12 +1433,20 @@ class cot(TrigonometricFunction):
                     if not isinstance(cresult, cos) \
                             and not isinstance(sresult, cos):
                         return 1/sresult + cresult/sresult
+                table2 = {
+                    12: (3, 4),
+                    20: (4, 5),
+                    30: (5, 6),
+                    15: (6, 10),
+                    24: (6, 8),
+                    40: (8, 10),
+                    60: (20, 30),
+                    120: (40, 60)
+                    }
                 q = pi_coeff.q
                 p = pi_coeff.p % q
-                table2 = _table2()
                 if q in table2:
-                    a, b = table2[q]
-                    nvala, nvalb = cls(p*pi/a), cls(p*pi/b)
+                    nvala, nvalb = cls(p*pi/table2[q][0]), cls(p*pi/table2[q][1])
                     if None in (nvala, nvalb):
                         return None
                     return (1 + nvala*nvalb)/(nvalb - nvala)
@@ -1527,7 +1538,7 @@ class cot(TrigonometricFunction):
         from sympy.functions.elementary.hyperbolic import HyperbolicFunction
         I = S.ImaginaryUnit
         if isinstance(arg, (TrigonometricFunction, HyperbolicFunction)):
-            arg = arg.func(arg.args[0]).rewrite(exp, **kwargs)
+            arg = arg.func(arg.args[0]).rewrite(exp)
         neg_exp, pos_exp = exp(-arg*I), exp(arg*I)
         return I*(pos_exp + neg_exp)/(pos_exp - neg_exp)
 
@@ -1550,32 +1561,28 @@ class cot(TrigonometricFunction):
         return 1/tan(arg)
 
     def _eval_rewrite_as_sec(self, arg, **kwargs):
-        cos_in_sec_form = cos(arg).rewrite(sec, **kwargs)
-        sin_in_sec_form = sin(arg).rewrite(sec, **kwargs)
+        cos_in_sec_form = cos(arg).rewrite(sec)
+        sin_in_sec_form = sin(arg).rewrite(sec)
         return cos_in_sec_form/sin_in_sec_form
 
     def _eval_rewrite_as_csc(self, arg, **kwargs):
-        cos_in_csc_form = cos(arg).rewrite(csc, **kwargs)
-        sin_in_csc_form = sin(arg).rewrite(csc, **kwargs)
+        cos_in_csc_form = cos(arg).rewrite(csc)
+        sin_in_csc_form = sin(arg).rewrite(csc)
         return cos_in_csc_form/sin_in_csc_form
 
     def _eval_rewrite_as_pow(self, arg, **kwargs):
-        y = self.rewrite(cos, **kwargs).rewrite(pow, **kwargs)
+        y = self.rewrite(cos).rewrite(pow)
         if y.has(cos):
             return None
         return y
 
     def _eval_rewrite_as_sqrt(self, arg, **kwargs):
-        y = self.rewrite(cos, **kwargs).rewrite(sqrt, **kwargs)
+        y = self.rewrite(cos).rewrite(sqrt)
         if y.has(cos):
             return None
         return y
 
-    def _eval_rewrite_as_besselj(self, arg, **kwargs):
-        from sympy.functions.special.bessel import besselj
-        return besselj(-S.Half, arg)/besselj(S.Half, arg)
-
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.calculus.accumulationbounds import AccumBounds
         from sympy.functions.elementary.complexes import re
         arg = self.args[0]
@@ -1652,19 +1659,16 @@ class cot(TrigonometricFunction):
 class ReciprocalTrigonometricFunction(TrigonometricFunction):
     """Base class for reciprocal functions of trigonometric functions. """
 
-    # mandatory, to be defined in subclass
-    _reciprocal_of: ClassVar[type[TrigonometricFunction]]
+    _reciprocal_of = None       # mandatory, to be defined in subclass
     _singularities = (S.ComplexInfinity,)
-
-    is_zero = False # Assuming that the subclasses are sec and csc
 
     # _is_even and _is_odd are used for correct evaluation of csc(-x), sec(-x)
     # TODO refactor into TrigonometricFunction common parts of
     # trigonometric functions eval() like even/odd, func(x+2*k*pi), etc.
 
     # optional, to be defined in subclasses:
-    _is_even: FuzzyBool = None
-    _is_odd: FuzzyBool = None
+    _is_even = None  # type: FuzzyBool
+    _is_odd = None  # type: FuzzyBool
 
     @classmethod
     def eval(cls, arg):
@@ -1675,7 +1679,9 @@ class ReciprocalTrigonometricFunction(TrigonometricFunction):
                 return -cls(-arg)
 
         pi_coeff = _pi_coeff(arg)
-        if pi_coeff is not None and pi_coeff.is_Rational and pi_coeff.q > 2:
+        if (pi_coeff is not None
+            and not (2*pi_coeff).is_integer
+            and pi_coeff.is_Rational):
                 q = pi_coeff.q
                 p = pi_coeff.p % (2*q)
                 if p > q:
@@ -1760,38 +1766,14 @@ class ReciprocalTrigonometricFunction(TrigonometricFunction):
     def _eval_is_extended_real(self):
         return self._reciprocal_of(self.args[0])._eval_is_extended_real()
 
-    def _eval_as_leading_term(self, x, logx, cdir):
-        return (1/self._reciprocal_of(self.args[0]))._eval_as_leading_term(x, logx=logx, cdir=cdir)
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
+        return (1/self._reciprocal_of(self.args[0]))._eval_as_leading_term(x)
 
     def _eval_is_finite(self):
         return (1/self._reciprocal_of(self.args[0])).is_finite
 
     def _eval_nseries(self, x, n, logx, cdir=0):
         return (1/self._reciprocal_of(self.args[0]))._eval_nseries(x, n, logx)
-
-    def _eval_is_positive(self):
-        return self._reciprocal_of(self.args[0]).is_positive
-
-    def _eval_is_extended_positive(self):
-        return self._reciprocal_of(self.args[0]).is_positive
-
-    def _eval_is_nonnegative(self):
-        return self._reciprocal_of(self.args[0]).is_positive
-
-    def _eval_is_extended_nonnegative(self):
-        return self._reciprocal_of(self.args[0]).is_positive
-
-    def _eval_is_negative(self):
-        return self._reciprocal_of(self.args[0]).is_negative
-
-    def _eval_is_extended_negative(self):
-        return self._reciprocal_of(self.args[0]).is_negative
-
-    def _eval_is_nonpositive(self):
-        return self._reciprocal_of(self.args[0]).is_negative
-
-    def _eval_is_extended_nonpositive(self):
-        return self._reciprocal_of(self.args[0]).is_negative
 
 
 class sec(ReciprocalTrigonometricFunction):
@@ -1818,25 +1800,15 @@ class sec(ReciprocalTrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    sin, csc, cos, tan, cot
+    asin, acsc, acos, asec, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.14
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/Sec
+    .. [2] http://dlmf.nist.gov/4.14
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/Sec
 
     """
 
@@ -1857,10 +1829,10 @@ class sec(ReciprocalTrigonometricFunction):
         return sin(arg)/(cos(arg)*sin(arg))
 
     def _eval_rewrite_as_sin(self, arg, **kwargs):
-        return (1/cos(arg).rewrite(sin, **kwargs))
+        return (1/cos(arg).rewrite(sin))
 
     def _eval_rewrite_as_tan(self, arg, **kwargs):
-        return (1/cos(arg).rewrite(tan, **kwargs))
+        return (1/cos(arg).rewrite(tan))
 
     def _eval_rewrite_as_csc(self, arg, **kwargs):
         return csc(pi/2 - arg, evaluate=False)
@@ -1870,13 +1842,6 @@ class sec(ReciprocalTrigonometricFunction):
             return tan(self.args[0])*sec(self.args[0])
         else:
             raise ArgumentIndexError(self, argindex)
-
-    def _eval_rewrite_as_besselj(self, arg, **kwargs):
-        from sympy.functions.special.bessel import besselj
-        return Piecewise(
-                (1/(sqrt(pi*arg)/(sqrt(2))*besselj(-S.Half, arg)), Ne(arg, 0)),
-                (1, True)
-            )
 
     def _eval_is_complex(self):
         arg = self.args[0]
@@ -1888,7 +1853,7 @@ class sec(ReciprocalTrigonometricFunction):
     @cacheit
     def taylor_term(n, x, *previous_terms):
         # Reference Formula:
-        # https://functions.wolfram.com/ElementaryFunctions/Sec/06/01/02/01/
+        # http://functions.wolfram.com/ElementaryFunctions/Sec/06/01/02/01/
         if n < 0 or n % 2 == 1:
             return S.Zero
         else:
@@ -1896,7 +1861,7 @@ class sec(ReciprocalTrigonometricFunction):
             k = n//2
             return S.NegativeOne**k*euler(2*k)/factorial(2*k)*x**(2*k)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.calculus.accumulationbounds import AccumBounds
         from sympy.functions.elementary.complexes import re
         arg = self.args[0]
@@ -1936,25 +1901,15 @@ class csc(ReciprocalTrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    sin, cos, sec, tan, cot
+    asin, acsc, acos, asec, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.14
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/Csc
+    .. [2] http://dlmf.nist.gov/4.14
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/Csc
 
     """
 
@@ -1975,17 +1930,13 @@ class csc(ReciprocalTrigonometricFunction):
         return (1 + cot_half**2)/(2*cot_half)
 
     def _eval_rewrite_as_cos(self, arg, **kwargs):
-        return 1/sin(arg).rewrite(cos, **kwargs)
+        return 1/sin(arg).rewrite(cos)
 
     def _eval_rewrite_as_sec(self, arg, **kwargs):
         return sec(pi/2 - arg, evaluate=False)
 
     def _eval_rewrite_as_tan(self, arg, **kwargs):
-        return (1/sin(arg).rewrite(tan, **kwargs))
-
-    def _eval_rewrite_as_besselj(self, arg, **kwargs):
-        from sympy.functions.special.bessel import besselj
-        return sqrt(2/pi)*(1/(sqrt(arg)*besselj(S.Half, arg)))
+        return (1/sin(arg).rewrite(tan))
 
     def fdiff(self, argindex=1):
         if argindex == 1:
@@ -2011,7 +1962,7 @@ class csc(ReciprocalTrigonometricFunction):
             return (S.NegativeOne**(k - 1)*2*(2**(2*k - 1) - 1)*
                     bernoulli(2*k)*x**(2*k - 1)/factorial(2*k))
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.calculus.accumulationbounds import AccumBounds
         from sympy.functions.elementary.complexes import re
         arg = self.args[0]
@@ -2027,7 +1978,7 @@ class csc(ReciprocalTrigonometricFunction):
         return self.func(x0) if x0.is_finite else self
 
 
-class sinc(DefinedFunction):
+class sinc(Function):
     r"""
     Represents an unnormalized sinc function:
 
@@ -2072,7 +2023,7 @@ class sinc(DefinedFunction):
     See also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
+    sin
 
     References
     ==========
@@ -2120,8 +2071,8 @@ class sinc(DefinedFunction):
                 return S.NegativeOne**(pi_coeff - S.Half)/arg
 
     def _eval_nseries(self, x, n, logx, cdir=0):
-        arg = self.args[0]
-        return (sin(arg)/arg)._eval_nseries(x, n, logx)
+        x = self.args[0]
+        return (sin(x)/x)._eval_nseries(x, n, logx)
 
     def _eval_rewrite_as_jn(self, arg, **kwargs):
         from sympy.functions.special.bessel import jn
@@ -2151,9 +2102,9 @@ class sinc(DefinedFunction):
 ###############################################################################
 
 
-class InverseTrigonometricFunction(DefinedFunction):
+class InverseTrigonometricFunction(Function):
     """Base class for inverse trigonometric functions."""
-    _singularities: tuple[Expr, ...] = (S.One, S.NegativeOne, S.Zero, S.ComplexInfinity)
+    _singularities = (S.One, S.NegativeOne, S.Zero, S.ComplexInfinity)  # type: tTuple[Expr, ...]
 
     @staticmethod
     @cacheit
@@ -2263,25 +2214,15 @@ class asin(InverseTrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    sin, csc, cos, sec, tan, cot
+    acsc, acos, asec, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Inverse_trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.23
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/ArcSin
+    .. [2] http://dlmf.nist.gov/4.23
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcSin
 
     """
 
@@ -2376,14 +2317,11 @@ class asin(InverseTrigonometricFunction):
                 F = factorial(k)
                 return R/F*x**n/n
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):  # asin
         arg = self.args[0]
         x0 = arg.subs(x, 0).cancel()
-        if x0 is S.NaN:
-            return self.func(arg.as_leading_term(x))
         if x0.is_zero:
             return arg.as_leading_term(x)
-
         # Handling branch points
         if x0 in (-S.One, S.One, S.ComplexInfinity):
             return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir).expand()
@@ -2428,7 +2366,7 @@ class asin(InverseTrigonometricFunction):
             res = (res1.removeO()*sqrt(f)).expand()
             return ser.removeO().subs(t, res).expand().powsimp() + O(x**n, x)
 
-        res = super()._eval_nseries(x, n=n, logx=logx)
+        res = Function._eval_nseries(self, x, n=n, logx=logx)
         if arg0 is S.ComplexInfinity:
             return res
         # Handling points lying on branch cuts (-oo, -1) U (1, oo)
@@ -2479,10 +2417,10 @@ class acos(InverseTrigonometricFunction):
     r"""
     The inverse cosine function.
 
-    Explanation
-    ===========
-
     Returns the arc cosine of x (measured in radians).
+
+    Examples
+    ========
 
     ``acos(x)`` will evaluate automatically in the cases
     $x \in \{\infty, -\infty, 0, 1, -1\}$ and for some instances when
@@ -2507,25 +2445,15 @@ class acos(InverseTrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    sin, csc, cos, sec, tan, cot
+    asin, acsc, asec, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Inverse_trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.23
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/ArcCos
+    .. [2] http://dlmf.nist.gov/4.23
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcCos
 
     """
 
@@ -2573,30 +2501,19 @@ class acos(InverseTrigonometricFunction):
         if i_coeff is not None:
             return pi/2 - asin(arg)
 
-        if arg.is_Mul and len(arg.args) == 2 and arg.args[0] == -1:
-            narg = arg.args[1]
-            minus = True
-        else:
-            narg = arg
-            minus = False
-
-        if isinstance(narg, cos):
-            # acos(cos(x)) = x or acos(-cos(x)) = pi - x
-            ang = narg.args[0]
+        if isinstance(arg, cos):
+            ang = arg.args[0]
             if ang.is_comparable:
-                if minus:
-                    ang = pi - ang
                 ang %= 2*pi # restrict to [0,2*pi)
                 if ang > pi: # restrict to [0,pi]
                     ang = 2*pi - ang
+
                 return ang
 
-        if isinstance(narg, sin): # acos(x) + asin(x) = pi/2
-            ang = narg.args[0]
+        if isinstance(arg, sin): # acos(x) + asin(x) = pi/2
+            ang = arg.args[0]
             if ang.is_comparable:
-                if minus:
-                    return pi/2 + asin(narg)
-                return pi/2 - asin(narg)
+                return pi/2 - asin(arg)
 
     @staticmethod
     @cacheit
@@ -2616,11 +2533,9 @@ class acos(InverseTrigonometricFunction):
                 F = factorial(k)
                 return -R/F*x**n/n
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):  # acos
         arg = self.args[0]
         x0 = arg.subs(x, 0).cancel()
-        if x0 is S.NaN:
-            return self.func(arg.as_leading_term(x))
         # Handling branch points
         if x0 == 1:
             return sqrt(2)*sqrt((S.One - arg).as_leading_term(x))
@@ -2674,7 +2589,7 @@ class acos(InverseTrigonometricFunction):
             res = (res1.removeO()*sqrt(f)).expand()
             return ser.removeO().subs(t, res).expand().powsimp() + O(x**n, x)
 
-        res = super()._eval_nseries(x, n=n, logx=logx)
+        res = Function._eval_nseries(self, x, n=n, logx=logx)
         if arg0 is S.ComplexInfinity:
             return res
         # Handling points lying on branch cuts (-oo, -1) U (1, oo)
@@ -2760,12 +2675,12 @@ class atan(InverseTrigonometricFunction):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Inverse_trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.23
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/ArcTan
+    .. [2] http://dlmf.nist.gov/4.23
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcTan
 
     """
 
-    args: tuple[Expr]
+    args: tTuple[Expr]
 
     _singularities = (S.ImaginaryUnit, -S.ImaginaryUnit)
 
@@ -2812,7 +2727,8 @@ class atan(InverseTrigonometricFunction):
                 return -pi/4
 
         if arg is S.ComplexInfinity:
-            return
+            from sympy.calculus.accumulationbounds import AccumBounds
+            return AccumBounds(-pi/2, pi/2)
 
         if arg.could_extract_minus_sign():
             return -cls(-arg)
@@ -2856,11 +2772,9 @@ class atan(InverseTrigonometricFunction):
             x = sympify(x)
             return S.NegativeOne**((n - 1)//2)*x**n/n
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):  # atan
         arg = self.args[0]
         x0 = arg.subs(x, 0).cancel()
-        if x0 is S.NaN:
-            return self.func(arg.as_leading_term(x))
         if x0.is_zero:
             return arg.as_leading_term(x)
         # Handling branch points
@@ -2886,7 +2800,7 @@ class atan(InverseTrigonometricFunction):
         if arg0 in (S.ImaginaryUnit, S.NegativeOne*S.ImaginaryUnit):
             return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
 
-        res = super()._eval_nseries(x, n=n, logx=logx)
+        res = Function._eval_nseries(self, x, n=n, logx=logx)
         ndir = self.args[0].dir(x, cdir if cdir else 1)
         if arg0 is S.ComplexInfinity:
             if re(ndir) > 0:
@@ -2911,8 +2825,10 @@ class atan(InverseTrigonometricFunction):
     _eval_rewrite_as_tractable = _eval_rewrite_as_log
 
     def _eval_aseries(self, n, args0, x, logx):
-        if args0[0] in [S.Infinity, S.NegativeInfinity]:
+        if args0[0] is S.Infinity:
             return (pi/2 - atan(1/self.args[0]))._eval_nseries(x, n, logx)
+        elif args0[0] is S.NegativeInfinity:
+            return (-pi/2 - atan(1/self.args[0]))._eval_nseries(x, n, logx)
         else:
             return super()._eval_aseries(n, args0, x, logx)
 
@@ -2955,7 +2871,7 @@ class acot(InverseTrigonometricFunction):
     A purely imaginary argument will lead to an ``acoth`` expression.
 
     ``acot(x)`` has a branch cut along $(-i, i)$, hence it is discontinuous
-    at 0. Its range for real $x$ is $(-\frac{\pi}{2}, 0) \cup (0, \frac{\pi}{2}]$.
+    at 0. Its range for real $x$ is $(-\frac{\pi}{2}, \frac{\pi}{2}]$.
 
     Examples
     ========
@@ -2971,24 +2887,14 @@ class acot(InverseTrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.atan2
+    sin, csc, cos, sec, tan, cot
+    asin, acsc, acos, asec, atan, atan2
 
     References
     ==========
 
-    .. [1] https://dlmf.nist.gov/4.23
-    .. [2] https://functions.wolfram.com/ElementaryFunctions/ArcCot
+    .. [1] http://dlmf.nist.gov/4.23
+    .. [2] http://functions.wolfram.com/ElementaryFunctions/ArcCot
 
     """
     _singularities = (S.ImaginaryUnit, -S.ImaginaryUnit)
@@ -3021,7 +2927,9 @@ class acot(InverseTrigonometricFunction):
         if arg.is_Number:
             if arg is S.NaN:
                 return S.NaN
-            elif arg is S.Infinity or arg is S.NegativeInfinity:
+            elif arg is S.Infinity:
+                return S.Zero
+            elif arg is S.NegativeInfinity:
                 return S.Zero
             elif arg.is_zero:
                 return pi/ 2
@@ -3033,7 +2941,7 @@ class acot(InverseTrigonometricFunction):
         if arg is S.ComplexInfinity:
             return S.Zero
 
-        if arg.is_nonzero and arg.could_extract_minus_sign():
+        if arg.could_extract_minus_sign():
             return -cls(-arg)
 
         if arg.is_number:
@@ -3057,7 +2965,7 @@ class acot(InverseTrigonometricFunction):
             if ang.is_comparable:
                 ang %= pi # restrict to [0,pi)
                 if ang > pi/2: # restrict to (-pi/2,pi/2]
-                    ang -= pi
+                    ang -= pi;
                 return ang
 
         if isinstance(arg, tan): # atan(x) + acot(x) = pi/2
@@ -3079,11 +2987,9 @@ class acot(InverseTrigonometricFunction):
             x = sympify(x)
             return S.NegativeOne**((n + 1)//2)*x**n/n
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):  # acot
         arg = self.args[0]
         x0 = arg.subs(x, 0).cancel()
-        if x0 is S.NaN:
-            return self.func(arg.as_leading_term(x))
         if x0 is S.ComplexInfinity:
             return (1/arg).as_leading_term(x)
         # Handling branch points
@@ -3109,7 +3015,7 @@ class acot(InverseTrigonometricFunction):
         if arg0 in (S.ImaginaryUnit, S.NegativeOne*S.ImaginaryUnit):
             return self.rewrite(log)._eval_nseries(x, n, logx=logx, cdir=cdir)
 
-        res = super()._eval_nseries(x, n=n, logx=logx)
+        res = Function._eval_nseries(self, x, n=n, logx=logx)
         if arg0 is S.ComplexInfinity:
             return res
         ndir = self.args[0].dir(x, cdir if cdir else 1)
@@ -3130,10 +3036,12 @@ class acot(InverseTrigonometricFunction):
         return res
 
     def _eval_aseries(self, n, args0, x, logx):
-        if args0[0] in [S.Infinity, S.NegativeInfinity]:
-            return atan(1/self.args[0])._eval_nseries(x, n, logx)
+        if args0[0] is S.Infinity:
+            return (pi/2 - acot(1/self.args[0]))._eval_nseries(x, n, logx)
+        elif args0[0] is S.NegativeInfinity:
+            return (pi*Rational(3, 2) - acot(1/self.args[0]))._eval_nseries(x, n, logx)
         else:
-            return super()._eval_aseries(n, args0, x, logx)
+            return super(atan, self)._eval_aseries(n, args0, x, logx)
 
     def _eval_rewrite_as_log(self, x, **kwargs):
         return S.ImaginaryUnit/2*(log(1 - S.ImaginaryUnit/x)
@@ -3211,26 +3119,16 @@ class asec(InverseTrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    sin, csc, cos, sec, tan, cot
+    asin, acsc, acos, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Inverse_trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.23
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/ArcSec
-    .. [4] https://reference.wolfram.com/language/ref/ArcSec.html
+    .. [2] http://dlmf.nist.gov/4.23
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcSec
+    .. [4] http://reference.wolfram.com/language/ref/ArcSec.html
 
     """
 
@@ -3256,32 +3154,21 @@ class asec(InverseTrigonometricFunction):
                 return pi/2 + acsc_table[-arg]
 
         if arg.is_infinite:
-            return pi/2
+            return S.Pi/2
 
-        if arg.is_Mul and len(arg.args) == 2 and arg.args[0] == -1:
-            narg = arg.args[1]
-            minus = True
-        else:
-            narg = arg
-            minus = False
-
-        if isinstance(narg, sec):
-            # asec(sec(x)) = x or asec(-sec(x)) = pi - x
-            ang = narg.args[0]
+        if isinstance(arg, sec):
+            ang = arg.args[0]
             if ang.is_comparable:
-                if minus:
-                    ang = pi - ang
                 ang %= 2*pi # restrict to [0,2*pi)
                 if ang > pi: # restrict to [0,pi]
                     ang = 2*pi - ang
+
                 return ang
 
-        if isinstance(narg, csc): # asec(x) + acsc(x) = pi/2
-            ang = narg.args[0]
+        if isinstance(arg, csc): # asec(x) + acsc(x) = pi/2
+            ang = arg.args[0]
             if ang.is_comparable:
-                if minus:
-                    return pi/2 + acsc(narg)
-                return pi/2 - acsc(narg)
+                return pi/2 - acsc(arg)
 
     def fdiff(self, argindex=1):
         if argindex == 1:
@@ -3313,11 +3200,9 @@ class asec(InverseTrigonometricFunction):
                 F = factorial(k) * n // 2 * n // 2
                 return -S.ImaginaryUnit * R / F * x**n / 4
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):  # asec
         arg = self.args[0]
         x0 = arg.subs(x, 0).cancel()
-        if x0 is S.NaN:
-            return self.func(arg.as_leading_term(x))
         # Handling branch points
         if x0 == 1:
             return sqrt(2)*sqrt((arg - S.One).as_leading_term(x))
@@ -3360,7 +3245,7 @@ class asec(InverseTrigonometricFunction):
             res = (res1.removeO()*sqrt(f)).expand()
             return ser.removeO().subs(t, res).expand().powsimp() + O(x**n, x)
 
-        res = super()._eval_nseries(x, n=n, logx=logx)
+        res = Function._eval_nseries(self, x, n=n, logx=logx)
         if arg0 is S.ComplexInfinity:
             return res
         # Handling points lying on branch cuts (-1, 1)
@@ -3436,25 +3321,15 @@ class acsc(InverseTrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
-    sympy.functions.elementary.trigonometric.atan2
+    sin, csc, cos, sec, tan, cot
+    asin, acos, asec, atan, acot, atan2
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Inverse_trigonometric_functions
-    .. [2] https://dlmf.nist.gov/4.23
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/ArcCsc
+    .. [2] http://dlmf.nist.gov/4.23
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcCsc
 
     """
 
@@ -3533,11 +3408,9 @@ class acsc(InverseTrigonometricFunction):
                 F = factorial(k) * n // 2 * n // 2
                 return S.ImaginaryUnit * R / F * x**n / 4
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):  # acsc
         arg = self.args[0]
         x0 = arg.subs(x, 0).cancel()
-        if x0 is S.NaN:
-            return self.func(arg.as_leading_term(x))
         # Handling branch points
         if x0 in (-S.One, S.One, S.Zero):
             return self.rewrite(log)._eval_as_leading_term(x, logx=logx, cdir=cdir).expand()
@@ -3580,7 +3453,7 @@ class acsc(InverseTrigonometricFunction):
             res = (res1.removeO()*sqrt(f)).expand()
             return ser.removeO().subs(t, res).expand().powsimp() + O(x**n, x)
 
-        res = super()._eval_nseries(x, n=n, logx=logx)
+        res = Function._eval_nseries(self, x, n=n, logx=logx)
         if arg0 is S.ComplexInfinity:
             return res
         # Handling points lying on branch cuts (-1, 1)
@@ -3679,7 +3552,7 @@ class atan2(InverseTrigonometricFunction):
     >>> atan2(1, -1)
     3*pi/4
 
-    where only the `\operatorname{atan2}` function returns what we expect.
+    where only the `\operatorname{atan2}` function reurns what we expect.
     We can differentiate the function with respect to both arguments:
 
     >>> from sympy import diff
@@ -3708,25 +3581,15 @@ class atan2(InverseTrigonometricFunction):
     See Also
     ========
 
-    sympy.functions.elementary.trigonometric.sin
-    sympy.functions.elementary.trigonometric.csc
-    sympy.functions.elementary.trigonometric.cos
-    sympy.functions.elementary.trigonometric.sec
-    sympy.functions.elementary.trigonometric.tan
-    sympy.functions.elementary.trigonometric.cot
-    sympy.functions.elementary.trigonometric.asin
-    sympy.functions.elementary.trigonometric.acsc
-    sympy.functions.elementary.trigonometric.acos
-    sympy.functions.elementary.trigonometric.asec
-    sympy.functions.elementary.trigonometric.atan
-    sympy.functions.elementary.trigonometric.acot
+    sin, csc, cos, sec, tan, cot
+    asin, acsc, acos, asec, atan, acot
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Inverse_trigonometric_functions
     .. [2] https://en.wikipedia.org/wiki/Atan2
-    .. [3] https://functions.wolfram.com/ElementaryFunctions/ArcTan2
+    .. [3] http://functions.wolfram.com/ElementaryFunctions/ArcTan2
 
     """
 
@@ -3740,7 +3603,7 @@ class atan2(InverseTrigonometricFunction):
             return 2*pi*(Heaviside(re(y))) - pi
         elif x is S.Infinity:
             return S.Zero
-        elif x.is_number and y.is_number and x.is_imaginary and y.is_imaginary:
+        elif x.is_imaginary and y.is_imaginary and x.is_number and y.is_number:
             x = im(x)
             y = im(y)
 

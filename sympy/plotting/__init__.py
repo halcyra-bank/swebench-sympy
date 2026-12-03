@@ -1,4 +1,3 @@
-from __future__ import annotations
 from .plot import plot_backends
 from .plot_implicit import plot_implicit
 from .textplot import textplot

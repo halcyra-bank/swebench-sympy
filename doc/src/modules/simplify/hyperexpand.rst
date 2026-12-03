@@ -488,8 +488,8 @@ first basis element `B_0` is set to the expression for `{}_1 F_2`
 from above:
 
 .. math ::
-   B_0 = \frac{ \sqrt{\pi} \exp\left(-\frac{\imath\pi}{4}\right)
-   C\left( \frac{2}{\sqrt{\pi}} \exp\left(\frac{\imath\pi}{4}\right) z^{\frac{1}{4}}\right)}
+   B_0 = \frac{ \sqrt{\pi} \exp\left(-\frac{\mathbf{\imath}\pi}{4}\right)
+   C\left( \frac{2}{\sqrt{\pi}} \exp\left(\frac{\mathbf{\imath}\pi}{4}\right) z^{\frac{1}{4}}\right)}
    {2 z^{\frac{1}{4}}}
 
 Next we compute `z\frac{\mathrm{d}}{\mathrm{d}z} B_0`. For this we can
@@ -510,8 +510,8 @@ Formatting this result nicely we obtain
    B_1^\prime =
    - \frac{1}{4} \frac{
      \sqrt{\pi}
-     \exp\left(-\frac{\imath\pi}{4}\right)
-     C\left( \frac{2}{\sqrt{\pi}} \exp\left(\frac{\imath\pi}{4}\right) z^{\frac{1}{4}}\right)
+     \exp\left(-\frac{\mathbf{\imath}\pi}{4}\right)
+     C\left( \frac{2}{\sqrt{\pi}} \exp\left(\frac{\mathbf{\imath}\pi}{4}\right) z^{\frac{1}{4}}\right)
    }
    {2 z^{\frac{1}{4}}}
    + \frac{1}{4} \cosh{\left( 2 \sqrt{z} \right )}
@@ -524,9 +524,9 @@ Computing the second derivative we find
    >>> B1prime = cosh(2*sqrt(z))/4 - sqrt(pi)*exp(-I*pi/4)*\
    ...           fresnelc(2*root(z,4)*exp(I*pi/4)/sqrt(pi))/(8*root(z,4))
    >>> z * diff(B1prime, z)
-   z*(sqrt(pi)*exp(-I*pi/4)*fresnelc(2*z**(1/4)*exp(I*pi/4)/sqrt(pi))/(32*z**(5/4)) + sinh(2*sqrt(z))/(4*sqrt(z)) - cosh(2*sqrt(z))/(16*z))
+   z*(-cosh(2*sqrt(z))/(16*z) + sinh(2*sqrt(z))/(4*sqrt(z)) + sqrt(pi)*exp(-I*pi/4)*fresnelc(2*z**(1/4)*exp(I*pi/4)/sqrt(pi))/(32*z**(5/4)))
    >>> expand(_)
-   sqrt(pi)*exp(-I*pi/4)*fresnelc(2*z**(1/4)*exp(I*pi/4)/sqrt(pi))/(32*z**(1/4)) + sqrt(z)*sinh(2*sqrt(z))/4 - cosh(2*sqrt(z))/16
+   sqrt(z)*sinh(2*sqrt(z))/4 - cosh(2*sqrt(z))/16 + sqrt(pi)*exp(-I*pi/4)*fresnelc(2*z**(1/4)*exp(I*pi/4)/sqrt(pi))/(32*z**(1/4))
 
 which can be printed as
 
@@ -534,8 +534,8 @@ which can be printed as
    B_2^\prime =
    \frac{1}{16} \frac{
      \sqrt{\pi}
-     \exp\left(-\frac{\imath\pi}{4}\right)
-     C\left( \frac{2}{\sqrt{\pi}} \exp\left(\frac{\imath\pi}{4}\right) z^{\frac{1}{4}}\right)
+     \exp\left(-\frac{\mathbf{\imath}\pi}{4}\right)
+     C\left( \frac{2}{\sqrt{\pi}} \exp\left(\frac{\mathbf{\imath}\pi}{4}\right) z^{\frac{1}{4}}\right)
    }
    {2 z^{\frac{1}{4}}}
    - \frac{1}{16} \cosh{\left(2\sqrt{z}\right)}
@@ -553,8 +553,8 @@ choose `B_1` and `B_2` as follows
    \left( \begin{matrix}
      \frac{
        \sqrt{\pi}
-       \exp\left(-\frac{\imath\pi}{4}\right)
-       C\left( \frac{2}{\sqrt{\pi}} \exp\left(\frac{\imath\pi}{4}\right) z^{\frac{1}{4}}\right)
+       \exp\left(-\frac{\mathbf{\imath}\pi}{4}\right)
+       C\left( \frac{2}{\sqrt{\pi}} \exp\left(\frac{\mathbf{\imath}\pi}{4}\right) z^{\frac{1}{4}}\right)
      }{2 z^{\frac{1}{4}}} \\
      \cosh\left(2\sqrt{z}\right) \\
      \sinh\left(2\sqrt{z}\right) \sqrt{z}
@@ -589,7 +589,7 @@ and for the third one
    >>> z = Symbol("z")
    >>> B2 = sinh(2*sqrt(z))*sqrt(z)
    >>> expand(z * diff(B2, z))
-   z*cosh(2*sqrt(z)) + sqrt(z)*sinh(2*sqrt(z))/2
+   sqrt(z)*sinh(2*sqrt(z))/2 + z*cosh(2*sqrt(z))
 
 Now we have computed the entries of this matrix to be
 

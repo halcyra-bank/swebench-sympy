@@ -22,11 +22,6 @@ Examples
 >>> assert a != b  # remote possibility this will fail
 
 """
-
-from __future__ import annotations
-
-from typing import Callable
-
 from sympy.utilities.iterables import is_sequence
 from sympy.utilities.misc import as_int
 
@@ -37,19 +32,9 @@ choice = rng.choice
 random = rng.random
 randint = rng.randint
 randrange = rng.randrange
-sample = rng.sample
-# seed = rng.seed
+seed = rng.seed
 shuffle = rng.shuffle
 uniform = rng.uniform
-
-_assumptions_rng = _random.Random()
-_assumptions_shuffle = _assumptions_rng.shuffle
-
-
-def seed(a=None, version=2):
-    rng.seed(a=a, version=version)
-    _assumptions_rng.seed(a=a, version=version)
-
 
 def random_complex_number(a=2, b=-1, c=3, d=1, rational=False, tolerance=None):
     """
@@ -181,7 +166,7 @@ def _randrange(seed=None):
         raise ValueError('_randrange got an unexpected seed')
 
 
-def _randint(seed: int | None | list[int] = None) -> Callable[[int, int], int]:
+def _randint(seed=None):
     """Return a randint generator.
 
     ``seed`` can be

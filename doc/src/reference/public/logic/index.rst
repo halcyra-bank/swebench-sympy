@@ -7,7 +7,7 @@ Logic
 **Contents**
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 2
 
-   ../../../modules/logic.rst
-   ../../../modules/sets.rst
+    ../../../modules/logic.rst
+    ../../../modules/sets.rst

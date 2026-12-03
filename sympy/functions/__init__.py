@@ -4,14 +4,11 @@ Combinatorial - factorial, fibonacci, harmonic, bernoulli...
 Elementary - hyperbolic, trigonometric, exponential, floor and ceiling, sqrt...
 Special - gamma, zeta,spherical harmonics...
 """
-from __future__ import annotations
 
 from sympy.functions.combinatorial.factorials import (factorial, factorial2,
         rf, ff, binomial, RisingFactorial, FallingFactorial, subfactorial)
 from sympy.functions.combinatorial.numbers import (carmichael, fibonacci, lucas, tribonacci,
-        harmonic, bernoulli, bell, euler, catalan, genocchi, andre, partition, divisor_sigma,
-        udivisor_sigma, legendre_symbol, jacobi_symbol, kronecker_symbol, mobius,
-        primenu, primeomega, totient, reduced_totient, primepi, motzkin)
+        harmonic, bernoulli, bell, euler, catalan, genocchi, partition, motzkin)
 from sympy.functions.elementary.miscellaneous import (sqrt, root, Min, Max,
         Id, real_root, cbrt, Rem)
 from sympy.functions.elementary.complexes import (re, im, sign, Abs,
@@ -28,7 +25,7 @@ from sympy.functions.elementary.piecewise import (Piecewise, piecewise_fold,
                                                   piecewise_exclusive)
 from sympy.functions.special.error_functions import (erf, erfc, erfi, erf2,
         erfinv, erfcinv, erf2inv, Ei, expint, E1, li, Li, Si, Ci, Shi, Chi,
-        fresnels, fresnelc, owens_t)
+        fresnels, fresnelc)
 from sympy.functions.special.gamma_functions import (gamma, lowergamma,
         uppergamma, polygamma, loggamma, digamma, trigamma, multigamma)
 from sympy.functions.special.zeta_functions import (dirichlet_eta, zeta,
@@ -42,12 +39,11 @@ from sympy.functions.special.bessel import (besselj, bessely, besseli, besselk,
         hankel1, hankel2, jn, yn, jn_zeros, hn1, hn2, airyai, airybi, airyaiprime, airybiprime, marcumq)
 from sympy.functions.special.hyper import hyper, meijerg, appellf1
 from sympy.functions.special.polynomials import (legendre, assoc_legendre,
-        hermite, hermite_prob, chebyshevt, chebyshevu, chebyshevu_root,
-        chebyshevt_root, laguerre, assoc_laguerre, gegenbauer, jacobi, jacobi_normalized)
+        hermite, chebyshevt, chebyshevu, chebyshevu_root, chebyshevt_root,
+        laguerre, assoc_laguerre, gegenbauer, jacobi, jacobi_normalized)
 from sympy.functions.special.spherical_harmonics import Ynm, Ynm_c, Znm
 from sympy.functions.special.elliptic_integrals import (elliptic_k,
         elliptic_f, elliptic_e, elliptic_pi)
-from sympy.functions.special.elliptic_functions import jtheta
 from sympy.functions.special.beta_functions import beta, betainc, betainc_regularized
 from sympy.functions.special.mathieu_functions import (mathieus, mathieuc,
         mathieusprime, mathieucprime)
@@ -58,9 +54,7 @@ __all__ = [
     'FallingFactorial', 'subfactorial',
 
     'carmichael', 'fibonacci', 'lucas', 'motzkin', 'tribonacci', 'harmonic',
-    'bernoulli', 'bell', 'euler', 'catalan', 'genocchi', 'andre', 'partition',
-    'divisor_sigma', 'udivisor_sigma', 'legendre_symbol', 'jacobi_symbol', 'kronecker_symbol',
-    'mobius', 'primenu', 'primeomega', 'totient', 'reduced_totient', 'primepi',
+    'bernoulli', 'bell', 'euler', 'catalan', 'genocchi', 'partition',
 
     'sqrt', 'root', 'Min', 'Max', 'Id', 'real_root', 'cbrt', 'Rem',
 
@@ -82,7 +76,7 @@ __all__ = [
 
     'erf', 'erfc', 'erfi', 'erf2', 'erfinv', 'erfcinv', 'erf2inv', 'Ei',
     'expint', 'E1', 'li', 'Li', 'Si', 'Ci', 'Shi', 'Chi', 'fresnels',
-    'fresnelc', 'owens_t',
+    'fresnelc',
 
     'gamma', 'lowergamma', 'uppergamma', 'polygamma', 'loggamma', 'digamma',
     'trigamma', 'multigamma',
@@ -103,15 +97,13 @@ __all__ = [
 
     'hyper', 'meijerg', 'appellf1',
 
-    'legendre', 'assoc_legendre', 'hermite', 'hermite_prob', 'chebyshevt',
-    'chebyshevu', 'chebyshevu_root', 'chebyshevt_root', 'laguerre',
-    'assoc_laguerre', 'gegenbauer', 'jacobi', 'jacobi_normalized',
+    'legendre', 'assoc_legendre', 'hermite', 'chebyshevt', 'chebyshevu',
+    'chebyshevu_root', 'chebyshevt_root', 'laguerre', 'assoc_laguerre',
+    'gegenbauer', 'jacobi', 'jacobi_normalized',
 
     'Ynm', 'Ynm_c', 'Znm',
 
     'elliptic_k', 'elliptic_f', 'elliptic_e', 'elliptic_pi',
-
-    'jtheta',
 
     'beta', 'betainc', 'betainc_regularized',
 

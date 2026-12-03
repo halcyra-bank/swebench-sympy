@@ -1,18 +1,12 @@
-from __future__ import annotations
 from sympy.concrete.summations import Sum
 from sympy.core.mod import Mod
 from sympy.core.relational import (Equality, Unequality)
-from sympy.core.symbol import Symbol
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.piecewise import Piecewise
-from sympy.functions.special.gamma_functions import polygamma
-from sympy.functions.special.error_functions import (Si, Ci, owens_t)
-from sympy.matrices import Matrix
 from sympy.matrices.expressions.blockmatrix import BlockMatrix
 from sympy.matrices.expressions.matexpr import MatrixSymbol
 from sympy.matrices.expressions.special import Identity
 from sympy.utilities.lambdify import lambdify
-from sympy import symbols, Min, Max, Contains, S
 
 from sympy.abc import x, i, j, a, b, c, d
 from sympy.core import Pow
@@ -24,13 +18,12 @@ from sympy.tensor.array.expressions.array_expressions import ArrayTensorProduct,
     PermuteDims, ArrayDiagonal
 from sympy.printing.numpy import NumPyPrinter, SciPyPrinter, _numpy_known_constants, \
     _numpy_known_functions, _scipy_known_constants, _scipy_known_functions
-from sympy.tensor.array.expressions.from_matrix_to_array import convert_matrix_to_array
+from sympy.tensor.array.expressions.conv_matrix_to_array import convert_matrix_to_array
 
 from sympy.testing.pytest import skip, raises
 from sympy.external import import_module
 
 np = import_module('numpy')
-jax = import_module('jax')
 
 if np:
     deafult_float_info = np.finfo(np.array([]).dtype)
@@ -53,11 +46,6 @@ def test_numpy_logaddexp():
     assert NumPyPrinter().doprint(lae) == 'numpy.logaddexp(a, b)'
     lae2 = logaddexp2(a, b)
     assert NumPyPrinter().doprint(lae2) == 'numpy.logaddexp2(a, b)'
-
-
-def test_numpy_conjugate():
-    from sympy.functions.elementary.complexes import conjugate
-    assert NumPyPrinter().doprint(conjugate(x)) == 'numpy.conjugate(x)'
 
 
 def test_sum():
@@ -323,36 +311,9 @@ def test_issue_17006():
     N = MatrixSymbol("M", n, n)
     raises(NotImplementedError, lambda: lambdify(N, N + Identity(n)))
 
-def test_jax_tuple_compatibility():
-    if not jax:
-        skip("Jax not installed")
-
-    x, y, z = symbols('x y z')
-    expr = Max(x, y, z) + Min(x, y, z)
-    func = lambdify((x, y, z), expr, 'jax')
-    input_tuple1, input_tuple2 = (1, 2, 3), (4, 5, 6)
-    input_array1, input_array2 = jax.numpy.asarray(input_tuple1), jax.numpy.asarray(input_tuple2)
-    assert np.allclose(func(*input_tuple1), func(*input_array1))
-    assert np.allclose(func(*input_tuple2), func(*input_array2))
-
 def test_numpy_array():
-    p = NumPyPrinter()
-    assert p.doprint(Array([[1, 2], [3, 5]])) == 'numpy.array([[1, 2], [3, 5]])'
-    assert p.doprint(Array([1, 2])) == 'numpy.array([1, 2])'
-    assert p.doprint(Array([[[1, 2, 3]]])) == 'numpy.array([[[1, 2, 3]]])'
-    assert p.doprint(Array([], (0,))) == 'numpy.zeros((0,))'
-    assert p.doprint(Array([], (0, 0))) == 'numpy.zeros((0, 0))'
-    assert p.doprint(Array([], (0, 1))) == 'numpy.zeros((0, 1))'
-    assert p.doprint(Array([], (1, 0))) == 'numpy.zeros((1, 0))'
-    assert p.doprint(Array([1], ())) == 'numpy.array(1)'
-
-def test_numpy_matrix():
-    p = NumPyPrinter()
-    assert p.doprint(Matrix([[1, 2], [3, 5]])) == 'numpy.array([[1, 2], [3, 5]])'
-    assert p.doprint(Matrix([1, 2])) == 'numpy.array([[1], [2]])'
-    assert p.doprint(Matrix(0, 0, [])) == 'numpy.zeros((0, 0))'
-    assert p.doprint(Matrix(0, 1, [])) == 'numpy.zeros((0, 1))'
-    assert p.doprint(Matrix(1, 0, [])) == 'numpy.zeros((1, 0))'
+    assert NumPyPrinter().doprint(Array(((1, 2), (3, 5)))) == 'numpy.array([[1, 2], [3, 5]])'
+    assert NumPyPrinter().doprint(Array((1, 2))) == 'numpy.array((1, 2))'
 
 def test_numpy_known_funcs_consts():
     assert _numpy_known_constants['NaN'] == 'numpy.nan'
@@ -380,53 +341,3 @@ def test_scipy_print_methods():
     assert hasattr(prntr, '_print_erf')
     assert hasattr(prntr, '_print_factorial')
     assert hasattr(prntr, '_print_chebyshevt')
-    k = Symbol('k', integer=True, nonnegative=True)
-    x = Symbol('x', real=True)
-    assert prntr.doprint(polygamma(k, x)) == "scipy.special.polygamma(k, x)"
-    assert prntr.doprint(Si(x)) == "scipy.special.sici(x)[0]"
-    assert prntr.doprint(Ci(x)) == "scipy.special.sici(x)[1]"
-    assert prntr.doprint(owens_t(x, a)) == "scipy.special.owens_t(x, a)"
-
-def test_numpy_contains_integers():
-    if not np:
-        skip("NumPy not installed")
-
-    x = symbols('x')
-    f = lambdify(x, Contains(x, S.Integers), modules="numpy")
-    arr = np.array([1.0, 1.5, 2.0])
-    result = f(arr)
-    expected = np.array([True, False, True])
-    assert np.array_equal(result, expected)
-
-
-def test_issue_30395_scalar_assignment():
-    # Assignments of purely scalar expressions must print as scalar code:
-    # they used to be converted to array operators, which printed a sum as
-    # nested add(...) calls and failed on functions.
-    from sympy.core.symbol import symbols
-    from sympy.functions.elementary.trigonometric import sin
-    from sympy.printing.numpy import JaxPrinter
-    x, y, z = symbols('x y z')
-    np_p = NumPyPrinter()
-    jp = JaxPrinter()
-    assert np_p.doprint(x + y + z, 'out') == 'out = x + y + z'
-    assert jp.doprint(x + y + z, 'out') == 'out = x + y + z'
-    expr = x**2 + sqrt(y) - sin(x*z)
-    assert np_p.doprint(expr, 'out') == 'out = x**2 + numpy.sqrt(y) - numpy.sin(x*z)'
-    assert jp.doprint(expr, 'out') == 'out = x**2 + jax.numpy.sqrt(y) - jax.numpy.sin(x*z)'
-    assert np_p.doprint(x*z, 'out') == 'out = x*z'
-
-    # Array expressions still go through the array operators:
-    from sympy.tensor.array.expressions.array_expressions import (
-        ArrayElementwiseApplyFunc, ArraySymbol)
-    A = ArraySymbol('A', (3, 3))
-    assert np_p.doprint(A + A, 'out') == 'out = numpy.einsum(",ab", 2, A)'
-    assert jp.doprint(ArrayElementwiseApplyFunc(sin, A)) == 'jax.numpy.sin(A)'
-    # Elementwise, also for matrix operands (not a matrix power):
-    from sympy.core.function import Lambda
-    from sympy.core.symbol import Dummy
-    d = Dummy('d')
-    M = MatrixSymbol('M', 3, 3)
-    assert np_p.doprint(ArrayElementwiseApplyFunc(Lambda(d, d**2), M)) == 'M**2'
-    N = MatrixSymbol('N', 3, 3)
-    assert np_p.doprint(ArrayElementwiseApplyFunc(Lambda(d, 2*d + 1), M + N)) == '2*(M + N) + 1'

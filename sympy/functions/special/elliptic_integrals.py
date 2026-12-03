@@ -1,9 +1,8 @@
 """ Elliptic Integrals. """
-from __future__ import annotations
 
 from sympy.core import S, pi, I, Rational
-from sympy.core.function import DefinedFunction, ArgumentIndexError
-from sympy.core.symbol import Dummy,uniquely_named_symbol
+from sympy.core.function import Function, ArgumentIndexError
+from sympy.core.symbol import Dummy
 from sympy.functions.elementary.complexes import sign
 from sympy.functions.elementary.hyperbolic import atanh
 from sympy.functions.elementary.miscellaneous import sqrt
@@ -11,7 +10,7 @@ from sympy.functions.elementary.trigonometric import sin, tan
 from sympy.functions.special.gamma_functions import gamma
 from sympy.functions.special.hyper import hyper, meijerg
 
-class elliptic_k(DefinedFunction):
+class elliptic_k(Function):
     r"""
     The complete elliptic integral of the first kind, defined by
 
@@ -52,7 +51,7 @@ class elliptic_k(DefinedFunction):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Elliptic_integrals
-    .. [2] https://functions.wolfram.com/EllipticIntegrals/EllipticK
+    .. [2] http://functions.wolfram.com/EllipticIntegrals/EllipticK
 
     """
 
@@ -94,14 +93,14 @@ class elliptic_k(DefinedFunction):
         if m.is_infinite:
             return True
 
-    def _eval_rewrite_as_Integral(self, *args, **kwargs):
+    def _eval_rewrite_as_Integral(self, *args):
         from sympy.integrals.integrals import Integral
-        t = Dummy(uniquely_named_symbol('t', args).name)
+        t = Dummy('t')
         m = self.args[0]
         return Integral(1/sqrt(1 - m*sin(t)**2), (t, 0, pi/2))
 
 
-class elliptic_f(DefinedFunction):
+class elliptic_f(Function):
     r"""
     The Legendre incomplete elliptic integral of the first
     kind, defined by
@@ -139,7 +138,7 @@ class elliptic_f(DefinedFunction):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Elliptic_integrals
-    .. [2] https://functions.wolfram.com/EllipticIntegrals/EllipticF
+    .. [2] http://functions.wolfram.com/EllipticIntegrals/EllipticF
 
     """
 
@@ -172,9 +171,9 @@ class elliptic_f(DefinedFunction):
         if (m.is_real and (m - 1).is_positive) is False:
             return self.func(z.conjugate(), m.conjugate())
 
-    def _eval_rewrite_as_Integral(self, *args, **kwargs):
+    def _eval_rewrite_as_Integral(self, *args):
         from sympy.integrals.integrals import Integral
-        t = Dummy(uniquely_named_symbol('t', args).name)
+        t = Dummy('t')
         z, m = self.args[0], self.args[1]
         return Integral(1/(sqrt(1 - m*sin(t)**2)), (t, 0, z))
 
@@ -186,7 +185,7 @@ class elliptic_f(DefinedFunction):
             return True
 
 
-class elliptic_e(DefinedFunction):
+class elliptic_e(Function):
     r"""
     Called with two arguments $z$ and $m$, evaluates the
     incomplete elliptic integral of the second kind, defined by
@@ -215,7 +214,7 @@ class elliptic_e(DefinedFunction):
     >>> from sympy import elliptic_e, I
     >>> from sympy.abc import z, m
     >>> elliptic_e(z, m).series(z)
-    z + z**5*(m/30 - m**2/40) - m*z**3/6 + O(z**6)
+    z + z**5*(-m**2/40 + m/30) - m*z**3/6 + O(z**6)
     >>> elliptic_e(m).series(n=4)
     pi/2 - pi*m/8 - 3*pi*m**2/128 - 5*pi*m**3/512 + O(m**4)
     >>> elliptic_e(1 + I, 2 - I/2).n()
@@ -229,8 +228,8 @@ class elliptic_e(DefinedFunction):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Elliptic_integrals
-    .. [2] https://functions.wolfram.com/EllipticIntegrals/EllipticE2
-    .. [3] https://functions.wolfram.com/EllipticIntegrals/EllipticE
+    .. [2] http://functions.wolfram.com/EllipticIntegrals/EllipticE2
+    .. [3] http://functions.wolfram.com/EllipticIntegrals/EllipticE
 
     """
 
@@ -301,14 +300,14 @@ class elliptic_e(DefinedFunction):
             return -meijerg(((S.Half, Rational(3, 2)), []), \
                             ((S.Zero,), (S.Zero,)), -m)/4
 
-    def _eval_rewrite_as_Integral(self, *args, **kwargs):
+    def _eval_rewrite_as_Integral(self, *args):
         from sympy.integrals.integrals import Integral
         z, m = (pi/2, self.args[0]) if len(self.args) == 1 else self.args
-        t = Dummy(uniquely_named_symbol('t', args).name)
+        t = Dummy('t')
         return Integral(sqrt(1 - m*sin(t)**2), (t, 0, z))
 
 
-class elliptic_pi(DefinedFunction):
+class elliptic_pi(Function):
     r"""
     Called with three arguments $n$, $z$ and $m$, evaluates the
     Legendre incomplete elliptic integral of the third kind, defined by
@@ -348,15 +347,15 @@ class elliptic_pi(DefinedFunction):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Elliptic_integrals
-    .. [2] https://functions.wolfram.com/EllipticIntegrals/EllipticPi3
-    .. [3] https://functions.wolfram.com/EllipticIntegrals/EllipticPi
+    .. [2] http://functions.wolfram.com/EllipticIntegrals/EllipticPi3
+    .. [3] http://functions.wolfram.com/EllipticIntegrals/EllipticPi
 
     """
 
     @classmethod
     def eval(cls, n, m, z=None):
         if z is not None:
-            z, m = m, z
+            n, z, m = n, m, z
             if n.is_zero:
                 return elliptic_f(z, m)
             elif n is S.One:
@@ -436,11 +435,11 @@ class elliptic_pi(DefinedFunction):
                 return (elliptic_e(m)/(m - 1) + elliptic_pi(n, m))/(2*(n - m))
         raise ArgumentIndexError(self, argindex)
 
-    def _eval_rewrite_as_Integral(self, *args, **kwargs):
+    def _eval_rewrite_as_Integral(self, *args):
         from sympy.integrals.integrals import Integral
         if len(self.args) == 2:
             n, m, z = self.args[0], self.args[1], pi/2
         else:
             n, z, m = self.args
-        t = Dummy(uniquely_named_symbol('t', args).name)
+        t = Dummy('t')
         return Integral(1/((1 - n*sin(t)**2)*sqrt(1 - m*sin(t)**2)), (t, 0, z))

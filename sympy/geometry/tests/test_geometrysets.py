@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.numbers import Rational
 from sympy.core.singleton import S
 from sympy.geometry import Circle, Line, Point, Polygon, Segment

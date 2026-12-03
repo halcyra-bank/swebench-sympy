@@ -4,7 +4,6 @@
 # Always write regular SymPy tests for anything, that can be tested in pure
 # Python (without numpy). Here we test everything, that a user may need when
 # using SymPy with NumPy
-from __future__ import annotations
 from sympy.external.importtools import version_tuple
 from sympy.external import import_module
 
@@ -25,7 +24,7 @@ import sympy
 
 import mpmath
 from sympy.abc import x, y, z
-from sympy.external.mpmath import conserve_mpmath_dps
+from sympy.utilities.decorator import conserve_mpmath_dps
 from sympy.utilities.exceptions import ignore_warnings
 from sympy.testing.pytest import raises
 
@@ -197,9 +196,7 @@ def test_Matrix_mul():
 
 def test_Matrix_array():
     class matarray:
-        def __array__(self, dtype=object, copy=None):
-            if copy is not None and not copy:
-                raise TypeError("Cannot implement copy=False when converting Matrix to ndarray")
+        def __array__(self):
             from numpy import array
             return array([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
     matarr = matarray()

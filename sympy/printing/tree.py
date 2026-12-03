@@ -1,4 +1,3 @@
-from __future__ import annotations
 def pprint_nodes(subtrees):
     """
     Prettyprints systems of nodes.
@@ -72,13 +71,13 @@ def tree(node, assumptions=True):
     Parameters
     ==========
 
-    assumptions : bool, optional
+    asssumptions : bool, optional
         The flag to decide whether to print out all the assumption data
         (such as ``is_integer`, ``is_real``) associated with the
         expression or not.
 
         Enabling the flag makes the result verbose, and the printed
-        result may not be deterministic because of the randomness used
+        result may not be determinisitic because of the randomness used
         in backtracing the assumptions.
 
     See Also
@@ -101,13 +100,13 @@ def print_tree(node, assumptions=True):
     Parameters
     ==========
 
-    assumptions : bool, optional
+    asssumptions : bool, optional
         The flag to decide whether to print out all the assumption data
         (such as ``is_integer`, ``is_real``) associated with the
         expression or not.
 
         Enabling the flag makes the result verbose, and the printed
-        result may not be deterministic because of the randomness used
+        result may not be determinisitic because of the randomness used
         in backtracing the assumptions.
 
     Examples
@@ -129,6 +128,7 @@ def print_tree(node, assumptions=True):
     | even: True
     | extended_real: True
     | finite: True
+    | hermitian: True
     | imaginary: False
     | infinite: False
     | integer: True
@@ -146,6 +146,7 @@ def print_tree(node, assumptions=True):
       extended_nonzero: True
       extended_real: True
       finite: True
+      hermitian: True
       imaginary: False
       infinite: False
       integer: True

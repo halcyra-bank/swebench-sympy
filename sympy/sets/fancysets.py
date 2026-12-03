@@ -1,16 +1,13 @@
-from __future__ import annotations
 from functools import reduce
 from itertools import product
 
-from sympy.assumptions import Q
 from sympy.core.basic import Basic
 from sympy.core.containers import Tuple
 from sympy.core.expr import Expr
 from sympy.core.function import Lambda
 from sympy.core.logic import fuzzy_not, fuzzy_or, fuzzy_and
 from sympy.core.mod import Mod
-from sympy.core.intfunc import igcd
-from sympy.core.numbers import oo, Rational, Integer
+from sympy.core.numbers import oo, igcd, Rational
 from sympy.core.relational import Eq, is_eq
 from sympy.core.kind import NumberKind
 from sympy.core.singleton import Singleton, S
@@ -19,7 +16,7 @@ from sympy.core.sympify import _sympify, sympify, _sympy_converter
 from sympy.functions.elementary.integers import ceiling, floor
 from sympy.functions.elementary.trigonometric import sin, cos
 from sympy.logic.boolalg import And, Or
-from .sets import tfn, Set, Interval, Union, FiniteSet, ProductSet, SetKind
+from .sets import Set, Interval, Union, FiniteSet, ProductSet, SetKind
 from sympy.utilities.misc import filldedent
 
 
@@ -47,8 +44,8 @@ class Rationals(Set, metaclass=Singleton):
 
     def _contains(self, other):
         if not isinstance(other, Expr):
-            return S.false
-        return tfn[other.is_rational]
+            return False
+        return other.is_rational
 
     def __iter__(self):
         yield S.Zero
@@ -102,18 +99,18 @@ class Naturals(Set, metaclass=Singleton):
     """
 
     is_iterable = True
-    _inf: Integer = S.One
+    _inf = S.One
     _sup = S.Infinity
     is_empty = False
     is_finite_set = False
 
     def _contains(self, other):
         if not isinstance(other, Expr):
-            return S.false
+            return False
         elif other.is_positive and other.is_integer:
-            return S.true
+            return True
         elif other.is_integer is False or other.is_positive is False:
-            return S.false
+            return False
 
     def _eval_is_subset(self, other):
         return Range(1, oo).is_subset(other)
@@ -203,7 +200,7 @@ class Integers(Set, metaclass=Singleton):
     def _contains(self, other):
         if not isinstance(other, Expr):
             return S.false
-        return tfn[other.is_integer]
+        return other.is_integer
 
     def __iter__(self):
         yield S.Zero
@@ -478,7 +475,7 @@ class ImageSet(Set):
         for eq in get_equations(expr, other):
             # Unsatisfiable equation?
             if eq is False:
-                return S.false
+                return False
             equations.append(eq)
 
         # Map the symbols in the signature to the corresponding domains
@@ -497,7 +494,7 @@ class ImageSet(Set):
         solnset = _solveset_multi(equations, variables, base_sets)
         if solnset is None:
             return None
-        return tfn[fuzzy_not(solnset.is_empty)]
+        return fuzzy_not(solnset.is_empty)
 
     @property
     def is_iterable(self):
@@ -714,7 +711,7 @@ class Range(Set):
         if other.is_infinite:
             return S.false
         if not other.is_integer:
-            return tfn[other.is_integer]
+            return other.is_integer
         if self.has(Symbol):
             n = (self.stop - self.start)/self.step
             if not n.is_extended_positive or not all(
@@ -806,11 +803,7 @@ class Range(Set):
         # this only distinguishes between definite null range
         # and non-null/unknown null; getting True doesn't mean
         # that it actually is not null
-        assumptions = [
-            Q.finite(a) for a in (self.start, self.stop)
-            if a.is_infinite is not True]
-        assumptions = And(*assumptions) if assumptions else None
-        b = is_eq(self.start, self.stop, assumptions=assumptions)
+        b = is_eq(self.start, self.stop)
         if b is None:
             raise ValueError('cannot tell if Range is null or not')
         return not bool(b)
@@ -948,8 +941,7 @@ class Range(Set):
                 raise ValueError(ooslice)
             val = (rv - self.start)/self.step
             rel = fuzzy_or([val.is_infinite,
-                            fuzzy_and([val.is_nonnegative,
-                                       (n - val).is_extended_positive])])
+                            fuzzy_and([val.is_nonnegative, (n-val).is_nonnegative])])
             if rel:
                 return rv
             if rel is None:
@@ -1354,7 +1346,7 @@ class ComplexRegion(Set):
 
     def _contains(self, other):
         from sympy.functions import arg, Abs
-
+        other = sympify(other)
         isTuple = isinstance(other, Tuple)
         if isTuple and len(other) != 2:
             raise ValueError('expecting Tuple of length 2')
@@ -1362,21 +1354,20 @@ class ComplexRegion(Set):
         # If the other is not an Expression, and neither a Tuple
         if not isinstance(other, (Expr, Tuple)):
             return S.false
-
         # self in rectangular form
         if not self.polar:
             re, im = other if isTuple else other.as_real_imag()
-            return tfn[fuzzy_or(fuzzy_and([
+            return fuzzy_or(fuzzy_and([
                 pset.args[0]._contains(re),
                 pset.args[1]._contains(im)])
-                for pset in self.psets)]
+                for pset in self.psets)
 
         # self in polar form
         elif self.polar:
             if other.is_zero:
                 # ignore undefined complex argument
-                return tfn[fuzzy_or(pset.args[0]._contains(S.Zero)
-                    for pset in self.psets)]
+                return fuzzy_or(pset.args[0]._contains(S.Zero)
+                    for pset in self.psets)
             if isTuple:
                 r, theta = other
             else:
@@ -1384,10 +1375,10 @@ class ComplexRegion(Set):
             if theta.is_real and theta.is_number:
                 # angles in psets are normalized to [0, 2pi)
                 theta %= 2*S.Pi
-                return tfn[fuzzy_or(fuzzy_and([
+                return fuzzy_or(fuzzy_and([
                     pset.args[0]._contains(r),
                     pset.args[1]._contains(theta)])
-                    for pset in self.psets)]
+                    for pset in self.psets)
 
 
 class CartesianComplexRegion(ComplexRegion):

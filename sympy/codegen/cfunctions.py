@@ -6,21 +6,19 @@ The functions defined in this module allows the user to express functions such a
 as a SymPy function for symbolic manipulation.
 
 """
-from __future__ import annotations
-from mpmath.libmp import prec_to_dps
-from sympy.core.function import ArgumentIndexError, DefinedFunction
+from sympy.core.function import ArgumentIndexError, Function
 from sympy.core.numbers import Rational
 from sympy.core.power import Pow
 from sympy.core.singleton import S
 from sympy.functions.elementary.exponential import exp, log
 from sympy.functions.elementary.miscellaneous import sqrt
-from sympy.logic.boolalg import BooleanFunction, true, false
+
 
 def _expm1(x):
     return exp(x) - S.One
 
 
-class expm1(DefinedFunction):
+class expm1(Function):
     """
     Represents the exponential function minus one.
 
@@ -85,7 +83,7 @@ def _log1p(x):
     return log(x + S.One)
 
 
-class log1p(DefinedFunction):
+class log1p(Function):
     """
     Represents the natural logarithm of a number plus one.
 
@@ -167,7 +165,7 @@ _Two = S(2)
 def _exp2(x):
     return Pow(_Two, x)
 
-class exp2(DefinedFunction):
+class exp2(Function):
     """
     Represents the exponential function with base two.
 
@@ -183,7 +181,7 @@ class exp2(DefinedFunction):
 
     >>> from sympy.abc import x
     >>> from sympy.codegen.cfunctions import exp2
-    >>> exp2(2).evalf() == 4.0
+    >>> exp2(2).evalf() == 4
     True
     >>> exp2(x).diff(x)
     log(2)*exp2(x)
@@ -223,7 +221,7 @@ def _log2(x):
     return log(x)/log(_Two)
 
 
-class log2(DefinedFunction):
+class log2(Function):
     """
     Represents the logarithm function with base two.
 
@@ -239,7 +237,7 @@ class log2(DefinedFunction):
 
     >>> from sympy.abc import x
     >>> from sympy.codegen.cfunctions import log2
-    >>> log2(4).evalf() == 2.0
+    >>> log2(4).evalf() == 2
     True
     >>> log2(x).diff(x)
     1/(x*log(2))
@@ -271,8 +269,8 @@ class log2(DefinedFunction):
         elif arg.is_Pow and arg.base == _Two:
             return arg.exp
 
-    def _eval_evalf(self, prec):
-        return self.rewrite(log).evalf(prec_to_dps(prec))
+    def _eval_evalf(self, *args, **kwargs):
+        return self.rewrite(log).evalf(*args, **kwargs)
 
     def _eval_expand_func(self, **hints):
         return _log2(*self.args)
@@ -287,7 +285,7 @@ def _fma(x, y, z):
     return x*y + z
 
 
-class fma(DefinedFunction):
+class fma(Function):
     """
     Represents "fused multiply add".
 
@@ -335,7 +333,7 @@ def _log10(x):
     return log(x)/log(_Ten)
 
 
-class log10(DefinedFunction):
+class log10(Function):
     """
     Represents the logarithm function with base ten.
 
@@ -344,7 +342,7 @@ class log10(DefinedFunction):
 
     >>> from sympy.abc import x
     >>> from sympy.codegen.cfunctions import log10
-    >>> log10(100).evalf() == 2.0
+    >>> log10(100).evalf() == 2
     True
     >>> log10(x).diff(x)
     1/(x*log(10))
@@ -388,7 +386,7 @@ def _Sqrt(x):
     return Pow(x, S.Half)
 
 
-class Sqrt(DefinedFunction):  # 'sqrt' already defined in sympy.functions.elementary.miscellaneous
+class Sqrt(Function):  # 'sqrt' already defined in sympy.functions.elementary.miscellaneous
     """
     Represents the square root function.
 
@@ -438,7 +436,7 @@ def _Cbrt(x):
     return Pow(x, Rational(1, 3))
 
 
-class Cbrt(DefinedFunction):  # 'cbrt' already defined in sympy.functions.elementary.miscellaneous
+class Cbrt(Function):  # 'cbrt' already defined in sympy.functions.elementary.miscellaneous
     """
     Represents the cube root function.
 
@@ -489,7 +487,7 @@ def _hypot(x, y):
     return sqrt(Pow(x, 2) + Pow(y, 2))
 
 
-class hypot(DefinedFunction):
+class hypot(Function):
     """
     Represents the hypotenuse function.
 
@@ -505,7 +503,7 @@ class hypot(DefinedFunction):
 
     >>> from sympy.abc import x, y
     >>> from sympy.codegen.cfunctions import hypot
-    >>> hypot(3, 4).evalf() == 5.0
+    >>> hypot(3, 4).evalf() == 5
     True
     >>> hypot(x, y)
     hypot(x, y)
@@ -532,29 +530,3 @@ class hypot(DefinedFunction):
         return _hypot(arg)
 
     _eval_rewrite_as_tractable = _eval_rewrite_as_Pow
-
-
-class isnan(BooleanFunction):
-    nargs = 1
-
-    @classmethod
-    def eval(cls, arg):
-        if arg is S.NaN:
-            return true
-        elif arg.is_number:
-            return false
-        else:
-            return None
-
-
-class isinf(BooleanFunction):
-    nargs = 1
-
-    @classmethod
-    def eval(cls, arg):
-        if arg.is_infinite:
-            return true
-        elif arg.is_finite:
-            return false
-        else:
-            return None

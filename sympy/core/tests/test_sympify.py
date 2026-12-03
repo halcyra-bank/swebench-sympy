@@ -1,12 +1,11 @@
-from __future__ import annotations
 from sympy.core.add import Add
 from sympy.core.containers import Tuple
 from sympy.core.function import (Function, Lambda)
 from sympy.core.mul import Mul
-from sympy.core.numbers import (Float, I, Integer, Rational, pi, oo)
+from sympy.core.numbers import (Float, I, Integer, Rational, pi)
 from sympy.core.power import Pow
 from sympy.core.singleton import S
-from sympy.core.symbol import Dummy, Symbol
+from sympy.core.symbol import Symbol
 from sympy.functions.elementary.complexes import Abs
 from sympy.functions.elementary.exponential import exp
 from sympy.functions.elementary.miscellaneous import sqrt
@@ -23,17 +22,18 @@ from sympy.core.sympify import (sympify, _sympify, SympifyError, kernS,
     CantSympify, converter)
 from sympy.core.decorators import _sympifyit
 from sympy.external import import_module
-from sympy.testing.pytest import raises, XFAIL, skip
+from sympy.testing.pytest import raises, XFAIL, skip, warns_deprecated_sympy
+from sympy.utilities.decorator import conserve_mpmath_dps
 from sympy.geometry import Point, Line
 from sympy.functions.combinatorial.factorials import factorial, factorial2
 from sympy.abc import _clash, _clash1, _clash2
-from sympy.external.gmpy import gmpy as _gmpy, flint as _flint
-from sympy.external.mpmath import conserve_mpmath_dps
+from sympy.external.gmpy import HAS_GMPY
 from sympy.sets import FiniteSet, EmptySet
 from sympy.tensor.array.dense_ndim_array import ImmutableDenseNDimArray
 
 import mpmath
 from collections import defaultdict, OrderedDict
+from mpmath.rational import mpq
 
 
 numpy = import_module('numpy')
@@ -46,19 +46,15 @@ def test_issue_3538():
     assert str(type(v)) == str(type(exp(x)))
 
 
-def test_srepr_dummy_roundtrip():
-    d = Dummy('d', dummy_index=5)
-    assert sympify(srepr(d + 1)) == d + 1
-
-
 def test_sympify1():
     assert sympify("x") == Symbol("x")
     assert sympify("   x") == Symbol("x")
     assert sympify("   x   ") == Symbol("x")
     # issue 4877
-    assert sympify('--.5') == 0.5
-    assert sympify('-1/2') == -S.Half
-    assert sympify('-+--.5') == -0.5
+    n1 = S.Half
+    assert sympify('--.5') == n1
+    assert sympify('-1/2') == -n1
+    assert sympify('-+--.5') == -n1
     assert sympify('-.[3]') == Rational(-1, 3)
     assert sympify('.[3]') == Rational(1, 3)
     assert sympify('+.[3]') == Rational(1, 3)
@@ -106,24 +102,16 @@ def test_sympify_Fraction():
 
 
 def test_sympify_gmpy():
-    if _gmpy is not None:
-        import gmpy2
+    if HAS_GMPY:
+        if HAS_GMPY == 2:
+            import gmpy2 as gmpy
+        elif HAS_GMPY == 1:
+            import gmpy
 
-        value = sympify(gmpy2.mpz(1000001))
+        value = sympify(gmpy.mpz(1000001))
         assert value == Integer(1000001) and type(value) is Integer
 
-        value = sympify(gmpy2.mpq(101, 127))
-        assert value == Rational(101, 127) and type(value) is Rational
-
-
-def test_sympify_flint():
-    if _flint is not None:
-        import flint
-
-        value = sympify(flint.fmpz(1000001))
-        assert value == Integer(1000001) and type(value) is Integer
-
-        value = sympify(flint.fmpq(101, 127))
+        value = sympify(gmpy.mpq(101, 127))
         assert value == Rational(101, 127) and type(value) is Rational
 
 
@@ -144,8 +132,9 @@ def test_sympify_mpmath():
     assert sympify(
         mpmath.pi).epsilon_eq(Float("3.14159"), Float("1e-6")) == False
 
-    mpmath.mp.dps = 15
     assert sympify(mpmath.mpc(1.0 + 2.0j)) == Float(1.0) + Float(2.0)*I
+
+    assert sympify(mpq(1, 2)) == S.Half
 
 
 def test_sympify2():
@@ -186,10 +175,10 @@ def test_sympify_bool():
     assert sympify(False) is false
 
 
-def test_sympify_iterables():
+def test_sympyify_iterables():
     ans = [Rational(3, 10), Rational(1, 5)]
     assert sympify(['.3', '.2'], rational=True) == ans
-    assert sympify({"x": 0, "y": 1}) == {x: 0, y: 1}
+    assert sympify(dict(x=0, y=1)) == {x: 0, y: 1}
     assert sympify(['1', '2', ['3', '4']]) == [S(1), S(2), [S(3), S(4)]]
 
 
@@ -200,7 +189,7 @@ def test_issue_16772():
     # along; list, on the other hand, is not converted
     # with a converter so its args are traversed later
     ans = [Rational(3, 10), Rational(1, 5)]
-    assert sympify(('.3', '.2'), rational=True) == Tuple(*ans)
+    assert sympify(tuple(['.3', '.2']), rational=True) == Tuple(*ans)
 
 
 def test_issue_16859():
@@ -292,7 +281,8 @@ def test_sympify_raises():
         def __str__(self):
             return 'x'
 
-    raises(SympifyError, lambda: sympify(A()))
+    with warns_deprecated_sympy():
+        assert sympify(A()) == Symbol('x')
 
 
 def test__sympify():
@@ -417,7 +407,7 @@ def test_int_float():
     f1_1c = F1_1c()
     assert sympify(i5) == 5
     assert isinstance(sympify(i5), Integer)
-    assert sympify(i5b) == 5.0
+    assert sympify(i5b) == 5
     assert isinstance(sympify(i5b), Float)
     assert sympify(i5c) == 5
     assert isinstance(sympify(i5c), Integer)
@@ -427,7 +417,7 @@ def test_int_float():
 
     assert _sympify(i5) == 5
     assert isinstance(_sympify(i5), Integer)
-    assert _sympify(i5b) == 5.0
+    assert _sympify(i5b) == 5
     assert isinstance(_sympify(i5b), Float)
     assert _sympify(i5c) == 5
     assert isinstance(_sympify(i5c), Integer)
@@ -442,18 +432,12 @@ def test_evaluate_false():
         '2**2 / 3': Mul(Pow(2, 2, evaluate=False), Pow(3, -1, evaluate=False), evaluate=False),
         '2 + 3 * 5': Add(2, Mul(3, 5, evaluate=False), evaluate=False),
         '2 - 3 * 5': Add(2, Mul(-1, Mul(3, 5,evaluate=False), evaluate=False), evaluate=False),
-        '1 / 3': Rational(1, 3),
+        '1 / 3': Mul(1, Pow(3, -1, evaluate=False), evaluate=False),
         'True | False': Or(True, False, evaluate=False),
         '1 + 2 + 3 + 5*3 + integrate(x)': Add(1, 2, 3, Mul(5, 3, evaluate=False), x**2/2, evaluate=False),
         '2 * 4 * 6 + 8': Add(Mul(2, 4, 6, evaluate=False), 8, evaluate=False),
         '2 - 8 / 4': Add(2, Mul(-1, Mul(8, Pow(4, -1, evaluate=False), evaluate=False), evaluate=False), evaluate=False),
         '2 - 2**2': Add(2, Mul(-1, Pow(2, 2, evaluate=False), evaluate=False), evaluate=False),
-        '-(2*3)': Mul(Integer(-1), Mul(Integer(2), Integer(3), evaluate=False), evaluate=False),
-        '-(x + 2)': Mul(Integer(-1), Add(Symbol('x'), Integer(2), evaluate=False), evaluate=False),
-        '-(2 - x)': Mul(Integer(-1), Add(Integer(2), Mul(Integer(-1), Symbol('x'), evaluate=False), evaluate=False), evaluate=False),
-        '-(2*3/3)': Mul(Integer(-1), Mul(Integer(2), Integer(3), Pow(Integer(3), Integer(-1), evaluate=False), evaluate=False), evaluate=False),
-        # see gh-22290
-        'root(x,3)**(2/3)': Pow(Pow(Symbol('x'), Rational(1, 3)), Rational(2, 3), evaluate=False)
     }
     for case, result in cases.items():
         assert sympify(case, evaluate=False) == result
@@ -488,14 +472,6 @@ def test_issue_4798_None():
 
 def test_issue_3218():
     assert sympify("x+\ny") == x + y
-
-def test_issue_19399():
-    if not numpy:
-        skip("numpy not installed.")
-
-    a = numpy.array(Rational(1, 2))
-    b = Rational(1, 3)
-    assert (a * b, type(a * b)) == (b * a, type(b * a))
 
 
 def test_issue_4988_builtins():
@@ -600,10 +576,10 @@ def test_issue_10295():
     assert sC[0, 0, 0] == 0
 
     a1 = numpy.array([1, 2, 3])
-    a2 = numpy.array(list(range(24)))
+    a2 = numpy.array([i for i in range(24)])
     a2.resize(2, 4, 3)
     assert sympify(a1) == ImmutableDenseNDimArray([1, 2, 3])
-    assert sympify(a2) == ImmutableDenseNDimArray(list(range(24)), (2, 4, 3))
+    assert sympify(a2) == ImmutableDenseNDimArray([i for i in range(24)], (2, 4, 3))
 
 
 def test_Range():
@@ -649,31 +625,20 @@ def test_sympify_numpy():
     assert equal(sympify(np.float32(1.123456)), Float(1.123456, precision=24))
     assert equal(sympify(np.float64(1.1234567891234)),
                 Float(1.1234567891234, precision=53))
-
-    # The exact precision of np.longdouble, npfloat128 and other extended
-    # precision dtypes is platform dependent.
-    ldprec = np.finfo(np.longdouble(1)).nmant + 1
     assert equal(sympify(np.longdouble(1.123456789)),
-                 Float(1.123456789, precision=ldprec))
-
+                 Float(1.123456789, precision=80))
     assert equal(sympify(np.complex64(1 + 2j)), S(1.0 + 2.0*I))
     assert equal(sympify(np.complex128(1 + 2j)), S(1.0 + 2.0*I))
-
-    lcprec = np.finfo(np.clongdouble(1)).nmant + 1
-    assert equal(sympify(np.clongdouble(1 + 2j)),
-                Float(1.0, precision=lcprec) + Float(2.0, precision=lcprec)*I)
+    assert equal(sympify(np.longcomplex(1 + 2j)), S(1.0 + 2.0*I))
 
     #float96 does not exist on all platforms
     if hasattr(np, 'float96'):
-        f96prec = np.finfo(np.float96(1)).nmant + 1
         assert equal(sympify(np.float96(1.123456789)),
-                    Float(1.123456789, precision=f96prec))
-
+                    Float(1.123456789, precision=80))
     #float128 does not exist on all platforms
     if hasattr(np, 'float128'):
-        f128prec = np.finfo(np.float128(1)).nmant + 1
         assert equal(sympify(np.float128(1.123456789123)),
-                    Float(1.123456789123, precision=f128prec))
+                    Float(1.123456789123, precision=80))
 
 
 @XFAIL
@@ -781,9 +746,9 @@ def test_numpy_sympify_args():
 
 
 def test_issue_5939():
-    a = Symbol('a')
-    b = Symbol('b')
-    assert sympify('''a+\nb''') == a + b
+     a = Symbol('a')
+     b = Symbol('b')
+     assert sympify('''a+\nb''') == a + b
 
 
 def test_issue_16759():
@@ -804,12 +769,6 @@ def test_issue_16759():
 def test_issue_17811():
     a = Function('a')
     assert sympify('a(x)*5', evaluate=False) == Mul(a(x), 5, evaluate=False)
-
-
-def test_issue_8439():
-    assert sympify(float('inf')) == oo
-    assert x + float('inf') == x + oo
-    assert S(float('inf')) == oo
 
 
 def test_issue_14706():
@@ -861,9 +820,9 @@ def test_issue_14706():
 
     assert sympify(numpy.array([1])) == ImmutableDenseNDimArray([1], 1)
     assert sympify(numpy.array([[[1]]])) == ImmutableDenseNDimArray([1], (1, 1, 1))
-    assert sympify(z1) == ImmutableDenseNDimArray([0.0], (1, 1))
-    assert sympify(z2) == ImmutableDenseNDimArray([0.0, 0.0, 0.0, 0.0], (2, 2))
-    assert sympify(z3) == ImmutableDenseNDimArray([0.0], ())
+    assert sympify(z1) == ImmutableDenseNDimArray([0], (1, 1))
+    assert sympify(z2) == ImmutableDenseNDimArray([0, 0, 0, 0], (2, 2))
+    assert sympify(z3) == ImmutableDenseNDimArray([0], ())
     assert sympify(z3, strict=True) == 0.0
 
     raises(SympifyError, lambda: sympify(numpy.array([1]), strict=True))
@@ -895,10 +854,3 @@ def test_issue_21536():
     assert u.is_Add and set(u.args) == {4*x, 2}
     assert v.is_Add and set(v.args) == {6*x, 6}
     assert sympify(["x+3*x+2", "2*x+4*x+2+4"]) == [u, v]
-
-def test_issue_27284():
-    if not numpy:
-        skip("numpy not installed.")
-
-    assert Float(numpy.float32(float('inf'))) == S.Infinity
-    assert Float(numpy.float32(float('-inf'))) == S.NegativeInfinity

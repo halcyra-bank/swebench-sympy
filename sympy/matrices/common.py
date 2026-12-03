@@ -1,14 +1,9 @@
 """
-A module containing deprecated matrix mixin classes.
-
-The classes in this module are deprecated and will be removed in a future
-release. They are kept here for backwards compatibility in case downstream
-code was subclassing them.
-
-Importing anything else from this module is deprecated so anything here
-should either not be used or should be imported from somewhere else.
+Basic methods common to all matrices to be used
+when creating more advanced matrices (e.g., matrices over rings,
+etc.).
 """
-from __future__ import annotations
+
 from collections import defaultdict
 from collections.abc import Iterable
 from inspect import isfunction
@@ -18,16 +13,16 @@ from sympy.assumptions.refine import refine
 from sympy.core import SympifyError, Add
 from sympy.core.basic import Atom
 from sympy.core.decorators import call_highest_priority
+from sympy.core.kind import Kind, NumberKind
 from sympy.core.logic import fuzzy_and, FuzzyBool
-from sympy.core.numbers import Integer
 from sympy.core.mod import Mod
 from sympy.core.singleton import S
 from sympy.core.symbol import Symbol
 from sympy.core.sympify import sympify
 from sympy.functions.elementary.complexes import Abs, re, im
-from sympy.utilities.exceptions import sympy_deprecation_warning
 from .utilities import _dotprodsimp, _simplify
 from sympy.polys.polytools import Poly
+from sympy.utilities.exceptions import sympy_deprecation_warning
 from sympy.utilities.iterables import flatten, is_sequence
 from sympy.utilities.misc import as_int, filldedent
 from sympy.tensor.array import NDimArray
@@ -35,128 +30,35 @@ from sympy.tensor.array import NDimArray
 from .utilities import _get_intermediate_simp_bool
 
 
-# These exception types were previously defined in this module but were moved
-# to exceptions.py. We reimport them here for backwards compatibility in case
-# downstream code was importing them from here.
-from .exceptions import ( # noqa: F401
-    MatrixError, ShapeError, NonSquareMatrixError, NonInvertibleMatrixError,
-    NonPositiveDefiniteMatrixError
-)
+class MatrixError(Exception):
+    pass
 
 
-_DEPRECATED_MIXINS = (
-    'MatrixShaping',
-    'MatrixSpecial',
-    'MatrixProperties',
-    'MatrixOperations',
-    'MatrixArithmetic',
-    'MatrixCommon',
-    'MatrixDeterminant',
-    'MatrixReductions',
-    'MatrixSubspaces',
-    'MatrixEigen',
-    'MatrixCalculus',
-    'MatrixDeprecated',
-)
+class ShapeError(ValueError, MatrixError):
+    """Wrong matrix shape"""
+    pass
 
 
-class _MatrixDeprecatedMeta(type):
-
-    #
-    # Override the default __instancecheck__ implementation to ensure that
-    # e.g. isinstance(M, MatrixCommon) still works when M is one of the
-    # matrix classes. Matrix no longer inherits from MatrixCommon so
-    # isinstance(M, MatrixCommon) would now return False by default.
-    #
-    # There were lots of places in the codebase where this was being done
-    # so it seems likely that downstream code may be doing it too. All use
-    # of these mixins is deprecated though so we give a deprecation warning
-    # unconditionally if they are being used with isinstance.
-    #
-    # Any code seeing this deprecation warning should be changed to use
-    # isinstance(M, MatrixBase) instead which also works in previous versions
-    # of SymPy.
-    #
-
-    def __instancecheck__(cls, instance):
-
-        sympy_deprecation_warning(
-            f"""
-            Checking whether an object is an instance of {cls.__name__} is
-            deprecated.
-
-            Use `isinstance(obj, Matrix)` instead of `isinstance(obj, {cls.__name__})`.
-            """,
-            deprecated_since_version="1.13",
-            active_deprecations_target="deprecated-matrix-mixins",
-            stacklevel=3,
-        )
-
-        from sympy.matrices.matrixbase import MatrixBase
-        from sympy.matrices.matrices import (
-            MatrixDeterminant,
-            MatrixReductions,
-            MatrixSubspaces,
-            MatrixEigen,
-            MatrixCalculus,
-            MatrixDeprecated
-        )
-
-        all_mixins = (
-            MatrixRequired,
-            MatrixShaping,
-            MatrixSpecial,
-            MatrixProperties,
-            MatrixOperations,
-            MatrixArithmetic,
-            MatrixCommon,
-            MatrixDeterminant,
-            MatrixReductions,
-            MatrixSubspaces,
-            MatrixEigen,
-            MatrixCalculus,
-            MatrixDeprecated
-        )
-
-        if cls in all_mixins and isinstance(instance, MatrixBase):
-            return True
-        else:
-            return super().__instancecheck__(instance)
+class NonSquareMatrixError(ShapeError):
+    pass
 
 
-class MatrixRequired(metaclass=_MatrixDeprecatedMeta):
-    """Deprecated mixin class for making matrix classes."""
+class NonInvertibleMatrixError(ValueError, MatrixError):
+    """The matrix in not invertible (division by multidimensional zero error)."""
+    pass
 
-    rows: int
-    cols: int
+
+class NonPositiveDefiniteMatrixError(ValueError, MatrixError):
+    """The matrix is not a positive-definite matrix."""
+    pass
+
+
+class MatrixRequired:
+    """All subclasses of matrix objects must implement the
+    required matrix properties listed here."""
+    rows = None  # type: int
+    cols = None  # type: int
     _simplify = None
-
-    def __init_subclass__(cls, **kwargs):
-
-        # Warn if any downstream code is subclassing this class or any of the
-        # deprecated mixin classes that are all ultimately subclasses of this
-        # class.
-        #
-        # We don't want to warn about the deprecated mixins themselves being
-        # created, but only about them being used as mixins by downstream code.
-        # Otherwise just importing this module would trigger a warning.
-        # Ultimately the whole module should be deprecated and removed but for
-        # SymPy 1.13 it is premature to do that given that this module was the
-        # main way to import matrix exception types in all previous versions.
-
-        if cls.__name__ not in _DEPRECATED_MIXINS:
-            sympy_deprecation_warning(
-                f"""
-                Inheriting from the Matrix mixin classes is deprecated.
-
-                The class {cls.__name__} is subclassing a deprecated mixin.
-                """,
-                deprecated_since_version="1.13",
-                active_deprecations_target="deprecated-matrix-mixins",
-                stacklevel=3,
-            )
-
-        super().__init_subclass__(**kwargs)
 
     @classmethod
     def _new(cls, *args, **kwargs):
@@ -219,13 +121,14 @@ class MatrixShaping(MatrixRequired):
         cols = self.cols
         indices = (i * cols + j for i in rowsList for j in colsList)
         return self._new(len(rowsList), len(colsList),
-                         [mat[i] for i in indices])
+                         list(mat[i] for i in indices))
 
     def _eval_get_diag_blocks(self):
         sub_blocks = []
 
         def recurse_sub_blocks(M):
-            for i in range(1, M.shape[0] + 1):
+            i = 1
+            while i <= M.shape[0]:
                 if i == 1:
                     to_the_right = M[0, i:]
                     to_the_bottom = M[i:, 0]
@@ -233,11 +136,15 @@ class MatrixShaping(MatrixRequired):
                     to_the_right = M[:i, i:]
                     to_the_bottom = M[i:, :i]
                 if any(to_the_right) or any(to_the_bottom):
+                    i += 1
                     continue
-                sub_blocks.append(M[:i, :i])
-                if M.shape != M[:i, :i].shape:
-                    recurse_sub_blocks(M[i:, i:])
-                return
+                else:
+                    sub_blocks.append(M[:i, :i])
+                    if M.shape == M[:i, :i].shape:
+                        return
+                    else:
+                        recurse_sub_blocks(M[i:, i:])
+                        return
 
         recurse_sub_blocks(self)
         return sub_blocks
@@ -345,8 +252,7 @@ class MatrixShaping(MatrixRequired):
 
         if self.rows != other.rows:
             raise ShapeError(
-                "The matrices have incompatible number of rows ({} and {})"
-                .format(self.rows, other.rows))
+                "`self` and `other` must have the same number of rows.")
 
         return self._eval_col_insert(pos, other)
 
@@ -378,8 +284,7 @@ class MatrixShaping(MatrixRequired):
 
         if self.cols != other.cols:
             raise ShapeError(
-                "The matrices have incompatible number of columns ({} and {})"
-                .format(self.cols, other.cols))
+                "`self` and `other` must have the same number of columns.")
         return self._eval_col_join(other)
 
     def col(self, j):
@@ -583,8 +488,7 @@ class MatrixShaping(MatrixRequired):
 
         if self.cols != other.cols:
             raise ShapeError(
-                "The matrices have incompatible number of columns ({} and {})"
-                .format(self.cols, other.cols))
+                "`self` and `other` must have the same number of columns.")
 
         return self._eval_row_insert(pos, other)
 
@@ -615,8 +519,7 @@ class MatrixShaping(MatrixRequired):
 
         if self.rows != other.rows:
             raise ShapeError(
-                "The matrices have incompatible number of rows ({} and {})"
-                .format(self.rows, other.rows))
+                "`self` and `rhs` must have the same number of rows.")
         return self._eval_row_join(other)
 
     def diagonal(self, k=0):
@@ -650,8 +553,7 @@ class MatrixShaping(MatrixRequired):
 
         See Also
         ========
-
-        diag
+        diag - to create a diagonal matrix
         """
         rv = []
         k = as_int(k)
@@ -893,7 +795,7 @@ class MatrixSpecial(MatrixRequired):
         return cls._new(rows, cols, vals, copy=False)
 
     @classmethod
-    def _eval_jordan_block(cls, size: int, eigenvalue, band='upper'):
+    def _eval_jordan_block(cls, rows, cols, eigenvalue, band='upper'):
         if band == 'lower':
             def entry(i, j):
                 if i == j:
@@ -908,7 +810,7 @@ class MatrixSpecial(MatrixRequired):
                 elif i + 1 == j:
                     return cls.one
                 return cls.zero
-        return cls._new(size, size, entry)
+        return cls._new(rows, cols, entry)
 
     @classmethod
     def _eval_ones(cls, rows, cols):
@@ -927,8 +829,8 @@ class MatrixSpecial(MatrixRequired):
 
         D = cls._new(2*n + 1, 2*n + 1, entry)
 
-        wminus = cls.diag(list(range(-n, n + 1)), unpack=True) + D + D.T
-        wplus = abs(cls.diag(list(range(-n, n + 1)), unpack=True)) + D + D.T
+        wminus = cls.diag([i for i in range(-n, n + 1)], unpack=True) + D + D.T
+        wplus = abs(cls.diag([i for i in range(-n, n + 1)], unpack=True)) + D + D.T
 
         return wminus, wplus
 
@@ -1019,12 +921,12 @@ class MatrixSpecial(MatrixRequired):
         See Also
         ========
         eye
-        diagonal
+        diagonal - to extract a diagonal
         .dense.diag
         .expressions.blockmatrix.BlockMatrix
-        .sparsetools.banded
+        .sparsetools.banded - to create multi-diagonal matrices
        """
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         from sympy.matrices.dense import Matrix
         from sympy.matrices import SparseMatrix
         klass = kwargs.get('cls', kls)
@@ -1078,8 +980,8 @@ class MatrixSpecial(MatrixRequired):
     def eye(kls, rows, cols=None, **kwargs):
         """Returns an identity matrix.
 
-        Parameters
-        ==========
+        Args
+        ====
 
         rows : rows of the matrix
         cols : cols of the matrix (if None, cols=rows)
@@ -1125,6 +1027,15 @@ class MatrixSpecial(MatrixRequired):
 
             If it is not specified, the class type where the method is
             being executed on will be returned.
+
+        rows, cols : Integer, optional
+            Specifies the shape of the Jordan block matrix. See Notes
+            section for the details of how these key works.
+
+            .. deprecated:: 1.4
+                The rows and cols parameters are deprecated and will be
+                removed in a future version.
+
 
         Returns
         =======
@@ -1172,12 +1083,68 @@ class MatrixSpecial(MatrixRequired):
         [0, 0, x, 1],
         [0, 0, 0, x]])
 
+        Notes
+        =====
+
+        .. deprecated:: 1.4
+            This feature is deprecated and will be removed in a future
+            version.
+
+        The keyword arguments ``size``, ``rows``, ``cols`` relates to
+        the Jordan block size specifications.
+
+        If you want to create a square Jordan block, specify either
+        one of the three arguments.
+
+        If you want to create a rectangular Jordan block, specify
+        ``rows`` and ``cols`` individually.
+
+        +--------------------------------+---------------------+
+        |        Arguments Given         |     Matrix Shape    |
+        +----------+----------+----------+----------+----------+
+        |   size   |   rows   |   cols   |   rows   |   cols   |
+        +==========+==========+==========+==========+==========+
+        |   size   |         Any         |   size   |   size   |
+        +----------+----------+----------+----------+----------+
+        |          |        None         |     ValueError      |
+        |          +----------+----------+----------+----------+
+        |   None   |   rows   |   None   |   rows   |   rows   |
+        |          +----------+----------+----------+----------+
+        |          |   None   |   cols   |   cols   |   cols   |
+        +          +----------+----------+----------+----------+
+        |          |   rows   |   cols   |   rows   |   cols   |
+        +----------+----------+----------+----------+----------+
+
         References
         ==========
 
         .. [1] https://en.wikipedia.org/wiki/Jordan_matrix
         """
+        if 'rows' in kwargs or 'cols' in kwargs:
+            msg = """
+                The 'rows' and 'cols' keywords to Matrix.jordan_block() are
+                deprecated. Use the 'size' parameter instead.
+                """
+            if 'rows' in kwargs and 'cols' in kwargs:
+                msg += f"""\
+                To get a non-square Jordan block matrix use a more generic
+                banded matrix constructor, like
+
+                def entry(i, j):
+                    if i == j:
+                        return eigenvalue
+                    elif {"i + 1 == j" if band == 'upper' else "j + 1 == i"}:
+                        return 1
+                    return 0
+
+                Matrix({kwargs['rows']}, {kwargs['cols']}, entry)
+                """
+            sympy_deprecation_warning(msg, deprecated_since_version="1.4",
+                active_deprecations_target="deprecated-matrix-jordan_block-rows-cols")
+
         klass = kwargs.pop('cls', kls)
+        rows = kwargs.pop('rows', None)
+        cols = kwargs.pop('cols', None)
 
         eigenval = kwargs.get('eigenval', None)
         if eigenvalue is None and eigenval is None:
@@ -1190,18 +1157,26 @@ class MatrixSpecial(MatrixRequired):
             if eigenval is not None:
                 eigenvalue = eigenval
 
-        if size is None:
+        if (size, rows, cols) == (None, None, None):
             raise ValueError("Must supply a matrix size")
 
-        size = as_int(size)
-        return klass._eval_jordan_block(size, eigenvalue, band)
+        if size is not None:
+            rows, cols = size, size
+        elif rows is not None and cols is None:
+            cols = rows
+        elif cols is not None and rows is None:
+            rows = cols
+
+        rows, cols = as_int(rows), as_int(cols)
+
+        return klass._eval_jordan_block(rows, cols, eigenvalue, band)
 
     @classmethod
     def ones(kls, rows, cols=None, **kwargs):
         """Returns a matrix of ones.
 
-        Parameters
-        ==========
+        Args
+        ====
 
         rows : rows of the matrix
         cols : cols of the matrix (if None, cols=rows)
@@ -1221,8 +1196,8 @@ class MatrixSpecial(MatrixRequired):
     def zeros(kls, rows, cols=None, **kwargs):
         """Returns a matrix of zeros.
 
-        Parameters
-        ==========
+        Args
+        ====
 
         rows : rows of the matrix
         cols : cols of the matrix (if None, cols=rows)
@@ -1523,8 +1498,8 @@ class MatrixProperties(MatrixRequired):
         simplified, this will speed things up. Here, we see that without
         simplification the matrix does not appear anti-symmetric:
 
-        >>> print(m.is_anti_symmetric(simplify=False))
-        None
+        >>> m.is_anti_symmetric(simplify=False)
+        False
 
         But if the matrix were already expanded, then it would appear
         anti-symmetric and simplification in the is_anti_symmetric routine
@@ -1581,7 +1556,7 @@ class MatrixProperties(MatrixRequired):
 
         is_lower
         is_upper
-        sympy.matrices.matrixbase.MatrixCommon.is_diagonalizable
+        sympy.matrices.matrices.MatrixEigen.is_diagonalizable
         diagonalize
         """
         return self._eval_is_diagonal()
@@ -2111,7 +2086,7 @@ class MatrixOperations(MatrixRequired):
 
         transpose: Matrix transposition
         H: Hermite conjugation
-        sympy.matrices.matrixbase.MatrixBase.D: Dirac conjugation
+        sympy.matrices.matrices.MatrixBase.D: Dirac conjugation
         """
         return self._eval_conjugate()
 
@@ -2165,7 +2140,7 @@ class MatrixOperations(MatrixRequired):
         ========
 
         conjugate: By-element conjugation
-        sympy.matrices.matrixbase.MatrixBase.D: Dirac conjugation
+        sympy.matrices.matrices.MatrixBase.D: Dirac conjugation
         """
         return self.T.C
 
@@ -2544,7 +2519,7 @@ class MatrixOperations(MatrixRequired):
         return self.applyfunc(lambda x: trigsimp(x, **opts))
 
     def upper_triangular(self, k=0):
-        """Return the elements on and above the kth diagonal of a matrix.
+        """returns the elements on and above the kth diagonal of a matrix.
         If k is not specified then simply returns upper-triangular portion
         of a matrix
 
@@ -2583,7 +2558,7 @@ class MatrixOperations(MatrixRequired):
 
 
     def lower_triangular(self, k=0):
-        """Return the elements on and below the kth diagonal of a matrix.
+        """returns the elements on and below the kth diagonal of a matrix.
         If k is not specified then simply returns lower-triangular portion
         of a matrix
 
@@ -2855,8 +2830,8 @@ class MatrixArithmetic(MatrixRequired):
         See Also
         ========
 
-        sympy.matrices.matrixbase.MatrixBase.cross
-        sympy.matrices.matrixbase.MatrixBase.dot
+        sympy.matrices.matrices.MatrixBase.cross
+        sympy.matrices.matrices.MatrixBase.dot
         multiply
         """
         if self.shape != other.shape:
@@ -2942,8 +2917,6 @@ class MatrixArithmetic(MatrixRequired):
             return a._eval_pow_by_recursion(exp)
 
         elif method is None and exp.is_Number and exp % 1 == 0:
-            if exp.is_Float:
-                exp = Integer(exp)
             # Decide heuristically which method to apply
             if a.rows == 2 and exp > 100000:
                 return jordan_pow(exp)
@@ -3032,12 +3005,11 @@ class MatrixArithmetic(MatrixRequired):
     def __sub__(self, a):
         return self + (-a)
 
-
 class MatrixCommon(MatrixArithmetic, MatrixOperations, MatrixProperties,
                   MatrixSpecial, MatrixShaping):
     """All common matrix operations including basic arithmetic, shaping,
     and special matrices like `zeros`, and `eye`."""
-    _diff_wrt: bool = True
+    _diff_wrt = True  # type: bool
 
 
 class _MinimalMatrix:
@@ -3066,7 +3038,7 @@ class _MinimalMatrix:
     def __init__(self, rows, cols=None, mat=None, copy=False):
         if isfunction(mat):
             # if we passed in a function, use that to populate the indices
-            mat = [mat(i, j) for i in range(rows) for j in range(cols)]
+            mat = list(mat(i, j) for i in range(rows) for j in range(cols))
         if cols is None and mat is None:
             mat = rows
         rows, cols = getattr(mat, 'shape', (rows, cols))
@@ -3116,7 +3088,7 @@ class _MinimalMatrix:
                 indices = (i * self.cols + j for i in rowsList for j in
                            colsList)
                 return self._new(len(rowsList), len(colsList),
-                                 [self.mat[i] for i in indices])
+                                 list(self.mat[i] for i in indices))
 
             # if the key is a tuple of ints, change
             # it to an array index
@@ -3180,6 +3152,72 @@ class _MatrixWrapper:
         return iter(sympify(mat[r, c]) for r in range(self.rows) for c in range(cols))
 
 
+class MatrixKind(Kind):
+    """
+    Kind for all matrices in SymPy.
+
+    Basic class for this kind is ``MatrixBase`` and ``MatrixExpr``,
+    but any expression representing the matrix can have this.
+
+    Parameters
+    ==========
+
+    element_kind : Kind
+        Kind of the element. Default is
+        :class:`sympy.core.kind.NumberKind`,
+        which means that the matrix contains only numbers.
+
+    Examples
+    ========
+
+    Any instance of matrix class has ``MatrixKind``:
+
+    >>> from sympy import MatrixSymbol
+    >>> A = MatrixSymbol('A', 2,2)
+    >>> A.kind
+    MatrixKind(NumberKind)
+
+    Although expression representing a matrix may be not instance of
+    matrix class, it will have ``MatrixKind`` as well:
+
+    >>> from sympy import MatrixExpr, Integral
+    >>> from sympy.abc import x
+    >>> intM = Integral(A, x)
+    >>> isinstance(intM, MatrixExpr)
+    False
+    >>> intM.kind
+    MatrixKind(NumberKind)
+
+    Use ``isinstance()`` to check for ``MatrixKind`` without specifying
+    the element kind. Use ``is`` with specifying the element kind:
+
+    >>> from sympy import Matrix
+    >>> from sympy.core import NumberKind
+    >>> from sympy.matrices import MatrixKind
+    >>> M = Matrix([1, 2])
+    >>> isinstance(M.kind, MatrixKind)
+    True
+    >>> M.kind is MatrixKind(NumberKind)
+    True
+
+    See Also
+    ========
+
+    sympy.core.kind.NumberKind
+    sympy.core.kind.UndefinedKind
+    sympy.core.containers.TupleKind
+    sympy.sets.sets.SetKind
+
+    """
+    def __new__(cls, element_kind=NumberKind):
+        obj = super().__new__(cls, element_kind)
+        obj.element_kind = element_kind
+        return obj
+
+    def __repr__(self):
+        return "MatrixKind(%s)" % self.element_kind
+
+
 def _matrixify(mat):
     """If `mat` is a Matrix or is matrix-like,
     return a Matrix or MatrixWrapper object.  Otherwise
@@ -3231,7 +3269,7 @@ def classof(A, B):
     ========
 
     >>> from sympy import Matrix, ImmutableMatrix
-    >>> from sympy.matrices.matrixbase import classof
+    >>> from sympy.matrices.common import classof
     >>> M = Matrix([[1, 2], [3, 4]]) # a Mutable Matrix
     >>> IM = ImmutableMatrix([[1, 2], [3, 4]])
     >>> classof(M, IM)

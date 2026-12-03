@@ -59,7 +59,7 @@ Here are some basic operations on ``Matrix``.
 Shape
 -----
 
-To get the shape of a matrix, use :func:`~.shape` function.
+To get the shape of a matrix, use :func:`~.shape()` function.
 
     >>> from sympy import shape
     >>> M = Matrix([[1, 2, 3], [-2, 0, 4]])
@@ -403,8 +403,9 @@ If all you want is the characteristic polynomial, use ``charpoly``.  This is
 more efficient than ``eigenvals``, because sometimes symbolic roots can be
 expensive to calculate.
 
-    >>> p = M.charpoly()
-    >>> factor(p('lamda'))
+    >>> lamda = symbols('lamda')
+    >>> p = M.charpoly(lamda)
+    >>> factor(p.as_expr())
            2
     (λ - 5) ⋅(λ - 3)⋅(λ + 2)
 
@@ -420,7 +421,7 @@ If your matrix operations are failing or returning wrong answers,
 the common reasons would likely be from zero testing.
 If there is an expression not properly zero-tested,
 it can possibly bring issues in finding pivots for gaussian elimination,
-or deciding whether the matrix is invertible,
+or deciding whether the matrix is inversible,
 or any high level functions which relies on the prior procedures.
 
 Currently, the SymPy's default method of zero testing ``_iszero`` is only
@@ -459,7 +460,10 @@ by injecting a custom zero test with warnings enabled.
     >>> import warnings
     >>>
     >>> def my_iszero(x):
-    ...     result = x.is_zero
+    ...     try:
+    ...         result = x.is_zero
+    ...     except AttributeError:
+    ...         result = None
     ...
     ...     # Warnings if evaluated into None
     ...     if result is None:
@@ -482,7 +486,10 @@ make zero test stronger for hyperbolics,
 while being harmless to other polynomials or transcendental functions.
 
     >>> def my_iszero(x):
-    ...     result = x.rewrite(exp).simplify().is_zero
+    ...     try:
+    ...         result = x.rewrite(exp).simplify().is_zero
+    ...     except AttributeError:
+    ...         result = None
     ...
     ...     # Warnings if evaluated into None
     ...     if result is None:
@@ -550,6 +557,6 @@ SymPy issue tracker [#sympyissues-fn]_ to get detailed help from the community.
 
 .. [#mathematicazero-fn] How mathematica tests zero https://reference.wolfram.com/language/ref/PossibleZeroQ.html
 
-.. [#matlabzero-fn] How matlab tests zero https://web.archive.org/web/20200307091449/https://www.mathworks.com/help/symbolic/mupad_ref/iszero.html
+.. [#matlabzero-fn] How matlab tests zero https://www.mathworks.com/help/symbolic/mupad_ref/iszero.html
 
 .. [#sympyissues-fn] https://github.com/sympy/sympy/issues

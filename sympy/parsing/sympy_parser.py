@@ -1,19 +1,18 @@
 """Transform a string with Python-like source code into SymPy expression. """
-from __future__ import annotations
+
 from tokenize import (generate_tokens, untokenize, TokenError,
     NUMBER, STRING, NAME, OP, ENDMARKER, ERRORTOKEN, NEWLINE)
 
 from keyword import iskeyword
 
 import ast
-from math import gcd
 import unicodedata
 from io import StringIO
 import builtins
 import types
-from typing import Any, Callable
-from functools import reduce
-from itertools import pairwise
+from typing import Tuple as tTuple, Dict as tDict, Any, Callable, \
+    List, Optional, Union as tUnion
+
 from sympy.assumptions.ask import AssumptionKeys
 from sympy.core.basic import Basic
 from sympy.core import Symbol
@@ -24,9 +23,9 @@ from sympy.functions.elementary.miscellaneous import Max, Min
 
 null = ''
 
-TOKEN = tuple[int, str]
-DICT = dict[str, Any]
-TRANS = Callable[[list[TOKEN], DICT, DICT], list[TOKEN]]
+TOKEN = tTuple[int, str]
+DICT = tDict[str, Any]
+TRANS = Callable[[List[TOKEN], DICT, DICT], List[TOKEN]]
 
 def _token_splittable(token_name: str) -> bool:
     """
@@ -57,7 +56,7 @@ def _token_callable(token: TOKEN, local_dict: DICT, global_dict: DICT, nextToken
     return callable(func) and not isinstance(func, Symbol)
 
 
-def _add_factorial_tokens(name: str, result: list[TOKEN]) -> list[TOKEN]:
+def _add_factorial_tokens(name: str, result: List[TOKEN]) -> List[TOKEN]:
     if result == [] or result[-1][1] == '(':
         raise TokenError()
 
@@ -85,7 +84,7 @@ def _add_factorial_tokens(name: str, result: list[TOKEN]) -> list[TOKEN]:
     return result
 
 
-class ParenthesisGroup(list[TOKEN]):
+class ParenthesisGroup(List[TOKEN]):
     """List of tokens representing an expression in parentheses."""
     pass
 
@@ -104,7 +103,7 @@ class AppliedFunction:
         self.exponent = exponent
         self.items = ['function', 'args', 'exponent']
 
-    def expand(self) -> list[TOKEN]:
+    def expand(self) -> List[TOKEN]:
         """Return a list of tokens representing the function"""
         return [self.function, *self.args]
 
@@ -116,8 +115,8 @@ class AppliedFunction:
                                                 self.exponent)
 
 
-def _flatten(result: list[TOKEN | AppliedFunction]):
-    result2: list[TOKEN] = []
+def _flatten(result: List[tUnion[TOKEN, AppliedFunction]]):
+    result2: List[TOKEN] = []
     for tok in result:
         if isinstance(tok, AppliedFunction):
             result2.extend(tok.expand())
@@ -127,14 +126,14 @@ def _flatten(result: list[TOKEN | AppliedFunction]):
 
 
 def _group_parentheses(recursor: TRANS):
-    def _inner(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+    def _inner(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
         """Group tokens between parentheses with ParenthesisGroup.
 
         Also processes those tokens recursively.
 
         """
-        result: list[TOKEN | ParenthesisGroup] = []
-        stacks: list[ParenthesisGroup] = []
+        result: List[tUnion[TOKEN, ParenthesisGroup]] = []
+        stacks: List[ParenthesisGroup] = []
         stacklevel = 0
         for token in tokens:
             if token[0] == OP:
@@ -142,8 +141,6 @@ def _group_parentheses(recursor: TRANS):
                     stacks.append(ParenthesisGroup([]))
                     stacklevel += 1
                 elif token[1] == ')':
-                    if not stacklevel:
-                        raise TokenError("Mismatched parentheses")
                     stacks[-1].append(token)
                     stack = stacks.pop()
 
@@ -172,14 +169,14 @@ def _group_parentheses(recursor: TRANS):
     return _inner
 
 
-def _apply_functions(tokens: list[TOKEN | ParenthesisGroup], local_dict: DICT, global_dict: DICT):
+def _apply_functions(tokens: List[tUnion[TOKEN, ParenthesisGroup]], local_dict: DICT, global_dict: DICT):
     """Convert a NAME token + ParenthesisGroup into an AppliedFunction.
 
     Note that ParenthesisGroups, if not applied to any function, are
     converted back into lists of tokens.
 
     """
-    result: list[TOKEN | AppliedFunction] = []
+    result: List[tUnion[TOKEN, AppliedFunction]] = []
     symbol = None
     for tok in tokens:
         if isinstance(tok, ParenthesisGroup):
@@ -197,7 +194,7 @@ def _apply_functions(tokens: list[TOKEN | ParenthesisGroup], local_dict: DICT, g
     return result
 
 
-def _implicit_multiplication(tokens: list[TOKEN | AppliedFunction], local_dict: DICT, global_dict: DICT):
+def _implicit_multiplication(tokens: List[tUnion[TOKEN, AppliedFunction]], local_dict: DICT, global_dict: DICT):
     """Implicitly adds '*' tokens.
 
     Cases:
@@ -213,9 +210,9 @@ def _implicit_multiplication(tokens: list[TOKEN | AppliedFunction], local_dict: 
     - AppliedFunction next to an implicitly applied function ("sin(x)cos x")
 
     """
-    result: list[TOKEN | AppliedFunction] = []
+    result: List[tUnion[TOKEN, AppliedFunction]] = []
     skip = False
-    for tok, nextTok in pairwise(tokens):
+    for tok, nextTok in zip(tokens, tokens[1:]):
         result.append(tok)
         if skip:
             skip = False
@@ -262,15 +259,15 @@ def _implicit_multiplication(tokens: list[TOKEN | AppliedFunction], local_dict: 
     return result
 
 
-def _implicit_application(tokens: list[TOKEN | AppliedFunction], local_dict: DICT, global_dict: DICT):
+def _implicit_application(tokens: List[tUnion[TOKEN, AppliedFunction]], local_dict: DICT, global_dict: DICT):
     """Adds parentheses as needed after functions."""
-    result: list[TOKEN | AppliedFunction] = []
+    result: List[tUnion[TOKEN, AppliedFunction]] = []
     appendParen = 0  # number of closing parentheses to add
     skip = 0  # number of tokens to delay before adding a ')' (to
               # capture **, ^, etc.)
     exponentSkip = False  # skipping tokens before inserting parentheses to
                           # work with function exponentiation
-    for tok, nextTok in pairwise(tokens):
+    for tok, nextTok in zip(tokens, tokens[1:]):
         result.append(tok)
         if (tok[0] == NAME and nextTok[0] not in [OP, ENDMARKER, NEWLINE]):
             if _token_callable(tok, local_dict, global_dict, nextTok):  # type: ignore
@@ -313,7 +310,7 @@ def _implicit_application(tokens: list[TOKEN | AppliedFunction], local_dict: DIC
     return result
 
 
-def function_exponentiation(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+def function_exponentiation(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
     """Allows functions to be exponentiated, e.g. ``cos**2(x)``.
 
     Examples
@@ -325,11 +322,11 @@ def function_exponentiation(tokens: list[TOKEN], local_dict: DICT, global_dict: 
     >>> parse_expr('sin**4(x)', transformations=transformations)
     sin(x)**4
     """
-    result: list[TOKEN] = []
-    exponent: list[TOKEN] = []
+    result: List[TOKEN] = []
+    exponent: List[TOKEN] = []
     consuming_exponent = False
     level = 0
-    for tok, nextTok in pairwise(tokens):
+    for tok, nextTok in zip(tokens, tokens[1:]):
         if tok[0] == NAME and nextTok[0] == OP and nextTok[1] == '**':
             if _token_callable(tok, local_dict, global_dict):
                 consuming_exponent = True
@@ -387,8 +384,8 @@ def split_symbols_custom(predicate: Callable[[str], bool]):
     ... (transformation, implicit_multiplication))
     unsplittable
     """
-    def _split_symbols(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
-        result: list[TOKEN] = []
+    def _split_symbols(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
+        result: List[TOKEN] = []
         split = False
         split_previous=False
 
@@ -418,8 +415,8 @@ def split_symbols_custom(predicate: Callable[[str], bool]):
                             chars = [char]
                             for i in range(i + 1, len(symbol)):
                                 if not symbol[i].isdigit():
-                                    i -= 1
-                                    break
+                                  i -= 1
+                                  break
                                 chars.append(symbol[i])
                             char = ''.join(chars)
                             result.extend([(NAME, 'Number'), (OP, '('),
@@ -455,8 +452,8 @@ def split_symbols_custom(predicate: Callable[[str], bool]):
 split_symbols = split_symbols_custom(_token_splittable)
 
 
-def implicit_multiplication(tokens: list[TOKEN], local_dict: DICT,
-                            global_dict: DICT) -> list[TOKEN]:
+def implicit_multiplication(tokens: List[TOKEN], local_dict: DICT,
+                            global_dict: DICT) -> List[TOKEN]:
     """Makes the multiplication operator optional in most cases.
 
     Use this before :func:`implicit_application`, otherwise expressions like
@@ -479,8 +476,8 @@ def implicit_multiplication(tokens: list[TOKEN], local_dict: DICT,
     return result
 
 
-def implicit_application(tokens: list[TOKEN], local_dict: DICT,
-                         global_dict: DICT) -> list[TOKEN]:
+def implicit_application(tokens: List[TOKEN], local_dict: DICT,
+                         global_dict: DICT) -> List[TOKEN]:
     """Makes parentheses optional in some cases for function calls.
 
     Use this after :func:`implicit_multiplication`, otherwise expressions
@@ -503,8 +500,8 @@ def implicit_application(tokens: list[TOKEN], local_dict: DICT,
     return result
 
 
-def implicit_multiplication_application(result: list[TOKEN], local_dict: DICT,
-                                        global_dict: DICT) -> list[TOKEN]:
+def implicit_multiplication_application(result: List[TOKEN], local_dict: DICT,
+                                        global_dict: DICT) -> List[TOKEN]:
     """Allows a slightly relaxed syntax.
 
     - Parentheses for single-argument method calls are optional.
@@ -534,13 +531,13 @@ def implicit_multiplication_application(result: list[TOKEN], local_dict: DICT,
     return result
 
 
-def auto_symbol(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+def auto_symbol(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
     """Inserts calls to ``Symbol``/``Function`` for undefined variables."""
-    result: list[TOKEN] = []
+    result: List[TOKEN] = []
     prevTok = (-1, '')
 
     tokens.append((-1, ''))  # so zip traverses all tokens
-    for tok, nextTok in pairwise(tokens):
+    for tok, nextTok in zip(tokens, tokens[1:]):
         tokNum, tokVal = tok
         nextTokNum, nextTokVal = nextTok
         if tokNum == NAME:
@@ -585,13 +582,13 @@ def auto_symbol(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
     return result
 
 
-def lambda_notation(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+def lambda_notation(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
     """Substitutes "lambda" with its SymPy equivalent Lambda().
     However, the conversion does not take place if only "lambda"
     is passed because that is a syntax error.
 
     """
-    result: list[TOKEN] = []
+    result: List[TOKEN] = []
     flag = False
     toknum, tokval = tokens[0]
     tokLen = len(tokens)
@@ -625,15 +622,12 @@ def lambda_notation(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
     return result
 
 
-def factorial_notation(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+def factorial_notation(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
     """Allows standard notation for factorial."""
-    result: list[TOKEN] = []
+    result: List[TOKEN] = []
     nfactorial = 0
     for toknum, tokval in tokens:
-        if toknum == OP and tokval == "!":
-            # In Python 3.12 "!" are OP instead of ERRORTOKEN
-            nfactorial += 1
-        elif toknum == ERRORTOKEN:
+        if toknum == ERRORTOKEN:
             op = tokval
             if op == '!':
                 nfactorial += 1
@@ -652,9 +646,9 @@ def factorial_notation(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT)
     return result
 
 
-def convert_xor(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+def convert_xor(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
     """Treats XOR, ``^``, as exponentiation, ``**``."""
-    result: list[TOKEN] = []
+    result: List[TOKEN] = []
     for toknum, tokval in tokens:
         if toknum == OP:
             if tokval == '^':
@@ -667,27 +661,30 @@ def convert_xor(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
     return result
 
 
-def repeated_decimals(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+def repeated_decimals(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
     """
     Allows 0.2[1] notation to represent the repeated decimal 0.2111... (19/90)
 
     Run this before auto_number.
 
     """
-    result: list[TOKEN] = []
+    result: List[TOKEN] = []
 
     def is_digit(s):
         return all(i in '0123456789_' for i in s)
 
     # num will running match any DECIMAL [ INTEGER ]
-    num: list[TOKEN] = []
+    num: List[TOKEN] = []
     for toknum, tokval in tokens:
         if toknum == NUMBER:
             if (not num and '.' in tokval and 'e' not in tokval.lower() and
                 'j' not in tokval.lower()):
                 num.append((toknum, tokval))
-            elif is_digit(tokval) and (len(num) == 2 or
-                    len(num) == 3 and is_digit(num[-1][1])):
+            elif is_digit(tokval)and  len(num) == 2:
+                num.append((toknum, tokval))
+            elif is_digit(tokval) and len(num) == 3 and is_digit(num[-1][1]):
+                # Python 2 tokenizes 00123 as '00', '123'
+                # Python 3 tokenizes 01289 as '012', '89'
                 num.append((toknum, tokval))
             else:
                 num = []
@@ -755,7 +752,7 @@ def repeated_decimals(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
     return result
 
 
-def auto_number(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+def auto_number(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
     """
     Converts numeric literals to use SymPy equivalents.
 
@@ -763,19 +760,19 @@ def auto_number(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
     literals use ``Float``.
 
     """
-    result: list[TOKEN] = []
+    result: List[TOKEN] = []
 
     for toknum, tokval in tokens:
         if toknum == NUMBER:
             number = tokval
             postfix = []
 
-            if number.endswith(('j', 'J')):
+            if number.endswith('j') or number.endswith('J'):
                 number = number[:-1]
                 postfix = [(OP, '*'), (NAME, 'I')]
 
             if '.' in number or (('e' in number or 'E' in number) and
-                    not (number.startswith(('0x', '0X')))):
+                    not (number.startswith('0x') or number.startswith('0X'))):
                 seq = [(NAME, 'Float'), (OP, '('),
                     (NUMBER, repr(str(number))), (OP, ')')]
             else:
@@ -789,9 +786,9 @@ def auto_number(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
     return result
 
 
-def rationalize(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+def rationalize(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
     """Converts floats into ``Rational``. Run AFTER ``auto_number``."""
-    result: list[TOKEN] = []
+    result: List[TOKEN] = []
     passed_float = False
     for toknum, tokval in tokens:
         if toknum == NAME:
@@ -799,7 +796,7 @@ def rationalize(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
                 passed_float = True
                 tokval = 'Rational'
             result.append((toknum, tokval))
-        elif passed_float and toknum == NUMBER:
+        elif passed_float == True and toknum == NUMBER:
             passed_float = False
             result.append((STRING, tokval))
         else:
@@ -808,7 +805,7 @@ def rationalize(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
     return result
 
 
-def _transform_equals_sign(tokens: list[TOKEN], local_dict: DICT, global_dict: DICT):
+def _transform_equals_sign(tokens: List[TOKEN], local_dict: DICT, global_dict: DICT):
     """Transforms the equals sign ``=`` to instances of Eq.
 
     This is a helper function for ``convert_equals_signs``.
@@ -822,7 +819,7 @@ def _transform_equals_sign(tokens: list[TOKEN], local_dict: DICT, global_dict: D
     This does not deal with function arguments yet.
 
     """
-    result: list[TOKEN] = []
+    result: List[TOKEN] = []
     if (OP, "=") in tokens:
         result.append((NAME, "Eq"))
         result.append((OP, "("))
@@ -837,8 +834,8 @@ def _transform_equals_sign(tokens: list[TOKEN], local_dict: DICT, global_dict: D
     return result
 
 
-def convert_equals_signs(tokens: list[TOKEN], local_dict: DICT,
-                         global_dict: DICT) -> list[TOKEN]:
+def convert_equals_signs(tokens: List[TOKEN], local_dict: DICT,
+                         global_dict: DICT) -> List[TOKEN]:
     """ Transforms all the equals signs ``=`` to instances of Eq.
 
     Parses the equals signs in the expression and replaces them with
@@ -876,13 +873,13 @@ def convert_equals_signs(tokens: list[TOKEN], local_dict: DICT,
 #: Standard transformations for :func:`parse_expr`.
 #: Inserts calls to :class:`~.Symbol`, :class:`~.Integer`, and other SymPy
 #: datatypes and allows the use of standard factorial notation (e.g. ``x!``).
-standard_transformations: tuple[TRANS, ...] \
+standard_transformations: tTuple[TRANS, ...] \
     = (lambda_notation, auto_symbol, repeated_decimals, auto_number,
        factorial_notation)
 
 
 def stringify_expr(s: str, local_dict: DICT, global_dict: DICT,
-        transformations: tuple[TRANS, ...]) -> str:
+        transformations: tTuple[TRANS, ...]) -> str:
     """
     Converts the string ``s`` to Python code, in ``local_dict``
 
@@ -911,15 +908,11 @@ def eval_expr(code, local_dict: DICT, global_dict: DICT):
     return expr
 
 
-def parse_expr(s: str, local_dict: DICT | None = None,
-               transformations: tuple[TRANS, ...] | str \
+def parse_expr(s: str, local_dict: Optional[DICT] = None,
+               transformations: tUnion[tTuple[TRANS, ...], str] \
                    = standard_transformations,
-               global_dict: DICT | None = None, evaluate=True):
-    """Converts the string ``s`` to a SymPy expression, in ``local_dict``.
-
-    .. warning::
-        Note that this function uses ``eval``, and thus shouldn't be used on
-        unsanitized input.
+               global_dict: Optional[DICT] = None, evaluate=True):
+    """Converts the string ``s`` to a SymPy expression, in ``local_dict``
 
     Parameters
     ==========
@@ -972,7 +965,7 @@ def parse_expr(s: str, local_dict: DICT | None = None,
     This feature allows one to tell exactly how the expression was entered:
 
     >>> a = parse_expr('1 + x', evaluate=False)
-    >>> b = parse_expr('x + 1', evaluate=False)
+    >>> b = parse_expr('x + 1', evaluate=0)
     >>> a == b
     False
     >>> a.args
@@ -1079,7 +1072,7 @@ def parse_expr(s: str, local_dict: DICT | None = None,
     code = stringify_expr(s, local_dict, global_dict, _transformations)
 
     if not evaluate:
-        code = compile(evaluateFalse(code), '<string>', 'eval') # type: ignore
+        code = compile(evaluateFalse(code), '<string>', 'eval')
 
     try:
         rv = eval_expr(code, local_dict, global_dict)
@@ -1087,7 +1080,7 @@ def parse_expr(s: str, local_dict: DICT | None = None,
         for i in local_dict.pop(null, ()):
             local_dict[i] = null
         return rv
-    except Exception as e: # noqa: BLE001
+    except Exception as e:
         # restore neutral definitions for names
         for i in local_dict.pop(null, ()):
             local_dict[i] = null
@@ -1107,69 +1100,6 @@ def evaluateFalse(s: str):
 
 
 class EvaluateFalseTransformer(ast.NodeTransformer):
-    @staticmethod
-    def _integer_literal(node):
-        """Return the value of a literal integer AST node, if possible."""
-        sign = 1
-        while True:
-            if (isinstance(node, ast.UnaryOp)
-                    and isinstance(node.op, (ast.UAdd, ast.USub))):
-                if isinstance(node.op, ast.USub):
-                    sign = -sign
-                node = node.operand
-            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                  and node.func.id == 'Integer' and len(node.args) == 1
-                  and not node.keywords):
-                node = node.args[0]
-            else:
-                break
-        if isinstance(node, ast.Constant) and type(node.value) is int:
-            return sign * node.value
-        return None
-
-    # Preserve unreduced fractions as unevaluated division.
-    # The lambda prevents flatten() from denesting the fraction
-    # when it occurs inside another multiplication.
-    _ratio_ast = ast.parse(
-            'lambda p, q: Mul(p, Pow(q, -1, evaluate=False), '
-            'evaluate=False)',
-            mode='eval').body
-
-    def _literal_fraction(self, node):
-        """Preserve unreduced integer division but use canonical Rationals."""
-        q = self._integer_literal(node.right)
-        if q is None or q < 0:
-            return None
-        p = self._integer_literal(node.left)
-        if p == 1 and q <= 1:
-            # Preserve the original Pow representation of 1/1 and 1/0.
-            return None
-        if p is None:
-            # Absorb a leading minus sign into the rational coefficient.
-            if (q > 1 and isinstance(node.left, ast.UnaryOp)
-                    and isinstance(node.left.op, ast.USub)
-                    and not isinstance(node.left.operand, ast.UnaryOp)):
-                coeff = ast.Call(
-                    func=ast.Name(id='Rational', ctx=ast.Load()),
-                    args=[ast.Constant(-1), ast.Constant(q)],
-                    keywords=[])
-                return ast.Call(
-                    func=ast.Name(id='Mul', ctx=ast.Load()),
-                    args=[coeff, self.visit(node.left.operand)],
-                    keywords=[ast.keyword(
-                        arg='evaluate', value=ast.Constant(False))])
-            return None
-        if p != 0 and q > 1 and gcd(p, q) == 1:
-            return ast.Call(
-                func=ast.Name(id='Rational', ctx=ast.Load()),
-                args=[ast.Constant(p), ast.Constant(q)],
-                keywords=[])
-
-        return ast.Call(
-            func=self._ratio_ast,
-            args=[self.visit(node.left), self.visit(node.right)],
-            keywords=[])
-
     operators = {
         ast.Add: 'Add',
         ast.Mult: 'Mul',
@@ -1178,7 +1108,7 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
         ast.Div: 'Mul',
         ast.BitOr: 'Or',
         ast.BitAnd: 'And',
-        ast.BitXor: 'Xor',
+        ast.BitXor: 'Not',
     }
     functions = (
         'Abs', 'im', 're', 'sign', 'arg', 'conjugate',
@@ -1186,42 +1116,8 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
         'acosh', 'acoth', 'acsch', 'asech', 'asinh', 'atanh',
         'cos', 'cot', 'csc', 'sec', 'sin', 'tan',
         'cosh', 'coth', 'csch', 'sech', 'sinh', 'tanh',
-        'exp', 'ln', 'log', 'sqrt', 'cbrt', 'factorial',
+        'exp', 'ln', 'log', 'sqrt', 'cbrt',
     )
-
-    relational_operators = {
-        ast.NotEq: 'Ne',
-        ast.Lt: 'Lt',
-        ast.LtE: 'Le',
-        ast.Gt: 'Gt',
-        ast.GtE: 'Ge',
-        ast.Eq: 'Eq'
-    }
-    def visit_Compare(self, node):
-        def reducer(acc, op_right):
-            result, left = acc
-            op, right = op_right
-            if op.__class__ not in self.relational_operators:
-                raise ValueError("Only equation or inequality operators are supported")
-            new = ast.Call(
-                func=ast.Name(
-                    id=self.relational_operators[op.__class__], ctx=ast.Load()
-                ),
-                args=[self.visit(left), self.visit(right)],
-                keywords=[ast.keyword(arg="evaluate", value=ast.Constant(value=False))],
-            )
-            return result + [new], right
-
-        args, _ = reduce(
-            reducer, zip(node.ops, node.comparators), ([], node.left)
-        )
-        if len(args) == 1:
-            return args[0]
-        return ast.Call(
-            func=ast.Name(id=self.operators[ast.BitAnd], ctx=ast.Load()),
-            args=args,
-            keywords=[ast.keyword(arg="evaluate", value=ast.Constant(value=False))],
-        )
 
     def flatten(self, args, func):
         result = []
@@ -1230,9 +1126,7 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
                 arg_func = arg.func
                 if isinstance(arg_func, ast.Call):
                     arg_func = arg_func.func
-                # Safety check: Ensure arg_func is a Name before accessing `.id`.
-                # Lambda nodes (used in ast.Div) would raise an error if not checked.
-                if isinstance(arg_func, ast.Name) and arg_func.id == func:
+                if arg_func.id == func:
                     result.extend(self.flatten(arg.args, func))
                 else:
                     result.append(arg)
@@ -1240,28 +1134,7 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
                 result.append(arg)
         return result
 
-    def visit_UnaryOp(self, node):
-        if (isinstance(node.op, ast.USub)
-                and isinstance(node.operand, ast.BinOp)
-                and isinstance(node.operand.op, (ast.Add, ast.Mult, ast.Div, ast.Sub))):
-            operand = self.visit(node.operand)
-            if (isinstance(operand, ast.Call)
-                    and isinstance(operand.func, ast.Name)
-                    and operand.func.id == 'Rational'):
-                return ast.UnaryOp(op=ast.USub(), operand=operand)
-            new_node = ast.Call(
-                func=ast.Name(id='Mul', ctx=ast.Load()),
-                args=[ast.UnaryOp(op=ast.USub(), operand=ast.Constant(1)), operand],
-                keywords=[ast.keyword(arg='evaluate', value=ast.Constant(value=False))]
-            )
-            return new_node
-        return self.generic_visit(node)
-
     def visit_BinOp(self, node):
-        if isinstance(node.op, ast.Div):
-            fraction = self._literal_fraction(node)
-            if fraction is not None:
-                return fraction
         if node.op.__class__ in self.operators:
             sympy_class = self.operators[node.op.__class__]
             right = self.visit(node.right)
@@ -1269,79 +1142,41 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
 
             rev = False
             if isinstance(node.op, ast.Sub):
-                # Negate an atomic literal Rational directly rather than
-                # introducing Mul(-1, Rational(...), evaluate=False).
-                if (isinstance(node.right, ast.BinOp)
-                        and isinstance(node.right.op, ast.Div)
-                        and isinstance(right, ast.Call)
-                        and isinstance(right.func, ast.Name)
-                        and right.func.id == 'Rational'):
-                    right = ast.UnaryOp(op=ast.USub(), operand=right)
-                else:
-                    right = ast.Call(
-                        func=ast.Name(id='Mul', ctx=ast.Load()),
-                        args=[ast.UnaryOp(op=ast.USub(), operand=ast.Constant(1)),
-                              right],
-                        keywords=[ast.keyword(arg='evaluate', value=ast.Constant(value=False))]
-                    )
+                right = ast.Call(
+                    func=ast.Name(id='Mul', ctx=ast.Load()),
+                    args=[ast.UnaryOp(op=ast.USub(), operand=ast.Num(1)), right],
+                    keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
+                    starargs=None,
+                    kwargs=None
+                )
             elif isinstance(node.op, ast.Div):
                 if isinstance(node.left, ast.UnaryOp):
                     left, right = right, left
                     rev = True
                     left = ast.Call(
                     func=ast.Name(id='Pow', ctx=ast.Load()),
-                    args=[left, ast.UnaryOp(op=ast.USub(), operand=ast.Constant(1))],
-                    keywords=[ast.keyword(arg='evaluate', value=ast.Constant(value=False))]
+                    args=[left, ast.UnaryOp(op=ast.USub(), operand=ast.Num(1))],
+                    keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
+                    starargs=None,
+                    kwargs=None
                 )
                 else:
                     right = ast.Call(
                     func=ast.Name(id='Pow', ctx=ast.Load()),
-                    args=[right, ast.UnaryOp(op=ast.USub(), operand=ast.Constant(1))],
-                    keywords=[ast.keyword(arg='evaluate', value=ast.Constant(value=False))]
+                    args=[right, ast.UnaryOp(op=ast.USub(), operand=ast.Num(1))],
+                    keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
+                    starargs=None,
+                    kwargs=None
                 )
 
-                if rev:  # undo reversal
-                    left, right = right, left
-
-                # This is for checking if numerator is 1, if it is, return just Pow(denom, -1)
-                # For any division operator like x/y, the expression returned is Mul(x, Pow(y,-1))
-                # But if x = 1, returning Mul(1, Pow(y,-1)) is redundant so we strip the extra 1 before Mul node is created
-                #
-                # For ast.Div operators we create a temporary lambda node which eliminates extra 1
-                # a lambda function is passed as an argument (string) to ast.parse, ast.parse creates a module
-                # This module has an expr which can be captured by body[0] (O because there is only one expr)
-                # This expr's value contains the lambda node which is called by .value
-                #
-                # The lambda function works like this:
-                # - if n == 1: it just checks if numerator is 1, (e.g. from "-(-1)"), we strictly return denominator
-                # This ensures that the redundant "1" is stripped.
-                # example: "-(-1)/x" == Pow(x, -1)
-                #
-                # - Flattening (if isinstance(n, Mul)): We are using a lambda function, the AST flatten()
-                # cannot see inside to flatten chained operations. We have to integrate this with lambda function
-                # example: "x/y/z": lambda sees n = 'x/y' (Mul Operator). We unpack it using (*n.args) to ensure
-                # the result we get is Mul(x, Pow(y, -1), Pow(z, -1)), avoiding nested structures
-                # like Mul(Mul(x, Pow(y,-1)), Pow(z, -1))
-                #
-                # - For standard cases (else) : For cases just like "x/y", node has a normal structure.
-                # example: "x/y": Mul(x, Pow(y, -1))
-                temp_node = ast.parse("lambda n, d: d if n == 1 else (Mul(*n.args, d, evaluate=False) \
-                                      if isinstance(n, Mul) else Mul(n, d, evaluate=False))").body[0].value
-
-                # For division we return the node immediately.
-                # func=temp.node: The lambda AST Node created acts as a function.
-                # args=[left, right]: We pass numerator(left) and denominator(right) as arguments (which are n and d)
-                # keywords=[]: If ommited, keywords would have the default value of None, it will just return an AttributeError.
-                return ast.Call(
-                    func=temp_node,
-                    args=[left, right],
-                    keywords=[]
-                )
-
+            if rev:  # undo reversal
+                left, right = right, left
             new_node = ast.Call(
                 func=ast.Name(id=sympy_class, ctx=ast.Load()),
                 args=[left, right],
-                keywords=[ast.keyword(arg='evaluate', value=ast.Constant(value=False))]
+                keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
+                starargs=None,
+                kwargs=None
             )
 
             if sympy_class in ('Add', 'Mul'):
@@ -1352,13 +1187,10 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
         return node
 
     def visit_Call(self, node):
+        new_node = self.generic_visit(node)
         if isinstance(node.func, ast.Name) and node.func.id in self.functions:
-            func = self.visit(node.func)
-            args = [self.visit(arg) for arg in node.args]
-            keywords = [ast.keyword(arg=keyword.arg, value=self.visit(keyword.value)) for keyword in node.keywords]
-            keywords.append(ast.keyword(arg='evaluate', value=ast.Constant(value=False)))
-            return ast.Call(func=func, args=args, keywords=keywords)
-        return self.generic_visit(node)
+            new_node.keywords.append(ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load())))
+        return new_node
 
 
 _transformation = {  # items can be added but never re-ordered
@@ -1401,7 +1233,7 @@ class _T():
             if type(ti) is int:
                 i.append(range(self.N)[ti])
             elif type(ti) is slice:
-                i.extend(range(*ti.indices(self.N)))
+                i.extend(list(range(*ti.indices(self.N))))
             else:
                 raise TypeError('unexpected slice arg')
         return tuple([_transformation[_] for _ in i])

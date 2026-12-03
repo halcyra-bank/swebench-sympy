@@ -1,6 +1,6 @@
-from __future__ import annotations
-from typing import TYPE_CHECKING
 from collections import defaultdict
+
+from sympy import SYMPY_DEBUG
 
 from sympy.core import sympify, S, Mul, Derivative, Pow
 from sympy.core.add import _unevaluated_Add, Add
@@ -18,8 +18,7 @@ from sympy.polys import gcd
 from sympy.simplify.sqrtdenest import sqrtdenest
 from sympy.utilities.iterables import iterable, sift
 
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
+
 
 
 def collect(expr, syms, func=None, evaluate=None, exact=False, distribute_order_term=True):
@@ -221,8 +220,9 @@ def collect(expr, syms, func=None, evaluate=None, exact=False, distribute_order_
         for term, rat, sym, deriv in terms:
             if deriv is not None:
                 var, order = deriv
-                for _ in range(order):
-                    term = Derivative(term, var)
+
+                while order > 0:
+                    term, order = Derivative(term, var), order - 1
 
             if sym is None:
                 if rat is S.One:
@@ -249,9 +249,10 @@ def collect(expr, syms, func=None, evaluate=None, exact=False, distribute_order_
         while isinstance(expr, Derivative):
             s0 = expr.variables[0]
 
-            if any(s != s0 for s in expr.variables):
-                raise NotImplementedError(
-                    'Improve MV Derivative support in collect')
+            for s in expr.variables:
+                if s != s0:
+                    raise NotImplementedError(
+                        'Improve MV Derivative support in collect')
 
             if s0 == sym:
                 expr, order = expr.expr, order + len(expr.variables)
@@ -420,10 +421,18 @@ def collect(expr, syms, func=None, evaluate=None, exact=False, distribute_order_
         small_first = True
 
         for symbol in syms:
+            if SYMPY_DEBUG:
+                print("DEBUG: parsing of expression %s with symbol %s " % (
+                    str(terms), str(symbol))
+                )
+
             if isinstance(symbol, Derivative) and small_first:
                 terms = list(reversed(terms))
                 small_first = not small_first
             result = parse_expression(terms, symbol)
+
+            if SYMPY_DEBUG:
+                print("DEBUG: returned %s" % str(result))
 
             if result is not None:
                 if not symbol.is_commutative:
@@ -596,32 +605,32 @@ def collect_abs(expr):
     Abs(1/x)
     """
     def _abs(mul):
-        c, nc = mul.args_cnc()
-        a = []
-        o = []
-        for i in c:
-            if isinstance(i, Abs):
-                a.append(i.args[0])
-            elif isinstance(i, Pow) and isinstance(i.base, Abs) and i.exp.is_real:
-                a.append(i.base.args[0]**i.exp)
-            else:
-                o.append(i)
-        if len(a) < 2 and not any(i.exp.is_negative for i in a if isinstance(i, Pow)):
-            return mul
-        absarg = Mul(*a)
-        A = Abs(absarg)
-        args = [A]
-        args.extend(o)
-        if not A.has(Abs):
-            args.extend(nc)
-            return Mul(*args)
-        if not isinstance(A, Abs):
-            # reevaluate and make it unevaluated
-            A = Abs(absarg, evaluate=False)
-        args[0] = A
-        _mulsort(args)
-        args.extend(nc)  # nc always go last
-        return Mul._from_args(args, is_commutative=not nc)
+      c, nc = mul.args_cnc()
+      a = []
+      o = []
+      for i in c:
+          if isinstance(i, Abs):
+              a.append(i.args[0])
+          elif isinstance(i, Pow) and isinstance(i.base, Abs) and i.exp.is_real:
+              a.append(i.base.args[0]**i.exp)
+          else:
+              o.append(i)
+      if len(a) < 2 and not any(i.exp.is_negative for i in a if isinstance(i, Pow)):
+          return mul
+      absarg = Mul(*a)
+      A = Abs(absarg)
+      args = [A]
+      args.extend(o)
+      if not A.has(Abs):
+          args.extend(nc)
+          return Mul(*args)
+      if not isinstance(A, Abs):
+          # reevaluate and make it unevaluated
+          A = Abs(absarg, evaluate=False)
+      args[0] = A
+      _mulsort(args)
+      args.extend(nc)  # nc always go last
+      return Mul._from_args(args, is_commutative=not nc)
 
     return expr.replace(
         lambda x: isinstance(x, Mul),
@@ -673,7 +682,7 @@ def collect_const(expr, *vars, Numbers=True):
     >>> collect_const(sqrt(3)*s + sqrt(3) + sqrt(7)*s + sqrt(7))
     (sqrt(2) + 3)*(sqrt(3) + sqrt(7))
     >>> collect_const(sqrt(3)*s + sqrt(3) + sqrt(7)*s + sqrt(7), sqrt(3))
-    sqrt(3)*(sqrt(2) + 3) + sqrt(7)*(sqrt(2) + 2) + sqrt(7)
+    sqrt(7) + sqrt(3)*(sqrt(2) + 3) + sqrt(7)*(sqrt(2) + 2)
 
     The collection is sign-sensitive, giving higher precedence to the
     unsigned values:
@@ -842,7 +851,6 @@ def radsimp(expr, symbolic=True, max_terms=4):
     1/(a + b*sqrt(c))
 
     """
-    from sympy.core.expr import Expr
     from sympy.simplify.simplify import signsimp
 
     syms = symbols("a:d A:D")
@@ -896,14 +904,9 @@ def radsimp(expr, symbolic=True, max_terms=4):
         # We do this by recursively calling handle on each piece.
         from sympy.simplify.simplify import nsimplify
 
-        if expr.is_Atom:
-            return expr
-        elif not isinstance(expr, Expr):
-            return expr.func(*[handle(a) for a in expr.args])
-
         n, d = fraction(expr)
 
-        if d.is_Atom and n.is_Atom:
+        if expr.is_Atom or (d.is_Atom and n.is_Atom):
             return expr
         elif not n.is_Atom:
             n = n.func(*[handle(a) for a in n.args])
@@ -1000,9 +1003,6 @@ def radsimp(expr, symbolic=True, max_terms=4):
             return expr
         return _unevaluated_Mul(n, 1/d)
 
-    if not isinstance(expr, Expr):
-        return expr.func(*[radsimp(a, symbolic=symbolic, max_terms=max_terms) for a in expr.args])
-
     coeff, expr = expr.as_coeff_Add()
     expr = expr.normal()
     old = fraction(expr)
@@ -1039,7 +1039,7 @@ def rad_rationalize(num, den):
     >>> from sympy import sqrt
     >>> from sympy.simplify.radsimp import rad_rationalize
     >>> rad_rationalize(sqrt(3), 1 + sqrt(2)/3)
-    (sqrt(6)/3 - sqrt(3), -7/9)
+    (-sqrt(3) + sqrt(6)/3, -7/9)
     """
     if not den.is_Add:
         return num, den
@@ -1050,7 +1050,7 @@ def rad_rationalize(num, den):
     return rad_rationalize(num, den)
 
 
-def fraction(expr: Expr | complex, exact: bool = False) -> tuple[Expr, Expr]:
+def fraction(expr, exact=False):
     """Returns a pair with expression's numerator and denominator.
        If the given expression is not a fraction then this function
        will return the tuple (expr, 1).
@@ -1084,7 +1084,7 @@ def fraction(expr: Expr | complex, exact: bool = False) -> tuple[Expr, Expr]:
        (x, y**(-k))
 
        If we know nothing about sign of some exponent and ``exact``
-       flag is unset, then the exponent's structure will
+       flag is unset, then structure this exponent's structure will
        be analyzed and pretty fraction will be returned:
 
        >>> from sympy import exp, Mul
@@ -1108,35 +1108,31 @@ def fraction(expr: Expr | complex, exact: bool = False) -> tuple[Expr, Expr]:
     """
     expr = sympify(expr)
 
-    numer: list[Expr | int] = []
-    denom: list[Expr | int] = []
+    numer, denom = [], []
 
     for term in Mul.make_args(expr):
         if term.is_commutative and (term.is_Pow or isinstance(term, exp)):
             b, ex = term.as_base_exp()
-            if exact:
-                if ex.is_number and ex.could_extract_minus_sign():
-                    if ex is S.NegativeOne:
-                        denom.append(b)
-                    else:
-                        denom.append(Pow(b, -ex, evaluate=False))
-                else:
-                    numer.append(term)
-            elif ex.is_negative:
+            if ex.is_negative:
                 if ex is S.NegativeOne:
                     denom.append(b)
+                elif exact:
+                    if ex.is_constant():
+                        denom.append(Pow(b, -ex))
+                    else:
+                        numer.append(term)
                 else:
                     denom.append(Pow(b, -ex))
             elif ex.is_positive:
                 numer.append(term)
-            elif ex.is_Mul:
+            elif not exact and ex.is_Mul:
                 n, d = term.as_numer_denom()
                 if n != 1:
                     numer.append(n)
                 denom.append(d)
             else:
                 numer.append(term)
-        elif isinstance(term, Rational) and not term.is_Integer:
+        elif term.is_Rational and not term.is_Integer:
             if term.p != 1:
                 numer.append(term.p)
             denom.append(term.q)
@@ -1145,12 +1141,12 @@ def fraction(expr: Expr | complex, exact: bool = False) -> tuple[Expr, Expr]:
     return Mul(*numer, evaluate=not exact), Mul(*denom, evaluate=not exact)
 
 
-def numer(expr: Expr | complex, exact: bool = False) -> Expr:  # default matches fraction's default
-    return fraction(expr, exact=exact)[0]
+def numer(expr):
+    return fraction(expr)[0]
 
 
-def denom(expr: Expr | complex, exact: bool = False) -> Expr:  # default matches fraction's default
-    return fraction(expr, exact=exact)[1]
+def denom(expr):
+    return fraction(expr)[1]
 
 
 def fraction_expand(expr, **hints):
@@ -1158,14 +1154,12 @@ def fraction_expand(expr, **hints):
 
 
 def numer_expand(expr, **hints):
-    # default matches fraction's default
-    a, b = fraction(expr, exact=hints.get('exact', False))
+    a, b = fraction(expr)
     return a.expand(numer=True, **hints) / b
 
 
 def denom_expand(expr, **hints):
-    # default matches fraction's default
-    a, b = fraction(expr, exact=hints.get('exact', False))
+    a, b = fraction(expr)
     return a / b.expand(denom=True, **hints)
 
 
@@ -1186,7 +1180,7 @@ def split_surds(expr):
     >>> from sympy import sqrt
     >>> from sympy.simplify.radsimp import split_surds
     >>> split_surds(3*sqrt(3) + sqrt(5)/7 + sqrt(6) + sqrt(10) + sqrt(15))
-    (3, sqrt(2) + sqrt(5) + 3, sqrt(10) + sqrt(5)/7)
+    (3, sqrt(2) + sqrt(5) + 3, sqrt(5)/7 + sqrt(10))
     """
     args = sorted(expr.args, key=default_sort_key)
     coeff_muls = [x.as_coeff_Mul() for x in args]

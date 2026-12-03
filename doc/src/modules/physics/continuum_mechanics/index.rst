@@ -10,39 +10,17 @@ Beam
 ====
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   beam.rst
-
-Column
-======
-
-.. toctree::
-   :titlesonly:
-
-   column.rst
-
+    beam.rst
+    beam_problems.rst
 
 Truss
 =====
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   truss.rst
+    truss.rst
 
-Cable
-=====
 
-.. toctree::
-   :titlesonly:
-
-   cable.rst
-
-Arch
-====
-
-.. toctree::
-   :titlesonly:
-
-   arches.rst

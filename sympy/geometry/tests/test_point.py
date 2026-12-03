@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.basic import Basic
 from sympy.core.numbers import (I, Rational, pi)
 from sympy.core.parameters import evaluate
@@ -321,9 +320,9 @@ def test_Point2D():
     assert p1.x == 1
     assert p1.y == 5
     assert p2.x == 4
-    assert p2.y == S(5)/2
+    assert p2.y == 2.5
     assert p1.coordinates == (1, 5)
-    assert p2.coordinates == (4, S(5)/2)
+    assert p2.coordinates == (4, 2.5)
 
     # test bounds
     assert p1.bounds == (1, 5, 1, 5)
@@ -419,7 +418,7 @@ def test_arguments():
     a = Point(0, 1)
     assert a/10.0 == Point(0, 0.1, evaluate=False)
     a = Point(0, 1)
-    assert a*10.0 == Point(0, 10.0, evaluate=False)
+    assert a*10.0 == Point(0.0, 10.0, evaluate=False)
 
     # test evaluate=False when changing dimensions
     u = Point(.1, .2, evaluate=False)
@@ -475,7 +474,7 @@ def test_direction_cosine():
 
     assert p1.direction_cosine(Point3D(2.4, 2.4, 0)) == [sqrt(2)/2, sqrt(2)/2, 0]
     assert p1.direction_cosine(Point3D(1, 1, 1)) == [sqrt(3) / 3, sqrt(3) / 3, sqrt(3) / 3]
-    assert p1.direction_cosine(Point3D(-12, 0, -15)) == [-4*sqrt(41)/41, 0, -5*sqrt(41)/41]
+    assert p1.direction_cosine(Point3D(-12, 0 -15)) == [-4*sqrt(41)/41, -5*sqrt(41)/41, 0]
 
     assert p2.direction_cosine(Point3D(0, 0, 0)) == [-sqrt(3) / 3, -sqrt(3) / 3, -sqrt(3) / 3]
     assert p2.direction_cosine(Point3D(1, 1, 12)) == [0, 0, 1]

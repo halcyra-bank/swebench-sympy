@@ -22,10 +22,10 @@ computations were done using the following setup::
 
     >>> from sympy import *
 
-    >>> init_printing(use_unicode=True)
+    >>> init_printing(use_unicode=True, wrap_line=False)
 
-    >>> var('x,y,z,s,c')
-    (x, y, z, s, c)
+    >>> var('x,y,z,s,c,n')
+    (x, y, z, s, c, n)
 
 Simple univariate polynomial factorization
 ------------------------------------------
@@ -117,18 +117,7 @@ Polynomial manipulation functions provided by :mod:`sympy.polys` are mostly
 used with integer exponents. However, it's perfectly valid to compute with
 symbolic exponents, e.g.::
 
-    >>> n = var('n')
-    >>> gcd(x**n - x**(2*n), x**n)
-     n
-    x
-
-    Results may depend on powers being expanded (which will depend on
-    assumptions of the base):
-
-    >>> gcd(x**(n + 4), x**(n + 1) + 3*x**n)
-    1
-    >>> x = var('x', positive=True)
-    >>> gcd(x**(n + 4), x**(n + 1) + 3*x**n)
+    >>> gcd(2*x**(n + 4) - x**(n + 2), 4*x**(n + 1) + 3*x**n)
      n
     x
 
@@ -139,7 +128,6 @@ To test if two polynomials have a root in common we can use :func:`~.resultant`
 function. The theory says that the resultant of two polynomials vanishes if
 there is a common zero of those polynomials. For example::
 
-    >>> x = var('x')
     >>> resultant(3*x**4 + 3*x**3 + x**2 - x - 2, x**3 - 3*x**2 + x + 5)
     0
 
@@ -240,11 +228,11 @@ We would like to reduce degrees of the numerator and the denominator of a
 rational function ``f/g``. To do this we employ :func:`~.cancel` function::
 
     >>> cancel(f/g)
-     3       2      2
-    x  + √2⋅x  - 2⋅x  - 2⋅√2⋅x - 3⋅x - 3⋅√2
+     3      2       2
+    x  - 2⋅x  + √2⋅x  - 3⋅x - 2⋅√2⋅x - 3⋅√2
     ───────────────────────────────────────
-                     2
-                    x  - 2
+                      2
+                     x  - 2
 
 Unfortunately nothing interesting happened. This is because by default SymPy
 treats `\sqrt{2}` as a generator, obtaining a bivariate polynomial for the
@@ -296,7 +284,7 @@ domains, which includes:
     >>> alg = AlgebraicNumber((sqrt(5) - 1)/2, alias='alpha')
 
     >>> factor(f, extension=alg)
-    (x - α)⋅(x + α)⋅(x - α - 1)⋅(x + α + 1)
+    (x - α)⋅(x + α)⋅(x - 1 - α)⋅(x + α + 1)
 
 Factoring polynomials into linear factors
 -----------------------------------------
@@ -457,4 +445,4 @@ Literature
 ==========
 
 .. [Wester1999] Michael J. Wester, A Critique of the Mathematical Abilities of
-    CA Systems, 1999, `<https://www.math.unm.edu/~wester/cas/book/Wester.pdf>`_
+    CA Systems, 1999, `<http://www.math.unm.edu/~wester/cas/book/Wester.pdf>`_

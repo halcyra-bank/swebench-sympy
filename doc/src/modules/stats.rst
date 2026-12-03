@@ -44,7 +44,6 @@ Continuous Types
 .. autofunction:: ChiNoncentral
 .. autofunction:: ChiSquared
 .. autofunction:: Dagum
-.. autofunction:: Davis
 .. autofunction:: Erlang
 .. autofunction:: ExGaussian
 .. autofunction:: Exponential
@@ -74,7 +73,6 @@ Continuous Types
 .. autofunction:: Reciprocal
 .. autofunction:: StudentT
 .. autofunction:: ShiftedGompertz
-.. autofunction:: SkewNormal
 .. autofunction:: Trapezoidal
 .. autofunction:: Triangular
 .. autofunction:: Uniform

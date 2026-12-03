@@ -1,13 +1,8 @@
-from __future__ import annotations
-from mpmath.libmp import prec_to_dps
-from sympy.core.function import Add, ArgumentIndexError, DefinedFunction
+from sympy.core.function import Add, ArgumentIndexError, Function
 from sympy.core.power import Pow
 from sympy.core.singleton import S
 from sympy.core.sorting import default_sort_key
-from sympy.core.sympify import sympify
 from sympy.functions.elementary.exponential import exp, log
-from sympy.functions.elementary.miscellaneous import Max, Min
-from .ast import Token, none
 
 
 def _logaddexp(x1, x2, *, evaluate=True):
@@ -31,7 +26,7 @@ def _logaddexp2(x1, x2, *, evaluate=True):
                    _exp2(x2, evaluate=evaluate), evaluate=evaluate))
 
 
-class logaddexp(DefinedFunction):
+class logaddexp(Function):
     """ Logarithm of the sum of exponentiations of the inputs.
 
     Helper class for use with e.g. numpy.logaddexp
@@ -44,7 +39,7 @@ class logaddexp(DefinedFunction):
     nargs = 2
 
     def __new__(cls, *args):
-        return DefinedFunction.__new__(cls, *sorted(args, key=default_sort_key))
+        return Function.__new__(cls, *sorted(args, key=default_sort_key))
 
     def fdiff(self, argindex=1):
         """
@@ -61,11 +56,11 @@ class logaddexp(DefinedFunction):
     def _eval_rewrite_as_log(self, x1, x2, **kwargs):
         return _logaddexp(x1, x2)
 
-    def _eval_evalf(self, prec):
-        return self.rewrite(log).evalf(prec_to_dps(prec))
+    def _eval_evalf(self, *args, **kwargs):
+        return self.rewrite(log).evalf(*args, **kwargs)
 
     def _eval_simplify(self, *args, **kwargs):
-        a, b = (x.simplify(**kwargs) for x in self.args)
+        a, b = map(lambda x: x.simplify(**kwargs), self.args)
         candidate = _logaddexp(a, b)
         if candidate != _logaddexp(a, b, evaluate=False):
             return candidate
@@ -73,7 +68,7 @@ class logaddexp(DefinedFunction):
             return logaddexp(a, b)
 
 
-class logaddexp2(DefinedFunction):
+class logaddexp2(Function):
     """ Logarithm of the sum of exponentiations of the inputs in base-2.
 
     Helper class for use with e.g. numpy.logaddexp2
@@ -86,7 +81,7 @@ class logaddexp2(DefinedFunction):
     nargs = 2
 
     def __new__(cls, *args):
-        return DefinedFunction.__new__(cls, *sorted(args, key=default_sort_key))
+        return Function.__new__(cls, *sorted(args, key=default_sort_key))
 
     def fdiff(self, argindex=1):
         """
@@ -103,77 +98,13 @@ class logaddexp2(DefinedFunction):
     def _eval_rewrite_as_log(self, x1, x2, **kwargs):
         return _logaddexp2(x1, x2)
 
-    def _eval_evalf(self, prec):
-        return self.rewrite(log).evalf(prec_to_dps(prec))
+    def _eval_evalf(self, *args, **kwargs):
+        return self.rewrite(log).evalf(*args, **kwargs)
 
     def _eval_simplify(self, *args, **kwargs):
-        a, b = (x.simplify(**kwargs).factor() for x in self.args)
+        a, b = map(lambda x: x.simplify(**kwargs).factor(), self.args)
         candidate = _logaddexp2(a, b)
         if candidate != _logaddexp2(a, b, evaluate=False):
             return candidate
         else:
             return logaddexp2(a, b)
-
-
-class amin(Token):
-    """ Minimum value along an axis.
-
-    Helper class for use with e.g. numpy.amin
-
-
-    See Also
-    ========
-
-    https://numpy.org/doc/stable/reference/generated/numpy.amin.html
-    """
-    __slots__ = _fields = ('array', 'axis')
-    defaults = {'axis': none}
-    _construct_axis = staticmethod(sympify)
-
-
-class amax(Token):
-    """ Maximum value along an axis.
-
-    Helper class for use with e.g. numpy.amax
-
-
-    See Also
-    ========
-
-    https://numpy.org/doc/stable/reference/generated/numpy.amax.html
-    """
-    __slots__ = _fields = ('array', 'axis')
-    defaults = {'axis': none}
-    _construct_axis = staticmethod(sympify)
-
-
-class maximum(DefinedFunction):
-    """ Element-wise maximum of array elements.
-
-    Helper class for use with e.g. numpy.maximum
-
-
-    See Also
-    ========
-
-    https://numpy.org/doc/stable/reference/generated/numpy.maximum.html
-    """
-
-    def _eval_rewrite_as_Max(self, *args):
-        return Max(*self.args)
-
-
-class minimum(DefinedFunction):
-    """ Element-wise minimum of array elements.
-
-    Helper class for use with e.g. numpy.minimum
-
-
-    See Also
-    ========
-
-    https://numpy.org/doc/stable/reference/generated/numpy.minimum.html
-    """
-
-    def _eval_rewrite_as_Min(self, *args):
-        return Min(*self.args)

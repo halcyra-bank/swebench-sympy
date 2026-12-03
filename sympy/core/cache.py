@@ -1,14 +1,4 @@
 """ Caching facility for SymPy """
-from __future__ import annotations
-from importlib import import_module
-from typing import Any, Callable, Protocol, TypeVar
-
-_F = TypeVar('_F', bound=Callable[..., Any])
-
-
-class _CacheDecorator(Protocol):
-    def __call__(self, func: _F, /) -> _F: ...
-
 
 class _cache(list):
     """ List of cached functions """
@@ -79,8 +69,7 @@ def __cacheit(maxsize):
             try:
                 retval = cfunc(*args, **kwargs)
             except TypeError as e:
-                if (not e.args or not isinstance(e.args[0], str) or
-                        not e.args[0].startswith('unhashable type:')):
+                if not e.args or not e.args[0].startswith('unhashable type:'):
                     raise
                 retval = func(*args, **kwargs)
             return retval
@@ -150,8 +139,6 @@ else:
             'SYMPY_CACHE_SIZE must be a valid integer or None. ' + \
             'Got: %s' % SYMPY_CACHE_SIZE)
 
-cacheit: _CacheDecorator
-
 if USE_CACHE == 'no':
     cacheit = __cacheit_nocache
 elif USE_CACHE == 'yes':
@@ -174,48 +161,3 @@ def cached_property(func):
             setattr(self, attrname, val)
         return val
     return property(propfunc)
-
-
-def lazy_function(module : str, name : str) -> Callable:
-    """Create a lazy proxy for a function in a module.
-
-    The module containing the function is not imported until the function is used.
-
-    """
-    func = None
-
-    def _get_function():
-        nonlocal func
-        if func is None:
-            func = getattr(import_module(module), name)
-        return func
-
-    # The metaclass is needed so that help() shows the docstring
-    class LazyFunctionMeta(type):
-        @property
-        def __doc__(self):
-            docstring = _get_function().__doc__
-            docstring += f"\n\nNote: this is a {self.__class__.__name__} wrapper of '{module}.{name}'"
-            return docstring
-
-    class LazyFunction(metaclass=LazyFunctionMeta):
-        def __call__(self, *args, **kwargs):
-            # inline get of function for performance gh-23832
-            nonlocal func
-            if func is None:
-                func = getattr(import_module(module), name)
-            return func(*args, **kwargs)
-
-        @property
-        def __doc__(self):
-            docstring = _get_function().__doc__
-            docstring += f"\n\nNote: this is a {self.__class__.__name__} wrapper of '{module}.{name}'"
-            return docstring
-
-        def __str__(self):
-            return _get_function().__str__()
-
-        def __repr__(self):
-            return f"<{__class__.__name__} object at 0x{id(self):x}>: wrapping '{module}.{name}'"
-
-    return LazyFunction()

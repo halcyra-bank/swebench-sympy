@@ -7,6 +7,6 @@ Number Theory
 **Contents**
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 2
 
-   ../../../modules/ntheory.rst
+    ../../../modules/ntheory.rst

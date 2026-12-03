@@ -9,7 +9,7 @@ Utilities
 Contents:
 
 .. toctree::
-   :titlesonly:
+   :maxdepth: 2
 
    autowrap.rst
    codegen.rst
@@ -20,5 +20,6 @@ Contents:
    lambdify.rst
    memoization.rst
    misc.rst
+   pkgdata.rst
    source.rst
    timeutils.rst

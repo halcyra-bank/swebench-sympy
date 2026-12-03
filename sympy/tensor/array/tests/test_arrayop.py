@@ -1,4 +1,3 @@
-from __future__ import annotations
 import itertools
 import random
 
@@ -177,7 +176,7 @@ def test_array_permutedims():
         raises(ValueError, lambda: po.transpose())
         raises(ValueError, lambda: po.adjoint())
 
-        assert permutedims(po, reversed(range(po.ndim))) == ArrayType(
+        assert permutedims(po, reversed(range(po.rank()))) == ArrayType(
             [[[[[[sa[0], sa[72]], [sa[36], sa[108]]], [[sa[12], sa[84]], [sa[48], sa[120]]], [[sa[24],
                                                                                                sa[96]], [sa[60], sa[132]]]],
                [[[sa[4], sa[76]], [sa[40], sa[112]]], [[sa[16],
@@ -326,7 +325,7 @@ def test_flatten():
     from sympy.matrices.dense import Matrix
     for ArrayType in [ImmutableDenseNDimArray, ImmutableSparseNDimArray, Matrix]:
         A = ArrayType(range(24)).reshape(4, 6)
-        assert list(Flatten(A)) == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+        assert [i for i in Flatten(A)] == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
 
         for i, v in enumerate(Flatten(A)):
             assert i == v

@@ -9,12 +9,10 @@ complete source code files.
 
 """
 
-from __future__ import annotations
-from typing import Any
+from typing import Any, Dict as tDict
 
-from sympy.core import Mul, S
+from sympy.core import Mul, Pow, S, Rational
 from sympy.core.mul import _keep_coeff
-from sympy.core.numbers import equal_valued
 from sympy.printing.codeprinter import CodePrinter
 from sympy.printing.precedence import precedence, PRECEDENCE
 from re import search
@@ -25,7 +23,7 @@ known_fcns_src1 = ["sin", "cos", "tan", "cot", "sec", "csc",
                    "asin", "acos", "atan", "acot", "asec", "acsc",
                    "sinh", "cosh", "tanh", "coth", "sech", "csch",
                    "asinh", "acosh", "atanh", "acoth", "asech", "acsch",
-                   "atan2", "sign", "floor", "log", "exp",
+                   "sinc", "atan2", "sign", "floor", "log", "exp",
                    "cbrt", "sqrt", "erf", "erfc", "erfi",
                    "factorial", "gamma", "digamma", "trigamma",
                    "polygamma", "beta",
@@ -58,12 +56,16 @@ class JuliaCodePrinter(CodePrinter):
         'not': '!',
     }
 
-    _default_settings: dict[str, Any] = dict(CodePrinter._default_settings, **{
+    _default_settings = {
+        'order': None,
+        'full_prec': 'auto',
         'precision': 17,
         'user_functions': {},
+        'human': True,
+        'allow_unknown_functions': False,
         'contract': True,
         'inline': True,
-    })
+    }  # type: tDict[str, Any]
     # Note: contract is for expressing tensors as loops (if True), or just
     # assignment (if False).  FIXME: this should be looked a more carefully
     # for Julia.
@@ -130,12 +132,37 @@ class JuliaCodePrinter(CodePrinter):
         else:
             sign = ""
 
+        a = []  # items in the numerator
+        b = []  # items that are in the denominator (if any)
+
+        pow_paren = []  # Will collect all pow with more than one base element and exp = -1
+
         if self.order not in ('old', 'none'):
             args = expr.as_ordered_factors()
         else:
+            # use make_args in case expr was something like -x -> x
             args = Mul.make_args(expr)
 
-        a, b, pow_paren = self._mul_factors(args, rational='unit')
+        # Gather args for numerator/denominator
+        for item in args:
+            if (item.is_commutative and item.is_Pow and item.exp.is_Rational
+                    and item.exp.is_negative):
+                if item.exp != -1:
+                    b.append(Pow(item.base, -item.exp, evaluate=False))
+                else:
+                    if len(item.args[0].args) != 1 and isinstance(item.base, Mul):   # To avoid situations like #14160
+                        pow_paren.append(item)
+                    b.append(Pow(item.base, -item.exp))
+            elif item.is_Rational and item is not S.Infinity and item.p == 1:
+                # Save the Rational type in julia Unless the numerator is 1.
+                # For example:
+                # julia_code(Rational(3, 7)*x) --> (3 // 7) * x
+                # julia_code(x/3) --> x / 3 but not x * (1 // 3)
+                b.append(Rational(item.q))
+            else:
+                a.append(item)
+
+        a = a or [S.One]
 
         a_str = [self.parenthesize(x, prec) for x in a]
         b_str = [self.parenthesize(x, prec) for x in b]
@@ -157,7 +184,6 @@ class JuliaCodePrinter(CodePrinter):
         if not b:
             return sign + multjoin(a, a_str)
         elif len(b) == 1:
-            b_str[0] = self._parenthesize_mul_denominator(b[0], b_str[0])
             divsym = '/' if b[0].is_number else './'
             return "%s %s %s" % (sign+multjoin(a, a_str), divsym, b_str[0])
         else:
@@ -175,16 +201,16 @@ class JuliaCodePrinter(CodePrinter):
 
         PREC = precedence(expr)
 
-        if equal_valued(expr.exp, 0.5):
+        if expr.exp == S.Half:
             return "sqrt(%s)" % self._print(expr.base)
 
         if expr.is_commutative:
-            if equal_valued(expr.exp, -0.5):
+            if expr.exp == -S.Half:
                 sym = '/' if expr.base.is_number else './'
                 return "1 %s sqrt(%s)" % (sym, self._print(expr.base))
-            if equal_valued(expr.exp, -1):
+            if expr.exp == -S.One:
                 sym = '/' if expr.base.is_number else './'
-                return "1 %s %s" % (sym, self.parenthesize(expr.base, PREC))
+                return  "1 %s %s" % (sym, self.parenthesize(expr.base, PREC))
 
         return '%s %s %s' % (self.parenthesize(expr.base, PREC), powsymbol,
                            self.parenthesize(expr.exp, PREC))
@@ -321,7 +347,7 @@ class JuliaCodePrinter(CodePrinter):
 
     def _print_SparseRepMatrix(self, A):
         from sympy.matrices import Matrix
-        L = A.col_list()
+        L = A.col_list();
         # make row vectors of the indices and entries
         I = Matrix([k[0] + 1 for k in L])
         J = Matrix([k[1] + 1 for k in L])
@@ -360,6 +386,11 @@ class JuliaCodePrinter(CodePrinter):
         inds = [ self._print(i) for i in expr.indices ]
         return "%s[%s]" % (self._print(expr.base.label), ",".join(inds))
 
+
+    def _print_Idx(self, expr):
+        return self._print(expr.label)
+
+
     def _print_Identity(self, expr):
         return "eye(%s)" % self._print(expr.shape[0])
 
@@ -393,9 +424,6 @@ class JuliaCodePrinter(CodePrinter):
         expr2 = sqrt(S.Pi/(2*x))*bessely(expr.order + S.Half, x)
         return self._print(expr2)
 
-    def _print_sinc(self, expr):
-        # Julia has the normalized sinc function
-        return "sinc({})".format(self._print(expr.args[0] / S.Pi))
 
     def _print_Piecewise(self, expr):
         if expr.args[-1].cond != True:

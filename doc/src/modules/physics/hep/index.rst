@@ -1,7 +1,5 @@
-.. _physics_high_energy_physics:
-
 ===================
-High Energy Physics
+High energy physics
 ===================
 
 .. topic:: Abstract
@@ -10,6 +8,9 @@ High Energy Physics
 
 Gamma matrices
 ==============
+
+.. toctree::
+    :maxdepth: 3
 
 .. automodule:: sympy.physics.hep.gamma_matrices
     :members:

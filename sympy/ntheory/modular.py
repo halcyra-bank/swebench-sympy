@@ -1,7 +1,7 @@
-from __future__ import annotations
+from functools import reduce
 from math import prod
 
-from sympy.external.gmpy import gcd, gcdext
+from sympy.core.numbers import igcdex, igcd
 from sympy.ntheory.primetest import isprime
 from sympy.polys.domains import ZZ
 from sympy.polys.galoistools import gf_crt, gf_crt1, gf_crt2
@@ -31,9 +31,9 @@ def crt(m, v, symmetric=False, check=True):
     returned, else \|f\| will be less than or equal to the LCM of the
     moduli, and thus f may be negative.
 
-    If the moduli are not co-prime, ``solve_congruence`` is used to return
-    the canonical solution modulo the LCM of the moduli (or ``None`` if no
-    solution exists).
+    If the moduli are not co-prime the correct result will be returned
+    if/when the test of the result is found to be incorrect. This result
+    will be None if there is no solution.
 
     The keyword ``check`` can be set to False if it is known that the moduli
     are coprime.
@@ -69,10 +69,10 @@ def crt(m, v, symmetric=False, check=True):
     Note: the order of gf_crt's arguments is reversed relative to crt,
     and that solve_congruence takes residue, modulus pairs.
 
-    Programmer's note: rather than checking all O(n**2) pairs of moduli for
-    common factors, pairwise coprimality is tested by checking ``gcd(mm, mi)``
-    against the running product ``mm`` (n GCD calls), falling back to
-    ``solve_congruence`` when any common factor is found.
+    Programmer's note: rather than checking that all pairs of moduli share
+    no GCD (an O(n**2) test) and rather than factoring all moduli and seeing
+    that there is no factor in common, a check that the result gives the
+    indicated residuals is performed -- an O(n) operation.
 
     See Also
     ========
@@ -83,26 +83,21 @@ def crt(m, v, symmetric=False, check=True):
     if check:
         m = list(map(as_int, m))
         v = list(map(as_int, v))
-        mm = 1
-        coprime = True
-        for mi in m:
-            if gcd(mm, mi) != 1:
-                coprime = False
-                break
-            mm *= mi
-        if not coprime:
+
+    result = gf_crt(v, m, ZZ)
+    mm = prod(m)
+
+    if check:
+        if not all(v % m == result % m for v, m in zip(v, m)):
             result = solve_congruence(*list(zip(v, m)),
                     check=False, symmetric=symmetric)
             if result is None:
                 return result
-            return int(result[0]), int(result[1])
-    else:
-        mm = prod(m)
-    result = gf_crt(v, m, ZZ)
+            result, mm = result
 
     if symmetric:
-        return int(symmetric_residue(result, mm)), int(mm)
-    return int(result), int(mm)
+        return symmetric_residue(result, mm), mm
+    return result, mm
 
 
 def crt1(m):
@@ -111,36 +106,9 @@ def crt1(m):
     Examples
     ========
 
-    >>> from sympy.ntheory.modular import crt, crt1, crt2
-    >>> m = [99, 97, 95]
-    >>> v = [49, 76, 65]
-
-    The following two codes have the same result.
-
-    >>> crt(m, v)
-    (639985, 912285)
-
-    >>> mm, e, s = crt1(m)
-    >>> crt2(m, v, mm, e, s)
-    (639985, 912285)
-
-    However, it is faster when we want to fix ``m`` and
-    compute for multiple ``v``, i.e. the following cases:
-
-    >>> mm, e, s = crt1(m)
-    >>> vs = [[52, 21, 37], [19, 46, 76]]
-    >>> for v in vs:
-    ...     print(crt2(m, v, mm, e, s))
-    (397042, 912285)
-    (803206, 912285)
-
-    See Also
-    ========
-
-    sympy.polys.galoistools.gf_crt1 : low level crt routine used by this routine
-    sympy.ntheory.modular.crt
-    sympy.ntheory.modular.crt2
-
+    >>> from sympy.ntheory.modular import crt1
+    >>> crt1([18, 42, 6])
+    (4536, [252, 108, 756], [0, 2, 0])
     """
 
     return gf_crt1(m, ZZ)
@@ -149,8 +117,6 @@ def crt1(m):
 def crt2(m, v, mm, e, s, symmetric=False):
     """Second part of Chinese Remainder Theorem, for multiple application.
 
-    See ``crt1`` for usage.
-
     Examples
     ========
 
@@ -158,21 +124,13 @@ def crt2(m, v, mm, e, s, symmetric=False):
     >>> mm, e, s = crt1([18, 42, 6])
     >>> crt2([18, 42, 6], [0, 0, 0], mm, e, s)
     (0, 4536)
-
-    See Also
-    ========
-
-    sympy.polys.galoistools.gf_crt2 : low level crt routine used by this routine
-    sympy.ntheory.modular.crt
-    sympy.ntheory.modular.crt1
-
     """
 
     result = gf_crt2(v, m, mm, e, s, ZZ)
 
     if symmetric:
-        return int(symmetric_residue(result, mm)), int(mm)
-    return int(result), int(mm)
+        return symmetric_residue(result, mm), mm
+    return result, mm
 
 
 def solve_congruence(*remainder_modulus_pairs, **hint):
@@ -239,10 +197,10 @@ def solve_congruence(*remainder_modulus_pairs, **hint):
         a1, m1 = c1
         a2, m2 = c2
         a, b, c = m1, a2 - a1, m2
-        g = gcd(a, b, c)
+        g = reduce(igcd, [a, b, c])
         a, b, c = [i//g for i in [a, b, c]]
         if a != 1:
-            g, inv_a, _ = gcdext(a, c)
+            inv_a, _, g = igcdex(a, c)
             if g != 1:
                 return None
             b *= inv_a

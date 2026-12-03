@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core import S
 from sympy.core.sympify import _sympify
 from sympy.functions import KroneckerDelta
@@ -86,9 +85,7 @@ class PermutationMatrix(MatrixExpr):
         return KroneckerDelta(perm.apply(i), j)
 
     def _eval_power(self, exp):
-        if exp.is_Integer:
-            return PermutationMatrix(self.args[0] ** int(exp)).doit()
-        return super()._eval_power(exp)
+        return PermutationMatrix(self.args[0] ** exp).doit()
 
     def _eval_inverse(self):
         return PermutationMatrix(self.args[0] ** -1)
@@ -187,7 +184,7 @@ class MatrixPermute(MatrixExpr):
     =====
 
     This follows the same notation used in
-    :meth:`sympy.matrices.matrixbase.MatrixBase.permute`.
+    :meth:`sympy.matrices.common.MatrixCommon.permute`.
 
     Examples
     ========
@@ -218,7 +215,7 @@ class MatrixPermute(MatrixExpr):
     See Also
     ========
 
-    sympy.matrices.matrixbase.MatrixBase.permute
+    sympy.matrices.common.MatrixCommon.permute
     """
     def __new__(cls, mat, perm, axis=S.Zero):
         from sympy.combinatorics.permutations import Permutation

@@ -8,7 +8,7 @@ Contents
 ========
 
 .. toctree::
-   :titlesonly:
+   :maxdepth: 2
 
    partitions.rst
    permutations.rst
@@ -18,7 +18,6 @@ Contents
    subsets.rst
    graycode.rst
    named_groups.rst
-   galois.rst
    group_numbers.rst
    util.rst
    group_constructs.rst
@@ -26,4 +25,3 @@ Contents
    tensor_can.rst
    fp_groups.rst
    pc_groups.rst
-   character_table.rst

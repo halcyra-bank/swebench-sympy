@@ -13,9 +13,10 @@ sympy.stats.frv
 sympy.stats.rv_interface
 """
 
-from __future__ import annotations
+
 from functools import singledispatch
 from math import prod
+from typing import Tuple as tTuple
 
 from sympy.core.add import Add
 from sympy.core.basic import Basic
@@ -44,22 +45,16 @@ from sympy.utilities.exceptions import sympy_deprecation_warning
 from sympy.utilities.iterables import iterable
 
 
-__doctest_requires__ = {('sample',): ['scipy']}
-
-
 x = Symbol('x')
-
 
 @singledispatch
 def is_random(x):
     return False
 
-
 @is_random.register(Basic)
 def _(x):
     atoms = x.free_symbols
     return any(is_random(i) for i in atoms)
-
 
 class RandomDomain(Basic):
     """
@@ -196,10 +191,10 @@ class PSpace(Basic):
     sympy.stats.frv.FinitePSpace
     """
 
-    is_Finite: bool | None = None  # Fails test if not set to None
-    is_Continuous: bool | None = None  # Fails test if not set to None
-    is_Discrete: bool | None = None  # Fails test if not set to None
-    is_real: bool | None
+    is_Finite = None  # type: bool
+    is_Continuous = None  # type: bool
+    is_Discrete = None  # type: bool
+    is_real = None  # type: bool
 
     @property
     def domain(self):
@@ -712,14 +707,14 @@ def given(expr, condition=None, **kwargs):
     >>> X = Normal('X', 0, 1)
     >>> Y = Normal('Y', 0, 1)
     >>> pprint(density(X + Y, Y)(z), use_unicode=False)
-                   2
-           -(z - Y)
-           ----------
-      ___      2
+                    2
+           -(-Y + z)
+           -----------
+      ___       2
     \/ 2 *e
-    -----------------
-            ____
-        2*\/ pi
+    ------------------
+             ____
+         2*\/ pi
     """
 
     if not is_random(condition) or pspace_independent(expr, condition):
@@ -1008,7 +1003,7 @@ def characteristic_function(expr, condition=None, evaluate=True, **kwargs):
 
     >>> Y = DiscreteUniform('Y', [1, 2, 7])
     >>> characteristic_function(Y)
-    Lambda(_t, exp(_t*I)/3 + exp(2*_t*I)/3 + exp(7*_t*I)/3)
+    Lambda(_t, exp(7*_t*I)/3 + exp(2*_t*I)/3 + exp(_t*I)/3)
 
     >>> Z = Poisson('Z', 2)
     >>> characteristic_function(Z)
@@ -1311,11 +1306,11 @@ def sample_iter(expr, condition=None, size=(), library='scipy',
         expr = expr.subs(sub)
 
     def fn_subs(*args):
-        return expr.subs(dict(zip(rvs, args)))
+        return expr.subs({rv: arg for rv, arg in zip(rvs, args)})
 
     def given_fn_subs(*args):
         if condition is not None:
-            return condition.subs(dict(zip(rvs, args)))
+            return condition.subs({rv: arg for rv, arg in zip(rvs, args)})
         return False
 
     if library in ('pymc', 'pymc3'):
@@ -1452,7 +1447,7 @@ def sampling_E(expr, given_condition=None, library='scipy', numsamples=1,
     """
     samples = list(sample_iter(expr, given_condition, library=library,
                           numsamples=numsamples, seed=seed, **kwargs))
-    result = Add(*samples) / numsamples
+    result = Add(*[samp for samp in samples]) / numsamples
 
     if evalf:
         return result.evalf()
@@ -1584,7 +1579,7 @@ def rv_subs(expr, symbols=None):
 
 
 class NamedArgsMixin:
-    _argnames: tuple[str, ...] = ()
+    _argnames = ()  # type: tTuple[str, ...]
 
     def __getattr__(self, attr):
         try:
@@ -1639,7 +1634,7 @@ class Distribution(Basic):
                 import pymc3 as pymc
 
             with pymc.Model():
-                if do_sample_pymc(self) is not None:
+                if do_sample_pymc(self):
                     samps = pymc.sample(draws=prod(size), chains=1, compute_convergence_checks=False,
                             progressbar=False, random_seed=seed, return_inferencedata=False)[:]['X']
                     samps = samps.reshape(size)

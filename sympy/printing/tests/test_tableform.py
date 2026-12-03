@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.singleton import S
 from sympy.printing.tableform import TableForm
 from sympy.printing.latex import latex

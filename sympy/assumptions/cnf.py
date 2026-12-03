@@ -4,8 +4,7 @@ only and should not be used anywhere else as these do not possess the
 signatures common to SymPy objects. For general use of logic constructs
 please refer to sympy.logic classes And, Or, Not, etc.
 """
-from __future__ import annotations
-from itertools import combinations, zip_longest
+from itertools import combinations, product, zip_longest
 from sympy.assumptions.assume import AppliedPredicate, Predicate
 from sympy.core.relational import Eq, Ne, Gt, Lt, Ge, Le
 from sympy.core.singleton import S
@@ -55,7 +54,10 @@ class Literal:
         if callable(self.lit):
             lit = self.lit(expr)
         else:
-            lit = self.lit.apply(expr)
+            try:
+                lit = self.lit.apply(expr)
+            except AttributeError:
+                lit = self.lit.rcall(expr)
         return type(self)(lit, self.is_Not)
 
     def __invert__(self):
@@ -173,13 +175,6 @@ def to_NNF(expr, composite_map=None):
     if composite_map is None:
         composite_map = {}
 
-    if expr == S.true:
-        # Use sympy.assumptions.cnf.AND() because an empty conjunction represents True
-        return AND()
-    if expr == S.false:
-        # Use sympy.assumptions.cnf.OR() because an empty disjunction represents False
-        return OR()
-
 
     binrelpreds = {Eq: Q.eq, Ne: Q.ne, Gt: Q.gt, Lt: Q.lt, Ge: Q.ge, Le: Q.le}
     if type(expr) in binrelpreds:
@@ -289,7 +284,9 @@ class CNF:
     >>> from sympy.abc import x
     >>> cnf = CNF.from_prop(Q.real(x) & ~Q.zero(x))
     >>> cnf.clauses
-    {frozenset({Literal(Q.real(x), False)}), frozenset({Literal(Q.zero(x), True)})}
+    {frozenset({Literal(Q.zero(x), True)}),
+    frozenset({Literal(Q.negative(x), False),
+    Literal(Q.positive(x), False), Literal(Q.zero(x), False)})}
     """
     def __init__(self, clauses=None):
         if not clauses:
@@ -329,10 +326,18 @@ class CNF:
         return self
 
     def all_predicates(self):
-        return {arg.lit for clause in self.clauses for arg in clause}
+        predicates = set()
+        for c in self.clauses:
+            predicates |= {arg.lit for arg in c}
+        return predicates
 
     def _or(self, cnf):
-        clauses = {a | b for a in self.clauses for b in cnf.clauses}
+        clauses = set()
+        for a, b in product(self.clauses, cnf.clauses):
+            tmp = set(a)
+            for t in b:
+                tmp.add(t)
+            clauses.add(frozenset(tmp))
         return CNF(clauses)
 
     def _and(self, cnf):
@@ -341,16 +346,20 @@ class CNF:
 
     def _not(self):
         clss = list(self.clauses)
-        ll = {frozenset((~x,)) for x in clss[-1]}
+        ll = set()
+        for x in clss[-1]:
+            ll.add(frozenset((~x,)))
         ll = CNF(ll)
 
         for rest in clss[:-1]:
-            p = {frozenset((~x,)) for x in rest}
+            p = set()
+            for x in rest:
+                p.add(frozenset((~x,)))
             ll = ll._or(CNF(p))
         return ll
 
     def rcall(self, expr):
-        clause_list = []
+        clause_list = list()
         for clause in self.clauses:
             lits = [arg.rcall(expr) for arg in clause]
             clause_list.append(OR(*lits))
@@ -359,8 +368,6 @@ class CNF:
 
     @classmethod
     def all_or(cls, *cnfs):
-        if not cnfs:
-            return CNF({frozenset()})
         b = cnfs[0].copy()
         for rest in cnfs[1:]:
             b = b._or(rest)
@@ -368,12 +375,15 @@ class CNF:
 
     @classmethod
     def all_and(cls, *cnfs):
-        clauses = {clause for cnf in cnfs for clause in cnf.clauses}
-        return CNF(clauses)
+        b = cnfs[0].copy()
+        for rest in cnfs[1:]:
+            b = b._and(rest)
+        return b
 
     @classmethod
     def to_CNF(cls, expr):
-        expr = to_NNF(expr)
+        from sympy.assumptions.facts import get_composite_predicates
+        expr = to_NNF(expr, get_composite_predicates())
         expr = distribute_AND_over_OR(expr)
         return expr
 
@@ -404,7 +414,7 @@ class EncodedCNF:
     def from_cnf(self, cnf):
         self._symbols = list(cnf.all_predicates())
         n = len(self._symbols)
-        self.encoding = dict(zip(self._symbols, range(1, n + 1)))
+        self.encoding = dict(list(zip(self._symbols, list(range(1, n + 1)))))
         self.data = [self.encode(clause) for clause in cnf.clauses]
 
     @property
@@ -426,13 +436,6 @@ class EncodedCNF:
     def add_from_cnf(self, cnf):
         clauses = [self.encode(clause) for clause in cnf.clauses]
         self.data += clauses
-
-    def new_auxiliary_variable(self):
-        token = object()
-        value = len(self._symbols) + 1
-        self._symbols.append(token)
-        self.encoding[token] = value
-        return value
 
     def encode_arg(self, arg):
         literal = arg.lit

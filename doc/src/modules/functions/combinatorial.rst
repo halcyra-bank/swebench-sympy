@@ -5,97 +5,115 @@ Combinatorial
 
 This module implements various combinatorial functions.
 
+bell
+----
+
 .. autoclass:: sympy.functions.combinatorial.numbers.bell
    :members:
+
+bernoulli
+---------
 
 .. autoclass:: sympy.functions.combinatorial.numbers.bernoulli
    :members:
 
+binomial
+--------
+
 .. autoclass:: sympy.functions.combinatorial.factorials.binomial
    :members:
+
+catalan
+-------
 
 .. autoclass:: sympy.functions.combinatorial.numbers.catalan
    :members:
 
 
+euler
+-----
+
 .. autoclass:: sympy.functions.combinatorial.numbers.euler
    :members:
 
 
+factorial
+---------
+
 .. autoclass:: sympy.functions.combinatorial.factorials.factorial
    :members:
 
+subfactorial
+------------
+
 .. autoclass:: sympy.functions.combinatorial.factorials.subfactorial
    :members:
+
+factorial2 / double factorial
+-----------------------------
 
 .. autoclass:: sympy.functions.combinatorial.factorials.factorial2
    :members:
 
 
+FallingFactorial
+----------------
+
 .. autoclass:: sympy.functions.combinatorial.factorials.FallingFactorial
    :members:
 
+fibonacci
+---------
+
 .. autoclass:: sympy.functions.combinatorial.numbers.fibonacci
    :members:
+
+tribonacci
+----------
 
 .. autoclass:: sympy.functions.combinatorial.numbers.tribonacci
    :members:
 
 
+harmonic
+--------
+
 .. autoclass:: sympy.functions.combinatorial.numbers.harmonic
    :members:
+
+lucas
+-----
 
 .. autoclass:: sympy.functions.combinatorial.numbers.lucas
    :members:
 
+genocchi
+--------
+
 .. autoclass:: sympy.functions.combinatorial.numbers.genocchi
    :members:
 
-.. autoclass:: sympy.functions.combinatorial.numbers.andre
-   :members:
+partition
+---------
 
 .. autoclass:: sympy.functions.combinatorial.numbers.partition
    :members:
 
-.. autoclass:: sympy.functions.combinatorial.numbers.divisor_sigma
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.udivisor_sigma
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.legendre_symbol
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.jacobi_symbol
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.kronecker_symbol
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.mobius
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.primenu
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.primeomega
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.totient
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.reduced_totient
-   :members:
-
-.. autoclass:: sympy.functions.combinatorial.numbers.primepi
-   :members:
+MultiFactorial
+--------------
 
 .. autoclass:: sympy.functions.combinatorial.factorials.MultiFactorial
    :members:
 
 
+RisingFactorial
+---------------
+
 .. autoclass:: sympy.functions.combinatorial.factorials.RisingFactorial
    :members:
+
+stirling
+--------
 
 .. autofunction:: sympy.functions.combinatorial.numbers.stirling
 
@@ -116,8 +134,17 @@ set.
 >>> from sympy.functions.combinatorial.numbers import nC, nP, nT
 >>> items = 'baby'
 
+nC
+--
+
 .. autofunction:: sympy.functions.combinatorial.numbers.nC
 
+nP
+--
+
 .. autofunction:: sympy.functions.combinatorial.numbers.nP
+
+nT
+--
 
 .. autofunction:: sympy.functions.combinatorial.numbers.nT

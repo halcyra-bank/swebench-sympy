@@ -11,7 +11,7 @@ Testing
 Contents:
 
 .. toctree::
-   :titlesonly:
+   :maxdepth: 2
 
    pytest.rst
    randtest.rst

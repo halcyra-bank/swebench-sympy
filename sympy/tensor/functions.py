@@ -1,4 +1,3 @@
-from __future__ import annotations
 from collections.abc import Iterable
 from functools import singledispatch
 
@@ -18,7 +17,7 @@ class TensorProduct(Expr):
     def __new__(cls, *args, **kwargs):
         from sympy.tensor.array import NDimArray, tensorproduct, Array
         from sympy.matrices.expressions.matexpr import MatrixExpr
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         from sympy.strategies import flatten
 
         args = [sympify(arg) for arg in args]
@@ -133,7 +132,7 @@ def shape(expr):
     if hasattr(expr, "shape"):
         return expr.shape
     raise NoShapeError(
-        f"{expr} does not have shape, or its type is not registered to shape().")
+        "%s does not have shape, or its type is not registered to shape()." % expr)
 
 
 class NoShapeError(Exception):

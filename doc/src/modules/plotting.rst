@@ -55,41 +55,41 @@ PlotGrid Class
 Series Classes
 --------------
 
-.. autoclass:: sympy.plotting.series::BaseSeries
+.. autoclass:: sympy.plotting.plot::BaseSeries
    :members:
 
-.. autoclass:: sympy.plotting.series::Line2DBaseSeries
+.. autoclass:: sympy.plotting.plot::Line2DBaseSeries
    :members:
 
-.. autoclass:: sympy.plotting.series::LineOver1DRangeSeries
+.. autoclass:: sympy.plotting.plot::LineOver1DRangeSeries
    :members:
 
-.. autoclass:: sympy.plotting.series::Parametric2DLineSeries
+.. autoclass:: sympy.plotting.plot::Parametric2DLineSeries
    :members:
 
-.. autoclass:: sympy.plotting.series::Line3DBaseSeries
+.. autoclass:: sympy.plotting.plot::Line3DBaseSeries
    :members:
 
-.. autoclass:: sympy.plotting.series::Parametric3DLineSeries
+.. autoclass:: sympy.plotting.plot::Parametric3DLineSeries
    :members:
 
-.. autoclass:: sympy.plotting.series::SurfaceBaseSeries
+.. autoclass:: sympy.plotting.plot::SurfaceBaseSeries
    :members:
 
-.. autoclass:: sympy.plotting.series::SurfaceOver2DRangeSeries
+.. autoclass:: sympy.plotting.plot::SurfaceOver2DRangeSeries
    :members:
 
-.. autoclass:: sympy.plotting.series::ParametricSurfaceSeries
+.. autoclass:: sympy.plotting.plot::ParametricSurfaceSeries
    :members:
 
-.. autoclass:: sympy.plotting.series::GenericDataSeries
-   :members:
-
-.. autoclass:: sympy.plotting.series::ImplicitSeries
+.. autoclass:: sympy.plotting.plot_implicit::ImplicitSeries
    :members:
 
 Backends
 --------
+
+.. autoclass:: sympy.plotting.plot::BaseBackend
+   :members:
 
 .. autoclass:: sympy.plotting.plot::MatplotlibBackend
    :members:
@@ -108,7 +108,7 @@ For an alternative you can look at the new plotting module.
 
 The pyglet plotting module can do nice 2D and 3D plots that can be
 controlled by console commands as well as keyboard and mouse, with
-the only dependency being `pyglet <https://pyglet.org/>`_.
+the only dependency being `pyglet <http://pyglet.org/>`_.
 
 Here is the simplest usage:
 
@@ -289,7 +289,7 @@ origin and of radius 2 units.
     >>> x,y = symbols('x y')
     >>> plot_implicit(Eq(x**2+y**2, 4))
 
-Similarly, :func:`~.plot_implicit` may be used to plot any 2-D geometric structure from
+Similarly, :func:`~.plot_implicit()` may be used to plot any 2-D geometric structure from
 its implicit equation.
 
 Plotting polygons (Polygon, RegularPolygon, Triangle) are not supported

@@ -5,7 +5,6 @@ Contains
 * Circle
 
 """
-from __future__ import annotations
 
 from sympy.core.expr import Expr
 from sympy.core.relational import Eq
@@ -16,10 +15,7 @@ from sympy.core.logic import fuzzy_bool
 from sympy.core.numbers import Rational, oo
 from sympy.core.sorting import ordered
 from sympy.core.symbol import Dummy, uniquely_named_symbol, _symbol
-from sympy.external.mpmath import prec_to_dps
-from sympy.simplify.simplify import simplify
-from sympy.simplify.trigsimp import trigsimp
-from sympy.functions.elementary.complexes import Abs
+from sympy.simplify import simplify, trigsimp
 from sympy.functions.elementary.miscellaneous import sqrt, Max
 from sympy.functions.elementary.trigonometric import cos, sin
 from sympy.functions.special.elliptic_integrals import elliptic_e
@@ -34,12 +30,9 @@ from sympy.solvers import solve
 from sympy.solvers.solveset import linear_coeffs
 from sympy.utilities.misc import filldedent, func_name
 
+from mpmath.libmp.libmpf import prec_to_dps
 
-# XXX: This should use sympy.core.random rather than using the stdlib random
-# module directly.
 import random
-
-x, y = [Dummy('ellipse_dummy', real=True) for i in range(2)]
 
 
 class Ellipse(GeometrySet):
@@ -110,6 +103,9 @@ class Ellipse(GeometrySet):
 
     def __contains__(self, o):
         if isinstance(o, Point):
+            x = Dummy('x', real=True)
+            y = Dummy('y', real=True)
+
             res = self.equation(x, y).subs({x: o.x, y: o.y})
             return trigsimp(simplify(res)) is S.Zero
         elif isinstance(o, Ellipse):
@@ -462,7 +458,7 @@ class Ellipse(GeometrySet):
         ==========
 
         .. [1] https://math.stackexchange.com/questions/108270/what-is-the-equation-of-an-ellipse-that-is-not-aligned-with-the-axis
-        .. [2] https://en.wikipedia.org/wiki/Ellipse#Shifted_ellipse
+        .. [2] https://en.wikipedia.org/wiki/Ellipse#Equation_of_a_shifted_ellipse
 
         """
 
@@ -507,15 +503,15 @@ class Ellipse(GeometrySet):
         >>> from sympy import Point, Ellipse
         >>> e1 = Ellipse(Point(1, 0), 3, 2)
         >>> e1.evolute()
-        2**(2/3)*Abs(y)**(2/3) - 5**(2/3) + Abs(3*x - 3)**(2/3)
+        2**(2/3)*y**(2/3) + (3*x - 3)**(2/3) - 5**(2/3)
         """
         if len(self.args) != 3:
             raise NotImplementedError('Evolute of arbitrary Ellipse is not supported.')
         x = _symbol(x, real=True)
         y = _symbol(y, real=True)
-        t1 = Abs(self.hradius*(x - self.center.x))**Rational(2, 3)
-        t2 = Abs(self.vradius*(y - self.center.y))**Rational(2, 3)
-        return t1 + t2 - Abs(self.hradius**2 - self.vradius**2)**Rational(2, 3)
+        t1 = (self.hradius*(x - self.center.x))**Rational(2, 3)
+        t2 = (self.vradius*(y - self.center.y))**Rational(2, 3)
+        return t1 + t2 - (self.hradius**2 - self.vradius**2)**Rational(2, 3)
 
     @property
     def foci(self):
@@ -668,6 +664,8 @@ class Ellipse(GeometrySet):
         [Point2D(-17/5, -12/5), Point2D(-17/5, 12/5), Point2D(7/5, -12/5), Point2D(7/5, 12/5)]
         """
         # TODO: Replace solve with nonlinsolve, when nonlinsolve will be able to solve in real domain
+        x = Dummy('x', real=True)
+        y = Dummy('y', real=True)
 
         if isinstance(o, Point):
             if o in self:
@@ -753,14 +751,27 @@ class Ellipse(GeometrySet):
                 return True
             # might return None if it can't decide
             return hit[0].equals(hit[1])
-        elif isinstance(o, (Segment2D, Ray2D)):
+        elif isinstance(o, Ray2D):
             intersect = self.intersection(o)
             if len(intersect) == 1:
-                return o in self.tangent_lines(intersect[0])[0]
+                return intersect[0] != o.source and not self.encloses_point(o.source)
             else:
                 return False
-        elif isinstance(o, Polygon):
-            return all(self.is_tangent(s) for s in o.sides)
+        elif isinstance(o, (Segment2D, Polygon)):
+            all_tangents = False
+            segments = o.sides if isinstance(o, Polygon) else [o]
+            for segment in segments:
+                intersect = self.intersection(segment)
+                if len(intersect) == 1:
+                    if not any(intersect[0] in i for i in segment.points) \
+                        and not any(self.encloses_point(i) for i in segment.points):
+                        all_tangents = True
+                        continue
+                    else:
+                        return False
+                else:
+                    return all_tangents
+            return all_tangents
         elif isinstance(o, (LinearEntity3D, Point3D)):
             raise TypeError('Entity must be two dimensional, not three dimensional')
         else:
@@ -914,6 +925,7 @@ class Ellipse(GeometrySet):
 
         # find the 4 normal points and construct lines through them with
         # the corresponding slope
+        x, y = Dummy('x', real=True), Dummy('y', real=True)
         eq = self.equation(x, y)
         dydx = idiff(eq, y, x)
         norm = -1/dydx
@@ -1000,7 +1012,7 @@ class Ellipse(GeometrySet):
         References
         ==========
 
-        .. [1] https://mathworld.wolfram.com/SemilatusRectum.html
+        .. [1] http://mathworld.wolfram.com/SemilatusRectum.html
         .. [2] https://en.wikipedia.org/wiki/Ellipse#Semi-latus_rectum
 
         """
@@ -1287,6 +1299,7 @@ class Ellipse(GeometrySet):
             # else p is outside the ellipse or we can't tell. In case of the
             # latter, the solutions returned will only be valid if
             # the point is not inside the ellipse; if it is, nan will result.
+            x, y = Dummy('x'), Dummy('y')
             eq = self.equation(x, y)
             dydx = idiff(eq, y, x)
             slope = Line(p, Point(x, y)).slope
@@ -1479,7 +1492,7 @@ class Ellipse(GeometrySet):
 
 
 class Circle(Ellipse):
-    r"""A circle in space.
+    """A circle in space.
 
     Constructed simply from a center and a radius, from three
     non-collinear points, or the equation of a circle.
@@ -1530,7 +1543,7 @@ class Circle(Ellipse):
     (sqrt(2)/2, sqrt(2)/2, sqrt(2)/2, Point2D(1/2, 1/2))
 
     A circle can be constructed from an equation in the form
-    `ax^2 + by^2 + gx + hy + c = 0`, too:
+    `a*x**2 + by**2 + gx + hy + c = 0`, too:
 
     >>> Circle(x**2 + y**2 - 25)
     Circle(Point2D(0, 0), 5)

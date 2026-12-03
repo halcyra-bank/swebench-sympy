@@ -67,18 +67,6 @@ geometry module.
     >>> intersection(c, l)
     [Point2D(-5*sqrt(2)/2, -5*sqrt(2)/2), Point2D(5*sqrt(2)/2, 5*sqrt(2)/2)]
 
-The circle and tangent line can be visualized together with implicit plotting:
-
-.. plot::
-   :context: reset
-   :format: doctest
-   :include-source: True
-
-   >>> from sympy import Eq, Or, plot_implicit, symbols
-   >>> x, y = symbols('x y')
-   >>> p = plot_implicit(Or(Eq(x**2 + y**2, 25), Eq(x, 5)),
-   ...                   (x, -6, 6), (y, -6, 6))
-
 Intersection of medians
 -----------------------
 ::
@@ -213,13 +201,13 @@ Submodules
 ~~~~~~~~~~
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   entities.rst
-   utils.rst
-   points.rst
-   lines.rst
-   curves.rst
-   ellipses.rst
-   polygons.rst
-   plane.rst
+    entities.rst
+    utils.rst
+    points.rst
+    lines.rst
+    curves.rst
+    ellipses.rst
+    polygons.rst
+    plane.rst

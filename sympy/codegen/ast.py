@@ -85,7 +85,7 @@ It is possible to construct simple algorithms using the AST nodes. Let's constru
 Newton's method::
 
     >>> from sympy import symbols, cos
-    >>> from sympy.codegen.ast import While, Assignment, aug_assign, Print, QuotedString
+    >>> from sympy.codegen.ast import While, Assignment, aug_assign, Print
     >>> t, dx, x = symbols('tol delta val')
     >>> expr = cos(x) - x**3
     >>> whl = While(abs(dx) > t, [
@@ -126,8 +126,7 @@ There is a function constructing a loop (or a complete function) like this in
 
 """
 
-from __future__ import annotations
-from typing import Any
+from typing import Any, Dict as tDict, List, Tuple as tTuple
 
 from collections import defaultdict
 
@@ -183,10 +182,9 @@ class Token(CodegenAST):
     in the class attribute ``not_in_args`` are not passed to :class:`~.Basic`.
     """
 
-    __slots__: tuple[str, ...] = ()
-    _fields = __slots__
-    defaults: dict[str, Any] = {}
-    not_in_args: list[str] = []
+    __slots__ = _fields = ()  # type: tTuple[str, ...]
+    defaults = {}  # type: tDict[str, Any]
+    not_in_args = []  # type: List[str]
     indented_args = ['body']
 
     @property
@@ -201,8 +199,8 @@ class Token(CodegenAST):
     @classmethod
     def _construct(cls, attr, arg):
         """ Construct an attribute value from argument passed to ``__new__()``. """
-        # arg may be ``NoneToken()``, so comparison is done using == instead of ``is`` operator
-        if arg == None:  # noqa: E711
+        # arg may be ``NoneToken()``, so comparation is done using == instead of ``is`` operator
+        if arg == None:
             return cls.defaults.get(attr, none)
         else:
             if isinstance(arg, Dummy):  # SymPy's replace uses Dummy instances
@@ -436,11 +434,9 @@ class AssignmentBase(CodegenAST):
         from sympy.matrices.expressions.matexpr import (
             MatrixElement, MatrixSymbol)
         from sympy.tensor.indexed import Indexed
-        from sympy.tensor.array.expressions import ArrayElement
 
         # Tuple of things that can be on the lhs of an assignment
-        assignable = (Symbol, MatrixSymbol, MatrixElement, Indexed, Element, Variable,
-                ArrayElement)
+        assignable = (Symbol, MatrixSymbol, MatrixElement, Indexed, Element, Variable)
         if not isinstance(lhs, assignable):
             raise TypeError("Cannot assign to lhs of type %s." % type(lhs))
 
@@ -511,7 +507,7 @@ class AugmentedAssignment(AssignmentBase):
        Symbol for binary operation being applied in the assignment, such as "+",
        "*", etc.
     """
-    binop: str | None
+    binop = None  # type: str
 
     @property
     def op(self):
@@ -604,7 +600,7 @@ class CodeBlock(CodegenAST):
 
     ``left_hand_sides``:
         Tuple of left-hand sides of assignments, in order.
-    ``right_hand_sides``:
+    ``left_hand_sides``:
         Tuple of right-hand sides of assignments, in order.
     ``free_symbols``: Free symbols of the expressions in the right-hand sides
         which do not appear in the left-hand side of an assignment.
@@ -677,6 +673,9 @@ class CodeBlock(CodegenAST):
 
         This is a class constructor so that the default constructor for
         CodeBlock can error when variables are used before they are assigned.
+
+        Examples
+        ========
 
         >>> from sympy import symbols
         >>> from sympy.codegen.ast import CodeBlock, Assignment
@@ -946,10 +945,9 @@ class Node(Token):
 
     """
 
-    __slots__: tuple[str, ...] = ('attrs',)
-    _fields = __slots__
+    __slots__ = _fields = ('attrs',)  # type: tTuple[str, ...]
 
-    defaults: dict[str, Any] = {'attrs': Tuple()}
+    defaults = {'attrs': Tuple()}  # type: tDict[str, Any]
 
     _construct_attrs = staticmethod(_mk_Tuple)
 
@@ -1012,11 +1010,10 @@ class Type(Token):
     References
     ==========
 
-    .. [1] https://numpy.org/doc/stable/user/basics.types.html
+    .. [1] https://docs.scipy.org/doc/numpy/user/basics.types.html
 
     """
-    __slots__: tuple[str, ...] = ('name',)
-    _fields = __slots__
+    __slots__ = _fields = ('name',)  # type: tTuple[str, ...]
 
     _construct_name = String
 
@@ -1399,8 +1396,8 @@ class Attribute(Token):
     def _sympystr(self, printer, *args, **kwargs):
         result = str(self.name)
         if self.parameters:
-            result += '(%s)' % ', '.join((printer._print(
-                arg, *args, **kwargs) for arg in self.parameters))
+            result += '(%s)' % ', '.join(map(lambda arg: printer._print(
+                arg, *args, **kwargs), self.parameters))
         return result
 
 value_const = Attribute('value_const')
@@ -1535,7 +1532,7 @@ class Variable(Node):
         >>> decl1.variable.value == NoneToken()  # OK
         True
         >>> decl2 = x.as_Declaration(value=42.0)
-        >>> decl2.variable.value == 42.0
+        >>> decl2.variable.value == 42
         True
 
         """
@@ -1722,7 +1719,7 @@ stderr = Stream('stderr')
 
 
 class Print(Token):
-    r""" Represents print command in the code.
+    """ Represents print command in the code.
 
     Parameters
     ==========
@@ -1735,8 +1732,8 @@ class Print(Token):
 
     >>> from sympy.codegen.ast import Print
     >>> from sympy import pycode
-    >>> print(pycode(Print('x y'.split(), "coordinate: %12.5g %12.5g\\n")))
-    print("coordinate: %12.5g %12.5g\n" % (x, y), end="")
+    >>> print(pycode(Print('x y'.split(), "coordinate: %12.5g %12.5g")))
+    print("coordinate: %12.5g %12.5g" % (x, y))
 
     """
 
@@ -1774,7 +1771,7 @@ class FunctionPrototype(Node):
     """
 
     __slots__ = ('return_type', 'name', 'parameters')
-    _fields: tuple[str, ...] = __slots__ + Node._fields
+    _fields = __slots__ + Node._fields  # type: tTuple[str, ...]
 
     _construct_return_type = Type
     _construct_name = String
@@ -1793,7 +1790,7 @@ class FunctionPrototype(Node):
     @classmethod
     def from_FunctionDefinition(cls, func_def):
         if not isinstance(func_def, FunctionDefinition):
-            raise TypeError("func_def is not an instance of FunctionDefinition")
+            raise TypeError("func_def is not an instance of FunctionDefiniton")
         return cls(**func_def.kwargs(exclude=('body',)))
 
 
@@ -1890,52 +1887,3 @@ class FunctionCall(Token, Expr):
 
     _construct_name = String
     _construct_function_args = staticmethod(lambda args: Tuple(*args))
-
-
-class KeywordFunctionCall(FunctionCall):
-    """ Represents a call to a function with keyword arguments in the code.
-
-    Parameters
-    ==========
-
-    name : str
-    function_args : Tuple
-    keyword_args : dict
-        Dictionary mapping parameter names to their values
-
-    Examples
-    ========
-
-    >>> from sympy.codegen.ast import KeywordFunctionCall, String
-    >>> from sympy.core.containers import Tuple
-    >>> from sympy import fcode
-    >>> fcall = KeywordFunctionCall(String('reshape'), Tuple(String('array'), String('shape')), {'order': String('order_array')})
-    >>> print(fcode(fcall, source_format='free'))
-    reshape(array, shape, order=order_array)
-
-    """
-    __slots__ = ('keyword_args',)
-    _fields = ('name', 'function_args', 'keyword_args')  # type: ignore
-
-    defaults = {'keyword_args': {}}
-
-    @staticmethod
-    def _construct_keyword_args(kwargs):
-        from sympy.core.containers import Dict
-        if kwargs is None:
-            return Dict({})
-        return Dict(kwargs)
-
-
-class Raise(Token):
-    """ Prints as 'raise ...' in Python, 'throw ...' in C++"""
-    __slots__ = _fields = ('exception',)
-
-
-class RuntimeError_(Token):
-    """ Represents 'std::runtime_error' in C++ and 'RuntimeError' in Python.
-
-    Note that the latter is uncommon, and you might want to use e.g. ValueError.
-    """
-    __slots__ = _fields = ('message',)
-    _construct_message = String

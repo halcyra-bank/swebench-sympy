@@ -1,7 +1,6 @@
 # Ported from latex2sympy by @augustt198
 # https://github.com/augustt198/latex2sympy
 # See license in LICENSE.txt
-from __future__ import annotations
 from importlib.metadata import version
 import sympy
 from sympy.external import import_module
@@ -29,7 +28,7 @@ ErrorListener = import_module('antlr4.error.ErrorListener',
 
 
 if ErrorListener:
-    class MathErrorListener(ErrorListener.ErrorListener):  # type:ignore # noqa:F811
+    class MathErrorListener(ErrorListener.ErrorListener):  # type: ignore
         def __init__(self, src):
             super(ErrorListener.ErrorListener, self).__init__()
             self.src = src
@@ -59,16 +58,15 @@ if ErrorListener:
             raise LaTeXParsingError(err)
 
 
-def parse_latex(sympy, strict=False):
+def parse_latex(sympy):
     antlr4 = import_module('antlr4')
 
     if None in [antlr4, MathErrorListener] or \
-            not version('antlr4-python3-runtime').startswith('4.11'):
+            version('antlr4-python3-runtime') != '4.10':
         raise ImportError("LaTeX parsing requires the antlr4 Python package,"
                           " provided by pip (antlr4-python3-runtime) or"
-                          " conda (antlr-python-runtime), version 4.11")
+                          " conda (antlr-python-runtime), version 4.10")
 
-    sympy = sympy.strip()
     matherror = MathErrorListener(sympy)
 
     stream = antlr4.InputStream(sympy)
@@ -84,8 +82,6 @@ def parse_latex(sympy, strict=False):
     parser.addErrorListener(matherror)
 
     relation = parser.math().relation()
-    if strict and (relation.start.start != 0 or relation.stop.stop != len(sympy) - 1):
-        raise LaTeXParsingError("Invalid LaTeX")
     expr = convert_relation(relation)
 
     return expr
@@ -123,9 +119,8 @@ def convert_add(add):
     elif add.SUB():
         lh = convert_add(add.additive(0))
         rh = convert_add(add.additive(1))
-        if hasattr(rh, "is_Atom") and rh.is_Atom:
-            return sympy.Add(lh, -1 * rh, evaluate=False)
-        return sympy.Add(lh, sympy.Mul(-1, rh, evaluate=False), evaluate=False)
+        return sympy.Add(lh, sympy.Mul(-1, rh, evaluate=False),
+                         evaluate=False)
     else:
         return convert_mp(add.mp())
 
@@ -581,10 +576,8 @@ def handle_limit(func):
         var = sympy.Symbol('x')
     if sub.SUB():
         direction = "-"
-    elif sub.ADD():
-        direction = "+"
     else:
-        direction = "+-"
+        direction = "+"
     approaching = convert_expr(sub.expr())
     content = convert_mp(func.mp())
 

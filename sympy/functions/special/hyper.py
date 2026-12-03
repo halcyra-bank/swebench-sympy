@@ -1,22 +1,17 @@
 """Hypergeometric and Meijer G-functions"""
-from __future__ import annotations
-from collections import Counter
+from functools import reduce
 
-from sympy.core import S, Mod
+from sympy.core import S, I, pi, oo, zoo, ilcm, Mod
 from sympy.core.add import Add
 from sympy.core.expr import Expr
-from sympy.core.function import DefinedFunction, Derivative, ArgumentIndexError
+from sympy.core.function import Function, Derivative, ArgumentIndexError
 
 from sympy.core.containers import Tuple
 from sympy.core.mul import Mul
-from sympy.core.numbers import I, pi, oo, zoo
-from sympy.core.parameters import global_parameters
 from sympy.core.relational import Ne
 from sympy.core.sorting import default_sort_key
 from sympy.core.symbol import Dummy
 
-from sympy.external.gmpy import lcm
-from sympy.external.mpmath import local_workprec
 from sympy.functions import (sqrt, exp, log, sin, cos, asin, atan,
         sinh, cosh, asinh, acosh, atanh, acoth)
 from sympy.functions import factorial, RisingFactorial
@@ -25,20 +20,8 @@ from sympy.functions.elementary.exponential import exp_polar
 from sympy.functions.elementary.integers import ceiling
 from sympy.functions.elementary.piecewise import Piecewise
 from sympy.logic.boolalg import (And, Or)
-from sympy import ordered
-
 
 class TupleArg(Tuple):
-
-    # This method is only needed because hyper._eval_as_leading_term falls back
-    # (via super()) on using Function._eval_as_leading_term, which in turn
-    # calls as_leading_term on the args of the hyper. Ideally hyper should just
-    # have an _eval_as_leading_term method that handles all cases and this
-    # method should be removed because leading terms of tuples don't make
-    # sense.
-    def as_leading_term(self, *x, logx=None, cdir=0):
-        return TupleArg(*[f.as_leading_term(*x, logx=logx, cdir=cdir) for f in self.args])
-
     def limit(self, x, xlim, dir='+'):
         """ Compute limit x->xlim.
         """
@@ -70,7 +53,7 @@ def _prep_tuple(v):
     return TupleArg(*[unpolarify(x) for x in v])
 
 
-class TupleParametersBase(DefinedFunction):
+class TupleParametersBase(Function):
     """ Base class that takes care of differentiation, when some of
         the arguments are actually tuples. """
     # This is not deduced automatically since there are Tuples as arguments.
@@ -137,19 +120,17 @@ class hyper(TupleParametersBase):
 
     >>> from sympy import hyper
     >>> from sympy.abc import x, n, a
-    >>> h = hyper((1, 2, 3), [3, 4], x); h
-    hyper((1, 2), (4,), x)
-    >>> hyper((3, 1, 2), [3, 4], x, evaluate=False)  # don't remove duplicates
+    >>> hyper((1, 2, 3), [3, 4], x)
     hyper((1, 2, 3), (3, 4), x)
 
     There is also pretty printing (it looks better using Unicode):
 
     >>> from sympy import pprint
-    >>> pprint(h, use_unicode=False)
+    >>> pprint(hyper((1, 2, 3), [3, 4], x), use_unicode=False)
       _
-     |_  /1, 2 |  \
-     |   |     | x|
-    2  1 \  4  |  /
+     |_  /1, 2, 3 |  \
+     |   |        | x|
+    3  2 \  3, 4  |  /
 
     The parameters must always be iterables, even if they are vectors of
     length one or zero:
@@ -161,7 +142,7 @@ class hyper(TupleParametersBase):
     should not expect much implemented functionality):
 
     >>> hyper((n, a), (n**2,), x)
-    hyper((a, n), (n**2,), x)
+    hyper((n, a), (n**2,), x)
 
     The hypergeometric function generalizes many named special functions.
     The function ``hyperexpand()`` tries to express a hypergeometric function
@@ -210,19 +191,7 @@ class hyper(TupleParametersBase):
 
     def __new__(cls, ap, bq, z, **kwargs):
         # TODO should we check convergence conditions?
-        if kwargs.pop('evaluate', global_parameters.evaluate):
-            ca = Counter(Tuple(*ap))
-            cb = Counter(Tuple(*bq))
-            common = ca & cb
-            arg = ap, bq = [], []
-            for i, c in enumerate((ca, cb)):
-                c -= common
-                for k in ordered(c):
-                    arg[i].extend([k]*c[k])
-        else:
-            ap = list(ordered(ap))
-            bq = list(ordered(bq))
-        return super().__new__(cls, _prep_tuple(ap), _prep_tuple(bq), z, **kwargs)
+        return Function.__new__(cls, _prep_tuple(ap), _prep_tuple(bq), z, **kwargs)
 
     @classmethod
     def eval(cls, ap, bq, z):
@@ -257,7 +226,7 @@ class hyper(TupleParametersBase):
         return Piecewise((Sum(coeff * z**n / factorial(n), (n, 0, oo)),
                          self.convergence_statement), (self, True))
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         arg = self.args[2]
         x0 = arg.subs(x, 0)
         if x0 is S.NaN:
@@ -276,12 +245,8 @@ class hyper(TupleParametersBase):
         ap = self.args[0]
         bq = self.args[1]
 
-        if not (arg == x and x0 == 0):
-            # It would be better to do something with arg.nseries here, rather
-            # than falling back on Function._eval_nseries. The code below
-            # though is not sufficient if arg is something like x/(x+1).
-            from sympy.simplify.hyperexpand import hyperexpand
-            return hyperexpand(super()._eval_nseries(x, n, logx))
+        if x0 != 0:
+            return super()._eval_nseries(x, n, logx)
 
         terms = []
 
@@ -342,18 +307,9 @@ class hyper(TupleParametersBase):
         oo
 
         """
-        ap_nonpos = [a for a in self.ap
-                     if a.is_integer is True and a.is_nonpositive is True]
-        aints = [a for a in ap_nonpos if a.is_Integer]
-        bints = [b for b in self.bq
-                 if b.is_Integer and b.is_nonpositive]
-
-        if ap_nonpos and all(
-            b.is_integer is False or b.is_nonpositive is False
-            for b in self.bq
-        ):
-            return oo
-        if aints or bints:
+        if any(a.is_integer and (a <= 0) == True for a in self.ap + self.bq):
+            aints = [a for a in self.ap if a.is_Integer and (a <= 0) == True]
+            bints = [a for a in self.bq if a.is_Integer and (a <= 0) == True]
             if len(aints) < len(bints):
                 return S.Zero
             popped = False
@@ -455,7 +411,7 @@ class meijerg(TupleParametersBase):
     >>> from sympy import meijerg, Tuple, pprint
     >>> from sympy.abc import x, a
     >>> pprint(meijerg((1, 2), (a, 4), (5,), [], x), use_unicode=False)
-     __1, 2 /1, 2  4, a |  \
+     __1, 2 /1, 2  a, 4 |  \
     /__     |           | x|
     \_|4, 1 \ 5         |  /
 
@@ -540,7 +496,6 @@ class meijerg(TupleParametersBase):
         def tr(p):
             if len(p) != 2:
                 raise TypeError("wrong argument")
-            p = [list(ordered(i)) for i in p]
             return TupleArg(_prep_tuple(p[0]), _prep_tuple(p[1]))
 
         arg0, arg1 = tr(args[0]), tr(args[1])
@@ -552,7 +507,7 @@ class meijerg(TupleParametersBase):
                          "any b1, ..., bm by a positive integer")
 
         # TODO should we check convergence conditions?
-        return super().__new__(cls, arg0, arg1, args[2], **kwargs)
+        return Function.__new__(cls, arg0, arg1, args[2], **kwargs)
 
     def fdiff(self, argindex=3):
         if argindex != 3:
@@ -685,14 +640,14 @@ class meijerg(TupleParametersBase):
                 for j in range(i + 1, len(l)):
                     if not Mod((b - l[j]).simplify(), 1):
                         return oo
-            return lcm(*(x.q for x in l))
+            return reduce(ilcm, (x.q for x in l), 1)
         beta = compute(self.bm)
         alpha = compute(self.an)
         p, q = len(self.ap), len(self.bq)
         if p == q:
             if oo in (alpha, beta):
                 return oo
-            return 2*pi*lcm(alpha, beta)
+            return 2*pi*ilcm(alpha, beta)
         elif p < q:
             return 2*pi*beta
         else:
@@ -710,6 +665,7 @@ class meijerg(TupleParametersBase):
         # less than (say) n*pi, we put r=1/n, compute z' = root(z, n)
         # (carefully so as not to loose the branch information), and evaluate
         # G(z'**(1/r)) = G(z'**n) = G(z).
+        import mpmath
         znum = self.argument._eval_evalf(prec)
         if znum.has(exp_polar):
             znum, branch = znum.as_coeff_mul(exp_polar)
@@ -718,7 +674,7 @@ class meijerg(TupleParametersBase):
             branch = branch[0].args[0]/I
         else:
             branch = S.Zero
-        n = ceiling(abs(branch/pi)) + 1
+        n = ceiling(abs(branch/S.Pi)) + 1
         znum = znum**(S.One/n)*exp(I*branch / n)
 
         # Convert all args to mpf or mpc
@@ -728,13 +684,12 @@ class meijerg(TupleParametersBase):
         except ValueError:
             return
 
-        with local_workprec(prec) as ctx:
-            v = ctx.meijerg(ap, bq, z, r)
-            v_expr = Expr._from_mpmath(v, prec)
+        with mpmath.workprec(prec):
+            v = mpmath.meijerg(ap, bq, z, r)
 
-        return v_expr
+        return Expr._from_mpmath(v, prec)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.simplify.hyperexpand import hyperexpand
         return hyperexpand(self).as_leading_term(x, logx=logx, cdir=cdir)
 
@@ -804,7 +759,7 @@ class meijerg(TupleParametersBase):
         return not self.free_symbols
 
 
-class HyperRep(DefinedFunction):
+class HyperRep(Function):
     """
     A base class for "hyper representation functions".
 
@@ -1137,7 +1092,7 @@ class HyperRep_sinasin(HyperRep):
     def _expr_big_minus(cls, a, z, n):
         return -1/sqrt(1 + 1/z)*sinh(2*a*asinh(sqrt(z)) + 2*a*pi*I*n)
 
-class appellf1(DefinedFunction):
+class appellf1(Function):
     r"""
     This is the Appell hypergeometric function of two variables as:
 
@@ -1168,7 +1123,7 @@ class appellf1(DefinedFunction):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Appell_series
-    .. [2] https://functions.wolfram.com/HypergeometricFunctions/AppellF1/
+    .. [2] http://functions.wolfram.com/HypergeometricFunctions/AppellF1/
 
     """
 

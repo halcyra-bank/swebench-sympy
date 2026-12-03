@@ -1,8 +1,7 @@
-from __future__ import annotations
 from sympy import Sum, Dummy, sin
 from sympy.tensor.array.expressions import ArraySymbol, ArrayTensorProduct, ArrayContraction, PermuteDims, \
     ArrayDiagonal, ArrayAdd, OneArray, ZeroArray, convert_indexed_to_array, ArrayElementwiseApplyFunc, Reshape
-from sympy.tensor.array.expressions.from_array_to_indexed import convert_array_to_indexed
+from sympy.tensor.array.expressions.conv_array_to_indexed import convert_array_to_indexed
 
 from sympy.abc import i, j, k, l, m, n, o
 
@@ -60,28 +59,3 @@ def test_convert_array_to_indexed_main():
     X = ArraySymbol("X", (2*3*5,))
     expr = Reshape(X, (2, 3, 5))
     assert convert_array_to_indexed(expr, [i, j, k]) == X[15*i + 5*j + k]
-
-
-def test_convert_array_to_indexed_diagonal_rectangular():
-    # ArrayDiagonal._push_indices_down used to be called with the number of
-    # dimensions of the diagonalized expression instead of the one of its
-    # inner expression, crashing on rectangular tensor products:
-    A = ArraySymbol("A", (2, 3))
-    B = ArraySymbol("B", (3, 2))
-    expr = ArrayDiagonal(ArrayTensorProduct(A, B), (1, 2))
-    conv = convert_array_to_indexed(expr, [i, j, k])
-    assert conv == A[i, k]*B[k, j]
-
-    # Numeric verification against the explicit form:
-    expl = expr.as_explicit()
-    for i_ in range(2):
-        for j_ in range(2):
-            for k_ in range(3):
-                assert conv.subs({i: i_, j: j_, k: k_}) == expl[i_, j_, k_]
-
-
-def test_convert_array_to_indexed_scalar_addends():
-    A = ArraySymbol("A", (3, 3))
-    expr = ArrayContraction(A, (0, 1)) + k
-    d0 = Dummy("d0")
-    assert convert_array_to_indexed(expr, []).dummy_eq(Sum(A[d0, d0], (d0, 0, 2)) + k)

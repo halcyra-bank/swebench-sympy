@@ -1,8 +1,7 @@
-from __future__ import annotations
-from typing import Any
+from typing import Any, Set as tSet
 
 from functools import reduce
-from itertools import pairwise, permutations
+from itertools import permutations
 
 from sympy.combinatorics import Permutation
 from sympy.core import (
@@ -175,7 +174,7 @@ class CoordSystem(Basic):
     assumptions of coordinate symbols of the coordinate system. If not passed,
     these symbols are generated automatically and are assumed to be real valued.
 
-    By passing *relations* parameter, user can define the transform relations of
+    By passing *relations* parameter, user can define the tranform relations of
     coordinate systems. Inverse transformation and indirect transformation can
     be found automatically. If this parameter is not passed, coordinate
     transformation cannot be done.
@@ -455,7 +454,7 @@ That is, replace {s} with Symbol({s!r}, real=True).
         path = cls._dijkstra(sys1, sys2)
 
         transforms = []
-        for s1, s2 in pairwise(path):
+        for s1, s2 in zip(path, path[1:]):
             if (s1, s2) in rel:
                 transforms.append(rel[(s1, s2)])
             else:
@@ -495,7 +494,7 @@ That is, replace {s} with Symbol({s!r}, real=True).
                 distance = path_dict[sys][0] + 1
                 if path_dict[newsys][0] >= distance or not path_dict[newsys][1]:
                     path_dict[newsys][0] = distance
-                    path_dict[newsys][1] = list(path_dict[sys][1])
+                    path_dict[newsys][1] = [i for i in path_dict[sys][1]]
                     path_dict[newsys][1].append(sys)
 
         visit(sys1.name)
@@ -882,7 +881,7 @@ class Point(Basic):
         """
         Coordinates of the point in given coordinate system. If coordinate system
         is not passed, it returns the coordinates in the coordinate system in which
-        the point was defined.
+        the poin was defined.
         """
         if sys is None:
             return self._coords
@@ -992,7 +991,7 @@ class BaseScalarField(Expr):
         return simplify(coords[self._index]).doit()
 
     # XXX Workaround for limitations on the content of args
-    free_symbols: set[Any] = set()
+    free_symbols = set()  # type: tSet[Any]
 
 
 class BaseVectorField(Expr):
@@ -1122,7 +1121,10 @@ class BaseVectorField(Expr):
 def _find_coords(expr):
     # Finds CoordinateSystems existing in expr
     fields = expr.atoms(BaseScalarField, BaseVectorField)
-    return {f._coord_sys for f in fields}
+    result = set()
+    for f in fields:
+        result.add(f._coord_sys)
+    return result
 
 
 class Commutator(Expr):
@@ -1444,7 +1446,7 @@ class WedgeProduct(TensorProduct):
         mul = 1/Mul(*(factorial(o) for o in orders))
         perms = permutations(fields)
         perms_par = (Permutation(
-            p).signature() for p in permutations(range(len(fields))))
+            p).signature() for p in permutations(list(range(len(fields)))))
         tensor_prod = TensorProduct(*self.args)
         return mul*Add(*[tensor_prod(*p[0])*p[1] for p in zip(perms, perms_par)])
 
@@ -1651,7 +1653,7 @@ class CovarDerivativeOp(Expr):
                              'was not a vector field.')
         christoffel = ImmutableDenseNDimArray(christoffel)
         obj = super().__new__(cls, wrt, christoffel)
-        # deprecated assignments
+        # deprecated assigments
         obj._wrt = wrt
         obj._christoffel = christoffel
         return obj
@@ -1766,8 +1768,8 @@ def intcurve_series(vector_field, param, start_point, n=6, coord_sys=None, coeff
     [   -t*y/(x**2 + y**2)]])
     >>> series[2]
     Matrix([
-    [t**2*(1/sqrt(x**2 + y**2) - x**2/(x**2 + y**2)**(3/2))/2],
-    [                               t**2*x*y/(x**2 + y**2)**2]])
+    [t**2*(-x**2/(x**2 + y**2)**(3/2) + 1/sqrt(x**2 + y**2))/2],
+    [                                t**2*x*y/(x**2 + y**2)**2]])
 
     See Also
     ========
@@ -1853,7 +1855,7 @@ def intcurve_diffequ(vector_field, param, start_point, coord_sys=None):
 
     >>> equations, init_cond = intcurve_diffequ(vector_field, t, start_point)
     >>> equations
-    [f_1(t) + Derivative(f_0(t), t), Derivative(f_1(t), t) - f_0(t)]
+    [f_1(t) + Derivative(f_0(t), t), -f_0(t) + Derivative(f_1(t), t)]
     >>> init_cond
     [f_0(0), f_1(0) - 1]
 
@@ -2005,7 +2007,7 @@ def vectors_in_basis(expr, to_sys):
     >>> from sympy.diffgeom.rn import R2_r, R2_p
 
     >>> vectors_in_basis(R2_r.e_x, R2_p)
-    x*e_rho/sqrt(x**2 + y**2) - y*e_theta/(x**2 + y**2)
+    -y*e_theta/(x**2 + y**2) + x*e_rho/sqrt(x**2 + y**2)
     >>> vectors_in_basis(R2_p.e_r, R2_r)
     sin(theta)*e_y + cos(theta)*e_x
 

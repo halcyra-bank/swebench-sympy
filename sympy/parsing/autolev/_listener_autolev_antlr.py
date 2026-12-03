@@ -1,4 +1,3 @@
-from __future__ import annotations
 import collections
 import warnings
 
@@ -294,7 +293,7 @@ def processVariables(self, ctx):
             self.var_list.append(name + strfunc(i))
 
     elif "{" in ctx.getText():
-        # Process variables of the type: Variables x{3}, y{2}
+        # Process variables of the type: Variales x{3}, y{2}
 
         if "'" in ctx.getText():
             dash_count = ctx.getText().count("'")
@@ -442,6 +441,8 @@ if AutolevListener:
             # Write code to import common dependencies.
             self.output_code.append("import sympy.physics.mechanics as _me\n")
             self.output_code.append("import sympy as _sm\n")
+            self.output_code.append("import math as m\n")
+            self.output_code.append("import numpy as _np\n")
             self.output_code.append("\n")
 
             # Just a store for the max degree variable in a line.
@@ -566,7 +567,7 @@ if AutolevListener:
                         for j in range(num3, num4):
                             declare_phy_entities(self, ctx, self.getValue(ctx.parentCtx.varType()), i, j)
                     except Exception:
-                        declare_phy_entities(self, ctx, self.getValue(ctx.parentCtx.varType()), i)
+                       declare_phy_entities(self, ctx, self.getValue(ctx.parentCtx.varType()), i)
         # ================== Subrules of parser rule expr (Start) ====================== #
 
         def exitId(self, ctx):

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.numbers import (Rational, oo)
 from sympy.core.singleton import S
 from sympy.core.symbol import symbols

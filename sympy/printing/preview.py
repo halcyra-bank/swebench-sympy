@@ -1,9 +1,7 @@
-from __future__ import annotations
 import os
 from os.path import join
 import shutil
 import tempfile
-from pathlib import Path
 
 try:
     from subprocess import STDOUT, CalledProcessError, check_output
@@ -58,7 +56,7 @@ def pyglet_viewer(fname, fmt):
         from pyglet.window import key
         from pyglet.image.codecs import ImageDecodeException
     except ImportError:
-        raise ImportError("pyglet is required for preview.\n visit https://pyglet.org/")
+        raise ImportError("pyglet is required for preview.\n visit http://www.pyglet.org/")
 
     try:
         img = image.load(fname)
@@ -207,7 +205,7 @@ def preview(expr, output='png', viewer=None, euler=True, packages=(),
 
     You may also enter ``'file'`` for the viewer argument. Doing so will cause
     this function to return a file object in read-only mode, if ``filename``
-    is unset. However, if it was set, then 'preview' writes the generated
+    is unset. However, if it was set, then 'preview' writes the genereted
     file to this filename instead.
 
     There is also support for writing to a ``io.BytesIO`` like object, which
@@ -300,7 +298,8 @@ def preview(expr, output='png', viewer=None, euler=True, packages=(),
     debug("Latex code:")
     debug(latex_main)
     with tempfile.TemporaryDirectory() as workdir:
-        Path(join(workdir, 'texput.tex')).write_text(latex_main, encoding='utf-8')
+        with open(join(workdir, 'texput.tex'), 'w', encoding='utf-8') as fh:
+            fh.write(latex_main)
 
         if outputTexFile is not None:
             shutil.copyfile(join(workdir, 'texput.tex'), outputTexFile)
@@ -377,8 +376,8 @@ def preview(expr, output='png', viewer=None, euler=True, packages=(),
         if viewer == "file":
             shutil.move(join(workdir, src), filename)
         elif viewer == "BytesIO":
-            s = Path(join(workdir, src)).read_bytes()
-            outputbuffer.write(s)
+            with open(join(workdir, src), 'rb') as fh:
+                outputbuffer.write(fh.read())
         elif callable(viewer):
             viewer(join(workdir, src), fmt=output)
         else:

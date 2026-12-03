@@ -1,9 +1,7 @@
-from __future__ import annotations
-
 from .cartan_type import CartanType
 
 
-def DynkinDiagram(t:  str | list[str | int]) -> str:
+def DynkinDiagram(t):
     """Display the Dynkin diagram of a given Lie algebra
 
     Works by generating the CartanType for the input, t, and then returning the

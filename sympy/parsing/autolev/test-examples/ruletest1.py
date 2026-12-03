@@ -1,5 +1,7 @@
 import sympy.physics.mechanics as _me
 import sympy as _sm
+import math as m
+import numpy as _np
 
 f = _sm.S(3)
 g = _sm.S(9.81)

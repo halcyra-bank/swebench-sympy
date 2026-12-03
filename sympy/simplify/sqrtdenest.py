@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core import Add, Expr, Mul, S, sympify
 from sympy.core.function import _mexpand, count_ops, expand_mul
 from sympy.core.sorting import default_sort_key
@@ -13,7 +12,7 @@ def is_sqrt(expr):
     return expr.is_Pow and expr.exp.is_Rational and abs(expr.exp) is S.Half
 
 
-def sqrt_depth(p) -> int:
+def sqrt_depth(p):
     """Return the maximum depth of any square root argument of p.
 
     >>> from sympy.functions.elementary.miscellaneous import sqrt
@@ -35,11 +34,12 @@ def sqrt_depth(p) -> int:
         return 1
     if p.is_Atom:
         return 0
-    if p.is_Add or p.is_Mul:
-        return max(sqrt_depth(x) for x in p.args)
-    if is_sqrt(p):
+    elif p.is_Add or p.is_Mul:
+        return max([sqrt_depth(x) for x in p.args], key=default_sort_key)
+    elif is_sqrt(p):
         return sqrt_depth(p.base) + 1
-    return 0
+    else:
+        return 0
 
 
 def is_algebraic(p):
@@ -120,10 +120,10 @@ def sqrtdenest(expr, max_iter=3):
     References
     ==========
 
-    .. [1] https://web.archive.org/web/20210806201615/https://researcher.watson.ibm.com/researcher/files/us-fagin/symb85.pdf
+    .. [1] http://researcher.watson.ibm.com/researcher/files/us-fagin/symb85.pdf
 
     .. [2] D. J. Jeffrey and A. D. Rich, 'Symplifying Square Roots of Square Roots
-           by Denesting' (available at https://www.cybertester.com/data/denest.pdf)
+           by Denesting' (available at http://www.cybertester.com/data/denest.pdf)
 
     """
     expr = expand_mul(expr)
@@ -145,7 +145,7 @@ def _sqrt_match(p):
     >>> from sympy.functions.elementary.miscellaneous import sqrt
     >>> from sympy.simplify.sqrtdenest import _sqrt_match
     >>> _sqrt_match(1 + sqrt(2) + sqrt(2)*sqrt(3) +  2*sqrt(1+sqrt(5)))
-    [sqrt(2) + sqrt(6) + 1, 2, sqrt(5) + 1]
+    [1 + sqrt(2) + sqrt(6), 2, 1 + sqrt(5)]
     """
     from sympy.simplify.radsimp import split_surds
 
@@ -182,7 +182,7 @@ def _sqrt_match(p):
                         rv.append(x)
                 b = Mul._from_args(bv)
                 r = Mul._from_args(rv)
-            # collect terms containing r
+            # collect terms comtaining r
             a1 = []
             b1 = [b]
             for x in v:
@@ -276,10 +276,10 @@ def _sqrtdenest_rec(expr):
     >>> from sympy import sqrt
     >>> from sympy.simplify.sqrtdenest import _sqrtdenest_rec
     >>> _sqrtdenest_rec(sqrt(-72*sqrt(2) + 158*sqrt(5) + 498))
-    -sqrt(10) + sqrt(2) + 9*sqrt(5) + 9
+    -sqrt(10) + sqrt(2) + 9 + 9*sqrt(5)
     >>> w=-6*sqrt(55)-6*sqrt(35)-2*sqrt(22)-2*sqrt(14)+2*sqrt(77)+6*sqrt(10)+65
     >>> _sqrtdenest_rec(sqrt(w))
-    -sqrt(11) + sqrt(2) + 3*sqrt(5) - sqrt(7)
+    -sqrt(11) - sqrt(7) + sqrt(2) + 3*sqrt(5)
     """
     from sympy.simplify.radsimp import radsimp, rad_rationalize, split_surds
     if not expr.is_Pow:
@@ -399,25 +399,25 @@ def _sqrt_symbolic_denest(a, b, r):
 
     >>> a, b, r = 16 - 2*sqrt(29), 2, -10*sqrt(29) + 55
     >>> _sqrt_symbolic_denest(a, b, r)
-    sqrt(5) + sqrt(11 - 2*sqrt(29))
+    sqrt(11 - 2*sqrt(29)) + sqrt(5)
 
     If the expression is numeric, it will be simplified:
 
     >>> w = sqrt(sqrt(sqrt(3) + 1) + 1) + 1 + sqrt(2)
     >>> sqrtdenest(sqrt((w**2).expand()))
-    sqrt(2) + sqrt(sqrt(sqrt(3) + 1) + 1) + 1
+    1 + sqrt(2) + sqrt(1 + sqrt(1 + sqrt(3)))
 
     Otherwise, it will only be simplified if assumptions allow:
 
     >>> w = w.subs(sqrt(3), sqrt(x + 3))
     >>> sqrtdenest(sqrt((w**2).expand()))
-    sqrt((sqrt(2) + sqrt(sqrt(sqrt(x + 3) + 1) + 1) + 1)**2)
+    sqrt((sqrt(sqrt(sqrt(x + 3) + 1) + 1) + 1 + sqrt(2))**2)
 
     Notice that the argument of the sqrt is a square. If x is made positive
     then the sqrt of the square is resolved:
 
     >>> _.subs(x, Symbol('x', positive=True))
-    sqrt(2) + sqrt(sqrt(sqrt(x + 3) + 1) + 1) + 1
+    sqrt(sqrt(sqrt(x + 3) + 1) + 1) + 1 + sqrt(2)
     """
 
     a, b, r = map(sympify, (a, b, r))

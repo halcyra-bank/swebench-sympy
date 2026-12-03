@@ -80,13 +80,13 @@ view them all), compared to eight when expressed numerically:
 >>> x = symbols('x')
 >>> solutions = solve(x**4 + 10*x**2 + x + 1, x, dict=True)
 >>> solutions
-[{x: -sqrt(56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 20/3)/2 - sqrt(-56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) - 2*(1307/432 + sqrt(434607)*I/144)**(1/3) + 2/sqrt(56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 20/3) - 40/3)/2}, {x: sqrt(-56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) - 2*(1307/432 + sqrt(434607)*I/144)**(1/3) + 2/sqrt(56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 20/3) - 40/3)/2 - sqrt(56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 20/3)/2}, {x: sqrt(56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 20/3)/2 - sqrt(-56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) - 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 2/sqrt(56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 20/3) - 40/3)/2}, {x: sqrt(56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 20/3)/2 + sqrt(-56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) - 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 2/sqrt(56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 20/3) - 40/3)/2}]
+[{x: -sqrt(-20/3 + 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3))/2 - sqrt(-40/3 - 2*(1307/432 + sqrt(434607)*I/144)**(1/3) + 2/sqrt(-20/3 + 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3)) - 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)))/2}, {x: sqrt(-20/3 + 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3))/2 - sqrt(-40/3 - 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 2/sqrt(-20/3 + 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3)) - 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)))/2}, {x: sqrt(-40/3 - 2*(1307/432 + sqrt(434607)*I/144)**(1/3) - 2/sqrt(-20/3 + 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3)) - 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)))/2 + sqrt(-20/3 + 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3))/2}, {x: sqrt(-40/3 - 2*(1307/432 + sqrt(434607)*I/144)**(1/3) + 2/sqrt(-20/3 + 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3)) - 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)))/2 - sqrt(-20/3 + 56/(9*(1307/432 + sqrt(434607)*I/144)**(1/3)) + 2*(1307/432 + sqrt(434607)*I/144)**(1/3))/2}]
 >>> for solution in solutions:
 ...     solution[x].evalf()
--0.0509758447494279 - 0.313552108895239*I
 -0.0509758447494279 + 0.313552108895239*I
-0.0509758447494279 - 3.14751999969868*I
 0.0509758447494279 + 3.14751999969868*I
+0.0509758447494279 - 3.14751999969868*I
+-0.0509758447494279 - 0.313552108895239*I
 ```
 
 In other situations, even if the exact solution has few terms, you may want a
@@ -142,7 +142,7 @@ result. For example, this exact equation can be solved:
 ```
 
 but if you use the inexact equation `eq = x**1.4142135623730951 - 2`, SymPy will
-not return a result despite attempting for a long time.
+not return a result despite attempting for a long time. 
 
 ## Include the Variable to be Solved for in the Function Call
 
@@ -168,7 +168,6 @@ Specifying the variable to solve for ensures that SymPy solves for it:
 [{x: -sqrt(y)}, {x: sqrt(y)}]
 ```
 
-(ensure-consistent-formatting-from-solve)=
 ## Ensure Consistent Formatting From {func}`~.solve`
 
 {func}`~.solve` produces a variety of output as explained in
@@ -176,8 +175,8 @@ Specifying the variable to solve for ensures that SymPy solves for it:
 which is especially important when extracting information about the solution
 programmatically.
 
-To extract the solutions, you can iterate through the list of dictionaries:
-
+To extract the solutions, you can iterate through the list of dictionaries:  
+    
 ```py
 >>> from sympy import parse_expr, solve, solveset
 >>> from sympy.abc import x
@@ -192,7 +191,6 @@ Eq(x**2, y)
 {-sqrt(y), sqrt(y)}
 ```
 
-(options-that-can-speed-up-solve)=
 ## Options That Can Speed up {func}`~.solve`
 
 ### Include Solutions Making Any Denominator Zero
@@ -233,7 +231,7 @@ simplified, and want to speed up {func}`~.solve`, use `simplify=False`.
 
 If you are creating the expression yourself, we advise [against using string
 parsing to create expressions](
-https://github.com/sympy/sympy/wiki/Idioms-and-Antipatterns#user-content-strings-as-input).
+https://github.com/sympy/sympy/wiki/Idioms-and-Antipatterns#strings-as-input).
 But if you are programmatically reading in a string, this approach is
 convenient.
 
@@ -260,9 +258,4 @@ Eq(x**2, y)
 ```
 
 SymPy can also parse [LaTeX](https://www.latex-project.org/) into expressions
-using {func}`~.parse_latex`.
-
-## Report a Bug
-
-If you find a bug with these commands, please post the problem on the [SymPy mailing
-list](https://groups.google.com/g/sympy).
+using {func}`~.parse_latex`. 

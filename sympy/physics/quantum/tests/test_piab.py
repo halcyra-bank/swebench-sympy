@@ -1,5 +1,4 @@
 """Tests for piab.py"""
-from __future__ import annotations
 
 from sympy.core.numbers import pi
 from sympy.core.singleton import S

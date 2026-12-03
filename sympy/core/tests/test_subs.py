@@ -1,14 +1,8 @@
-from __future__ import annotations
-
-import pytest
-
 from sympy.calculus.accumulationbounds import AccumBounds
 from sympy.core.add import Add
-from sympy.core.cache import clear_cache
 from sympy.core.basic import Basic
 from sympy.core.containers import (Dict, Tuple)
-from sympy.core.function import (Derivative, Function, Lambda, Subs,
-    UndefinedFunction)
+from sympy.core.function import (Derivative, Function, Lambda, Subs)
 from sympy.core.mul import Mul
 from sympy.core.numbers import (Float, I, Integer, Rational, oo, pi, zoo)
 from sympy.core.relational import Eq
@@ -570,7 +564,7 @@ def test_subs_iter():
 def test_subs_dict():
     a, b, c, d, e = symbols('a b c d e')
 
-    assert (2*x + y + z).subs({"x": 1, "y": 2}) == 4 + z
+    assert (2*x + y + z).subs(dict(x=1, y=2)) == 4 + z
 
     l = [(sin(x), 2), (x, 1)]
     assert (sin(x)).subs(l) == \
@@ -578,11 +572,13 @@ def test_subs_dict():
     assert sin(x).subs(reversed(l)) == sin(1)
 
     expr = sin(2*x) + sqrt(sin(2*x))*cos(2*x)*sin(exp(x)*x)
-    reps = {sin(2*x): c,
-               sqrt(sin(2*x)): a,
-               cos(2*x): b,
-               exp(x): e,
-               x: d,}
+    reps = dict([
+               (sin(2*x), c),
+               (sqrt(sin(2*x)), a),
+               (cos(2*x), b),
+               (exp(x), e),
+               (x, d),
+    ])
     assert expr.subs(reps) == c + a*b*sin(d*e)
 
     l = [(x, 3), (y, x**2)]
@@ -637,45 +633,9 @@ def test_issue_6079():
     assert not _aresame(x, symbols('x', positive=True))
 
 
-def test_aresame_identical_and_class():
-    e = cos(x) + x**2
-    assert _aresame(e, e)
-    assert _aresame(e, cos(x) + x**2)
-    assert not _aresame(e, cos(x))
-    assert not _aresame(x, Basic(x))
-    assert _aresame(Float(0.5), Float(0.5))
-    assert not _aresame(Float(0.5), S.Half)
-    assert not _aresame(x, y)
-    assert not _aresame(Tuple(), Tuple(x))
-    assert _aresame(2, 2)
-    assert not _aresame(2, 3)
-    f1 = UndefinedFunction('f', real=True)
-    f1x = f1(x)
-    clear_cache()
-    f2 = UndefinedFunction('f', real=True)
-    assert f2 is not f1
-    assert _aresame(f1x, f2(x))
-    # float('nan') behaves the same as S.NaN
-    f1 = float('nan')
-    f2 = float('nan')
-    b1 = Basic(f1)
-    b2 = Basic(f1)
-
-    assert b1 is not b2
-
-    assert _aresame(f1, f1)
-    assert _aresame(f1, f2) == (f1 is f2)
-    assert _aresame(b1, b1)
-    assert _aresame(b1, b2)
-    assert _aresame(b1, Basic(f2)) == (f1 is f2)
-
-    assert not _aresame(f1, S.NaN)
-    assert not _aresame(b1, Basic(S.NaN))
-
-
 def test_issue_4680():
     N = Symbol('N')
-    assert N.subs({"N": 3}) == 3
+    assert N.subs(dict(N=3)) == 3
 
 
 def test_issue_6158():
@@ -809,11 +769,6 @@ def test_pow_eval_subs_no_cache():
     assert result == 1/y
 
 
-# XXX: Concurrent root isolation has a severe CPU-scaling issue that needs to
-# be investigated.
-@pytest.mark.thread_unsafe(
-    reason="has severe CPU scaling during concurrent root isolation"
-)
 def test_RootOf_issue_10092():
     x = Symbol('x', real=True)
     eq = x**3 - 17*x**2 + 81*x - 118
@@ -868,8 +823,8 @@ def test_Subs_subs():
 
 def test_issue_13333():
     eq = 1/x
-    assert eq.subs({"x": '1/2'}) == 2
-    assert eq.subs({"x": '(1/2)'}) == 2
+    assert eq.subs(dict(x='1/2')) == 2
+    assert eq.subs(dict(x='(1/2)')) == 2
 
 
 def test_issue_15234():

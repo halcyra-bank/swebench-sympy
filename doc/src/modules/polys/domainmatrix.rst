@@ -30,29 +30,33 @@ In general, we represent a matrix without concerning about the :py:class:`~.Doma
    [1, 2],
    [3, 4]])
 
-.. currentmodule:: sympy.polys.matrices
 
-.. py:class:: FlatNzData
-.. py:class:: FLINT_MAT_P
 
-.. automodule:: sympy.polys.matrices.domainmatrix
+DomainMatrix Class Reference
+============================
+
+.. :currentmodule:: sympy.polys.matrices
+
+.. autoclass:: sympy.polys.matrices.domainmatrix.DomainMatrix
    :members:
 
-.. automodule:: sympy.polys.matrices.ddm
+DDM Class Reference
+===================
+.. currentmodule:: sympy.polys.matrices.ddm
+
+.. autoclass:: DDM
    :members:
 
-.. automodule:: sympy.polys.matrices.dense
+SDM Class Reference
+===================
+.. currentmodule:: sympy.polys.matrices.sdm
+
+.. autoclass:: SDM
    :members:
 
-.. automodule:: sympy.polys.matrices._typing
-   :members:
 
-.. automodule:: sympy.polys.matrices.sdm
-   :members:
-
-.. automodule:: sympy.polys.matrices._dfm
-   :members:
-
+Normal Forms
+============
 .. currentmodule:: sympy.polys.matrices.normalforms
 
 .. autofunction:: smith_normal_form

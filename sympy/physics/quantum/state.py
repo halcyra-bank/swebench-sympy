@@ -1,19 +1,16 @@
 """Dirac notation for states."""
-from __future__ import annotations
 
 from sympy.core.cache import cacheit
 from sympy.core.containers import Tuple
 from sympy.core.expr import Expr
-from sympy.core.function import DefinedFunction
-from sympy.core.numbers import oo, equal_valued
+from sympy.core.function import Function
+from sympy.core.numbers import oo
 from sympy.core.singleton import S
 from sympy.functions.elementary.complexes import conjugate
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.integrals.integrals import integrate
 from sympy.printing.pretty.stringpict import stringPict
 from sympy.physics.quantum.qexpr import QExpr, dispatch_method
-from sympy.physics.quantum.kind import KetKind, BraKind
-
 
 __all__ = [
     'KetBase',
@@ -112,9 +109,6 @@ class StateBase(QExpr):
     def _represent_default_basis(self, **options):
         return self._represent(basis=self.operators)
 
-    def _apply_operator(self, op, **options):
-        return None
-
     #-------------------------------------------------------------------------
     # Dagger/dual
     #-------------------------------------------------------------------------
@@ -211,8 +205,6 @@ class KetBase(StateBase):
     use Ket.
     """
 
-    kind = KetKind
-
     lbracket = _straight_bracket
     rbracket = _rbracket
     lbracket_ucode = _straight_bracket_ucode
@@ -227,6 +219,22 @@ class KetBase(StateBase):
     @classmethod
     def dual_class(self):
         return BraBase
+
+    def __mul__(self, other):
+        """KetBase*other"""
+        from sympy.physics.quantum.operator import OuterProduct
+        if isinstance(other, BraBase):
+            return OuterProduct(self, other)
+        else:
+            return Expr.__mul__(self, other)
+
+    def __rmul__(self, other):
+        """other*KetBase"""
+        from sympy.physics.quantum.innerproduct import InnerProduct
+        if isinstance(other, BraBase):
+            return InnerProduct(other, self)
+        else:
+            return Expr.__rmul__(self, other)
 
     #-------------------------------------------------------------------------
     # _eval_* methods
@@ -246,26 +254,26 @@ class KetBase(StateBase):
         """
         return dispatch_method(self, '_eval_innerproduct', bra, **hints)
 
-    def _apply_from_right_to(self, op, **options):
-        """Apply an Operator to this Ket as Operator*Ket
+    def _apply_operator(self, op, **options):
+        """Apply an Operator to this Ket.
 
         This method will dispatch to methods having the format::
 
-            ``def _apply_from_right_to_OperatorName(op, **options):``
+            ``def _apply_operator_OperatorName(op, **options):``
 
         Subclasses should define these methods (one for each OperatorName) to
-        teach the Ket how to implement OperatorName*Ket
+        teach the Ket how operators act on it.
 
         Parameters
         ==========
 
         op : Operator
-            The Operator that is acting on the Ket as op*Ket
+            The Operator that is acting on the Ket.
         options : dict
             A dict of key/value pairs that control how the operator is applied
             to the Ket.
         """
-        return dispatch_method(self, '_apply_from_right_to', op, **options)
+        return dispatch_method(self, '_apply_operator', op, **options)
 
 
 class BraBase(StateBase):
@@ -275,8 +283,6 @@ class BraBase(StateBase):
     is an abstract base class and you should not instantiate it directly,
     instead use Bra.
     """
-
-    kind = BraKind
 
     lbracket = _lbracket
     rbracket = _straight_bracket
@@ -304,6 +310,22 @@ class BraBase(StateBase):
     @classmethod
     def dual_class(self):
         return KetBase
+
+    def __mul__(self, other):
+        """BraBase*other"""
+        from sympy.physics.quantum.innerproduct import InnerProduct
+        if isinstance(other, KetBase):
+            return InnerProduct(self, other)
+        else:
+            return Expr.__mul__(self, other)
+
+    def __rmul__(self, other):
+        """other*BraBase"""
+        from sympy.physics.quantum.operator import OuterProduct
+        if isinstance(other, KetBase):
+            return OuterProduct(other, self)
+        else:
+            return Expr.__rmul__(self, other)
 
     def _represent(self, **options):
         """A default represent that uses the Ket's version."""
@@ -361,7 +383,7 @@ class Ket(State, KetBase):
         >>> k0 = Ket(0)
         >>> k1 = Ket(1)
         >>> 2*I*k0 - 4*k1
-        -4*|1> + 2*I*|0>
+        2*I*|0> - 4*|1>
 
     Compound labels are passed as tuples::
 
@@ -424,7 +446,7 @@ class Bra(State, BraBase):
         >>> n, m = symbols('n,m')
         >>> b = Bra(n,m) - I*Bra(m,n)
         >>> b
-        <nm| - I*<mn|
+        -I*<mn| + <nm|
 
     Symbols in a Bra can be substituted using ``.subs``::
 
@@ -601,7 +623,7 @@ class TimeDepBra(TimeDepState, BraBase):
         return TimeDepKet
 
 
-class OrthogonalState(State):
+class OrthogonalState(State, StateBase):
     """General abstract quantum state used as a base class for Ket and Bra."""
     pass
 
@@ -637,12 +659,12 @@ class OrthogonalKet(OrthogonalState, KetBase):
             is_zero = diff.is_zero
 
             if is_zero is False:
-                return S.Zero # i.e. Integer(0)
+                return 0
 
             if is_zero is None:
                 return None
 
-        return S.One # i.e. Integer(1)
+        return 1
 
 
 class OrthogonalBra(OrthogonalState, BraBase):
@@ -654,7 +676,7 @@ class OrthogonalBra(OrthogonalState, BraBase):
         return OrthogonalKet
 
 
-class Wavefunction(DefinedFunction):
+class Wavefunction(Function):
     """Class for representations in continuous bases
 
     This class takes an expression and coordinates in its constructor. It can
@@ -744,11 +766,13 @@ class Wavefunction(DefinedFunction):
     #avoid errors from calling is_Float in the constructor
     def __new__(cls, *args, **options):
         new_args = [None for i in args]
-        for ct, arg in enumerate(args):
+        ct = 0
+        for arg in args:
             if isinstance(arg, tuple):
                 new_args[ct] = Tuple(*arg)
             else:
                 new_args[ct] = arg
+            ct += 1
 
         return super().__new__(cls, *new_args, **options)
 
@@ -798,6 +822,10 @@ class Wavefunction(DefinedFunction):
 
     def _eval_transpose(self):
         return self
+
+    @property
+    def free_symbols(self):
+        return self.expr.free_symbols
 
     @property
     def is_commutative(self):
@@ -898,7 +926,7 @@ class Wavefunction(DefinedFunction):
 
         """
 
-        return equal_valued(self.norm, 1)
+        return (self.norm == 1.0)
 
     @property  # type: ignore
     @cacheit

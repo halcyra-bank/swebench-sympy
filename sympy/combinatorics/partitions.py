@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core import Basic, Dict, sympify, Tuple
 from sympy.core.numbers import Integer
 from sympy.core.sorting import default_sort_key
@@ -132,7 +131,7 @@ class Partition(FiniteSet):
         if self._partition is None:
             self._partition = sorted([sorted(p, key=default_sort_key)
                                       for p in self.args])
-        return [part[:] for part in self._partition]
+        return self._partition
 
     def __add__(self, other):
         """
@@ -297,8 +296,10 @@ class Partition(FiniteSet):
             raise ValueError('mismatch in rgs and element lengths')
         max_elem = max(rgs) + 1
         partition = [[] for i in range(max_elem)]
-        for j, i in enumerate(rgs):
+        j = 0
+        for i in rgs:
             partition[i].append(elements[j])
+            j += 1
         if not all(p for p in partition):
             raise ValueError('some blocks of the partition were empty.')
         return Partition(*partition)
@@ -339,8 +340,8 @@ class IntegerPartition(Basic):
         """
         Generates a new IntegerPartition object from a list or dictionary.
 
-        Explanation
-        ===========
+        Explantion
+        ==========
 
         The partition can be given as a list of positive integers or a
         dictionary of (integer, multiplicity) items. If the partition is
@@ -372,7 +373,7 @@ class IntegerPartition(Basic):
             integer, partition = partition, integer
         if isinstance(partition, (dict, Dict)):
             _ = []
-            for k, v in sorted(partition.items(), reverse=True):
+            for k, v in sorted(list(partition.items()), reverse=True):
                 if not v:
                     continue
                 k, v = as_int(k), as_int(v)
@@ -500,7 +501,7 @@ class IntegerPartition(Basic):
             groups = group(self.partition, multiple=False)
             self._keys = [g[0] for g in groups]
             self._dict = dict(groups)
-        return self._dict.copy()
+        return self._dict
 
     @property
     def conjugate(self):

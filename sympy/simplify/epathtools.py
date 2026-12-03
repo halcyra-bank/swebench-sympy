@@ -1,5 +1,4 @@
 """Tools for manipulation of expressions using paths. """
-from __future__ import annotations
 
 from sympy.core import Basic
 
@@ -126,9 +125,13 @@ class EPath:
         else:
             return expr.args
 
-    def _hasattrs(self, expr, attrs) -> bool:
+    def _hasattrs(self, expr, attrs):
         """Check if ``expr`` has any of ``attrs``. """
-        return all(hasattr(expr, attr) for attr in attrs)
+        for attr in attrs:
+            if not hasattr(expr, attr):
+                return False
+
+        return True
 
     def _hastypes(self, expr, types):
         """Check if ``expr`` is any of ``types``. """

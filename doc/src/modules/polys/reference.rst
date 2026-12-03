@@ -31,7 +31,6 @@ Basic polynomial manipulation functions
 .. autofunction:: quo
 .. autofunction:: exquo
 .. autofunction:: half_gcdex
-.. autofunction:: gcdex_steps
 .. autofunction:: gcdex
 .. autofunction:: invert
 .. autofunction:: subresultants
@@ -61,7 +60,6 @@ Basic polynomial manipulation functions
 .. autofunction:: intervals
 .. autofunction:: refine_root
 .. autofunction:: count_roots
-.. autofunction:: all_roots
 .. autofunction:: real_roots
 .. autofunction:: nroots
 .. autofunction:: ground_roots
@@ -96,29 +94,6 @@ Domain constructors
 .. currentmodule:: sympy.polys.constructor
 
 .. autofunction:: construct_domain
-
-.. py:class:: _ConstructedElement
-
-   The type of ``construct_domain(expr)``: a ``(domain, element)`` pair in
-   which the element belongs to the domain.
-
-.. py:class:: _ConstructedList
-
-   The type of ``construct_domain(exprs)``: a ``(domain, elements)`` pair in
-   which every element of the list belongs to the domain.
-
-.. py:class:: _ConstructedDict
-
-   The type of ``construct_domain(dict_of_exprs)``: a ``(domain, elements)``
-   pair with the keys of the input and values that belong to the domain.
-
-.. py:class:: _K
-
-   Type variable for the keys of a dict passed to ``construct_domain``.
-
-.. py:class:: _V
-
-   Type variable for the values of a dict passed to ``construct_domain``.
 
 Monomials encoded as tuples
 ===========================
@@ -185,22 +160,10 @@ Orthogonal polynomials
 .. autofunction:: chebyshevu_poly
 .. autofunction:: gegenbauer_poly
 .. autofunction:: hermite_poly
-.. autofunction:: hermite_prob_poly
 .. autofunction:: jacobi_poly
 .. autofunction:: legendre_poly
 .. autofunction:: laguerre_poly
 .. autofunction:: spherical_bessel_fn
-
-Appell sequences
-================
-
-.. currentmodule:: sympy.polys.appellseqs
-
-.. autofunction:: bernoulli_poly
-.. autofunction:: bernoulli_c_poly
-.. autofunction:: genocchi_poly
-.. autofunction:: euler_poly
-.. autofunction:: andre_poly
 
 Manipulation of rational functions
 ==================================
@@ -225,8 +188,3 @@ Dispersion of Polynomials
 
 .. autofunction:: dispersionset
 .. autofunction:: dispersion
-
-Type Annotations
-================
-
-.. py:class:: collections.abc.Iterator

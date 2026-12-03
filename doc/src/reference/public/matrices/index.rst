@@ -7,8 +7,8 @@ Matrices
 **Contents**
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 2
 
-   ../../../modules/matrices/index.rst
-   ../../../modules/tensor/index.rst
-   ../../../modules/vector/index.rst
+    ../../../modules/matrices/index.rst
+    ../../../modules/tensor/index.rst
+    ../../../modules/vector/index.rst

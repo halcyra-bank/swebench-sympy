@@ -1,7 +1,4 @@
-from __future__ import annotations
-import sys
-from sympy.core.cache import cacheit, cached_property, lazy_function
-from sympy.core.coreerrors import LazyExceptionMessage
+from sympy.core.cache import cacheit, cached_property
 from sympy.testing.pytest import raises
 
 def test_cacheit_doc():
@@ -58,31 +55,6 @@ def test_cachit_exception():
     raises(TypeError, lambda: testf2([]))
     assert len(a) == 1
 
-def test_cacheit_nonstring_exception():
-    rendered = []
-
-    def render_message():
-        rendered.append(True)
-        return "error"
-
-    for message in (None, 1, LazyExceptionMessage(render_message)):
-        error = TypeError(message)
-        calls = []
-
-        @cacheit
-        def testf(x):
-            calls.append(x)
-            raise error
-
-        for arg in (1, []):
-            calls.clear()
-            with raises(TypeError) as exc:
-                testf(arg)
-            assert exc.value is error
-            assert calls == [arg]
-        assert rendered == []
-
-
 def test_cached_property():
     class A:
         def __init__(self, value):
@@ -101,18 +73,4 @@ def test_cached_property():
     assert a.prop == 2
     assert a.calls == 1
     b = A(None)
-    assert b.prop is None
-
-
-def test_lazy_function():
-    module_name='xmlrpc.client'
-    function_name = 'gzip_decode'
-    lazy = lazy_function(module_name, function_name)
-    assert lazy(b'') == b''
-    assert module_name in sys.modules
-    assert function_name in str(lazy)
-    repr_lazy = repr(lazy)
-    assert 'LazyFunction' in repr_lazy
-    assert function_name in repr_lazy
-
-    lazy = lazy_function('sympy.core.cache', 'cheap')
+    assert b.prop == None

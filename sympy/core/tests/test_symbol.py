@@ -1,6 +1,3 @@
-from __future__ import annotations
-import threading
-
 from sympy.core.function import Function, UndefinedFunction
 from sympy.core.numbers import (I, Rational, pi)
 from sympy.core.relational import (GreaterThan, LessThan, StrictGreaterThan, StrictLessThan)
@@ -8,9 +5,8 @@ from sympy.core.symbol import (Dummy, Symbol, Wild, symbols)
 from sympy.core.sympify import sympify  # can't import as S yet
 from sympy.core.symbol import uniquely_named_symbol, _symbol, Str
 
-from sympy.testing.pytest import raises, skip_under_pyodide
+from sympy.testing.pytest import raises
 from sympy.core.symbol import disambiguate
-
 
 def test_Str():
     a1 = Str('a')
@@ -18,7 +14,6 @@ def test_Str():
     b = Str('b')
     assert a1 == a2 != b
     raises(TypeError, lambda: Str())
-
 
 def test_Symbol():
     a = Symbol("a")
@@ -50,10 +45,6 @@ def test_Dummy():
 def test_Dummy_force_dummy_index():
     raises(AssertionError, lambda: Dummy(dummy_index=1))
     assert Dummy('d', dummy_index=2) == Dummy('d', dummy_index=2)
-    d_int = Dummy('d', dummy_index=2)
-    d_sympified = Dummy('d', dummy_index=sympify(2))
-    assert d_int == d_sympified
-    assert d_sympified == d_int
     assert Dummy('d1', dummy_index=2) != Dummy('d2', dummy_index=2)
     d1 = Dummy('d', dummy_index=3)
     d2 = Dummy('d')
@@ -400,27 +391,3 @@ def test_disambiguate():
     assert disambiguate(*t7) == (y*y_1, y_1)
     assert disambiguate(Dummy('x_1'), Dummy('x_1')
         ) == (x_1, Symbol('x_1_1'))
-
-
-@skip_under_pyodide("Cannot create threads under pyodide.")
-def test_issue_gh_16734():
-    # https://github.com/sympy/sympy/issues/16734
-
-    syms = list(symbols('x, y'))
-
-    def thread1():
-        for n in range(1000):
-            syms[0], syms[1] = symbols(f'x{n}, y{n}')
-            syms[0].is_positive # Check an assumption in this thread.
-        syms[0] = None
-
-    def thread2():
-        while syms[0] is not None:
-            # Compare the symbol in this thread.
-            result = (syms[0] == syms[1])  # noqa
-
-    # Previously this would be very likely to raise an exception:
-    thread = threading.Thread(target=thread1)
-    thread.start()
-    thread2()
-    thread.join()

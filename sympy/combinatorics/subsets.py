@@ -1,4 +1,3 @@
-from __future__ import annotations
 from itertools import combinations
 
 from sympy.combinatorics.graycode import GrayCode
@@ -97,7 +96,7 @@ class Subset():
         """
         bin_list = Subset.bitlist_from_subset(self.subset, self.superset)
         n = (int(''.join(bin_list), 2) + k) % 2**self.superset_size
-        bits = f'{n:b}'.rjust(self.superset_size, '0')
+        bits = bin(n)[2:].rjust(self.superset_size, '0')
         return Subset.subset_from_bitlist(self.superset, bits)
 
     def next_binary(self):
@@ -391,7 +390,7 @@ class Subset():
 
         superset, size, superset_size, cardinality
         """
-        return self._subset[:]
+        return self._subset
 
     @property
     def size(self):
@@ -431,7 +430,7 @@ class Subset():
 
         subset, size, superset_size, cardinality
         """
-        return self._superset[:]
+        return self._superset
 
     @property
     def superset_size(self):
@@ -539,7 +538,7 @@ class Subset():
 
         iterate_binary, rank_binary
         """
-        bits = f'{rank:b}'.rjust(len(superset), '0')
+        bits = bin(rank)[2:].rjust(len(superset), '0')
         return Subset.subset_from_bitlist(superset, bits)
 
     @classmethod
@@ -592,7 +591,7 @@ class Subset():
                 if not sb:
                     break
         else:
-            return []
+            return list()
         return [d[bi] for bi in b]
 
 

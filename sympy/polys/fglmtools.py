@@ -1,5 +1,4 @@
 """Implementation of matrix FGLM Groebner basis conversion algorithm. """
-from __future__ import annotations
 
 
 from sympy.polys.monomials import monomial_mul, monomial_div
@@ -51,7 +50,7 @@ def matrix_fglm(F, ring, O_to):
                 G.append(g)
         else:
             # v is linearly independent from V
-            P = _update(s, _lambda, P, domain)
+            P = _update(s, _lambda, P)
             S.append(_incr_k(S[t[1]], t[0]))
             V.append(v)
 
@@ -82,14 +81,14 @@ def _identity_matrix(n, domain):
 
 
 def _matrix_mul(M, v):
-    return [sum(row[i] * v[i] for i in range(len(v))) for row in M]
+    return [sum([row[i] * v[i] for i in range(len(v))]) for row in M]
 
 
-def _update(s, _lambda, P, domain):
+def _update(s, _lambda, P):
     """
     Update ``P`` such that for the updated `P'` `P' v = e_{s}`.
     """
-    k = min(j for j in range(s, len(_lambda)) if _lambda[j] != domain.zero)
+    k = min([j for j in range(s, len(_lambda)) if _lambda[j] != 0])
 
     for r in range(len(_lambda)):
         if r != k:

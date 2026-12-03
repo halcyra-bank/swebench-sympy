@@ -9,10 +9,10 @@ Matrices
 Contents:
 
 .. toctree::
-   :titlesonly:
+   :maxdepth: 2
 
    matrices.rst
-   kind.rst
+   common.rst
    dense.rst
    sparse.rst
    sparsetools.rst

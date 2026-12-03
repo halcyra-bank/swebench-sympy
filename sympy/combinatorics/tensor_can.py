@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.combinatorics.permutations import Permutation, _af_rmul, \
     _af_invert, _af_new
 from sympy.combinatorics.perm_groups import PermutationGroup, _orbit, \
@@ -432,7 +431,7 @@ def double_coset_can_rep(dummies, sym, b_S, sgens, S_transversals, g):
             md = [min(_orbit(size, [_af_new(
                 ddx) for ddx in dsgsx], ii)) for ii in range(size - 2)]
 
-        p_i = min(min(md[h[x]] for x in deltab) for s, d, h in TAB)
+        p_i = min([min([md[h[x]] for x in deltab]) for s, d, h in TAB])
         dsgsx1 = [_af_new(_) for _ in dsgsx]
         Dxtrav = _orbit_transversal(size, dsgsx1, p_i, False, af=True) \
             if dsgsx else None
@@ -455,7 +454,7 @@ def double_coset_can_rep(dummies, sym, b_S, sgens, S_transversals, g):
         TAB1 = []
         while TAB:
             s, d, h = TAB.pop()
-            if min(md[h[x]] for x in deltab) != p_i:
+            if min([md[h[x]] for x in deltab]) != p_i:
                 continue
             deltab1 = [x for x in deltab if md[h[x]] == p_i]
             # NEXT = s*deltab1 intersection (d*g)**-1*deltap
@@ -589,7 +588,7 @@ def canonical_free(base, gens, g, num_free):
         if x not in base:
             base.append(x)
     h = g
-    for transv in transversals:
+    for i, transv in enumerate(transversals):
         h_i = [size]*num_free
         # find the element s in transversals[i] such that
         # _af_rmul(h, s) has its free elements with the lowest position in h
@@ -619,7 +618,8 @@ def _get_map_slots(size, fixed_slots):
 def _lift_sgens(size, fixed_slots, free, s):
     a = []
     j = k = 0
-    fd = [y for _, y in sorted(zip(fixed_slots, free))]
+    fd = list(zip(fixed_slots, free))
+    fd = [y for x, y in sorted(fd)]
     num_free = len(free)
     for i in range(size):
         if i in fixed_slots:
@@ -938,8 +938,8 @@ def get_symmetric_group_sgs(n, antisym=False):
     Parameters
     ==========
 
-    n : rank of the tensor
-    antisym : bool
+    ``n``: rank of the tensor
+    ``antisym`` : bool
         ``antisym = False`` symmetric tensor
         ``antisym = True``  antisymmetric tensor
 
@@ -950,15 +950,15 @@ def get_symmetric_group_sgs(n, antisym=False):
     >>> get_symmetric_group_sgs(3)
     ([0, 1], [(4)(0 1), (4)(1 2)])
     """
-    if n in (0, 1):
-        return [], [Permutation(list(range(n + 2)))]
+    if n == 1:
+        return [], [_af_new(list(range(3)))]
     gens = [Permutation(n - 1)(i, i + 1)._array_form for i in range(n - 1)]
     if antisym == 0:
         gens = [x + [n, n + 1] for x in gens]
     else:
         gens = [x + [n + 1, n] for x in gens]
     base = list(range(n - 1))
-    return base, [Permutation(h) for h in gens]
+    return base, [_af_new(h) for h in gens]
 
 riemann_bsgs = [0, 2], [Permutation(0, 1)(4, 5), Permutation(2, 3)(4, 5),
                         Permutation(5)(0, 2)(1, 3)]

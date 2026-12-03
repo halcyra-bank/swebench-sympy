@@ -10,7 +10,7 @@ Contents
 ========
 
 .. toctree::
-   :titlesonly:
+   :maxdepth: 2
 
    about.rst
    represent.rst
