@@ -1627,6 +1627,8 @@ class Rational(Number):
 
         if not isinstance(p, SYMPY_INTS):
             p = Rational(p)
+            if isinstance(q, str):
+                q = int(q)
             q *= p.q
             p = p.p
         else:
