@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.combinatorics.free_groups import free_group
 from sympy.printing.defaults import DefaultPrinting
 
@@ -83,7 +82,7 @@ class CosetTable(DefaultPrinting):
         H = self.subgroup
         self._grp = free_group(', ' .join(["a_%d" % i for i in range(len(H))]))[0]
         self.P = [[None]*len(self.A)]
-        self.p_p = {0:self._grp.identity}
+        self.p_p = {}
 
     @property
     def omega(self):
@@ -717,12 +716,14 @@ class CosetTable(DefaultPrinting):
         table = self.table
         while len(self.deduction_stack) > 0:
             alpha, x = self.deduction_stack.pop()
-            if not all(self.scan_check(alpha, w) for w in R_c_x):
-                return False
+            for w in R_c_x:
+                if not self.scan_check(alpha, w):
+                    return False
             beta = table[alpha][self.A_dict[x]]
             if beta is not None:
-                if not all(self.scan_check(beta, w) for w in R_c_x_inv):
-                    return False
+                for w in R_c_x_inv:
+                    if not self.scan_check(beta, w):
+                        return False
         return True
 
     def switch(self, beta, gamma):
@@ -815,13 +816,7 @@ class CosetTable(DefaultPrinting):
                 for x in A:
                     beta = table[alpha][A_dict[x]]
                     table[gamma][A_dict[x]] = beta
-                    # XXX: The line below uses == rather than = which means
-                    # that it has no effect. It is not clear though if it is
-                    # correct simply to delete the line or to change it to
-                    # use =. Changing it causes some tests to fail.
-                    #
-                    # https://github.com/sympy/sympy/issues/27633
-                    table[beta][A_dict_inv[x]] == gamma # noqa: B015
+                    table[beta][A_dict_inv[x]] == gamma
         # all the cosets in the table are live cosets
         self.p = list(range(gamma + 1))
         # delete the useless columns
@@ -1136,7 +1131,7 @@ def coset_enumeration_r(fp_grp, Y, max_cosets=None, draft=None,
     R = fp_grp.relators
     A_dict = C.A_dict
     p = C.p
-    for i in range(len(Y)):
+    for i in range(0, len(Y)):
         if modified:
             _scan_and_fill(0, Y[i], C._grp.generators[i])
         else:

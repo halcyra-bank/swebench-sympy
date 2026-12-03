@@ -32,7 +32,6 @@ more information on each (run help(pde)):
     variable coefficients.
 
 """
-from __future__ import annotations
 from functools import reduce
 
 from itertools import combinations_with_replacement
@@ -202,7 +201,12 @@ def _helper_simplify(eq, hint, func, order, match, solvefun):
     equations. This minimizes the computation in
     calling _desolve multiple times.
     """
-    solvefunc = globals()["pde_" + hint.removesuffix("_Integral")]
+
+    if hint.endswith("_Integral"):
+        solvefunc = globals()[
+            "pde_" + hint[:-len("_Integral")]]
+    else:
+        solvefunc = globals()["pde_" + hint]
     return _handle_Integral(solvefunc(eq, func, order,
         match, solvefun), func, order, hint)
 
@@ -296,7 +300,8 @@ def classify_pde(eq, func=None, dict=False, *, prep=True, **kwargs):
         if dict:
             matching_hints["default"] = None
             return matching_hints
-        return ()
+        else:
+            return ()
 
     eq = expand(eq)
 
@@ -308,20 +313,31 @@ def classify_pde(eq, func=None, dict=False, *, prep=True, **kwargs):
     n = Wild('n', exclude = [x, y])
     # Try removing the smallest power of f(x,y)
     # from the highest partial derivatives of f(x,y)
-    reduced_eq = eq
+    reduced_eq = None
     if eq.is_Add:
+        var = set(combinations_with_replacement((x,y), order))
+        dummyvar = var.copy()
         power = None
-        for i in set(combinations_with_replacement((x,y), order)):
+        for i in var:
             coeff = eq.coeff(f(x,y).diff(*i))
-            if coeff == 1:
-                continue
-            match = coeff.match(a*f(x,y)**n)
-            if match and match[a]:
-                if power is None or match[n] < power:
+            if coeff != 1:
+                match = coeff.match(a*f(x,y)**n)
+                if match and match[a]:
+                    power = match[n]
+                    dummyvar.remove(i)
+                    break
+            dummyvar.remove(i)
+        for i in dummyvar:
+            coeff = eq.coeff(f(x,y).diff(*i))
+            if coeff != 1:
+                match = coeff.match(a*f(x,y)**n)
+                if match and match[a] and match[n] < power:
                     power = match[n]
         if power:
             den = f(x,y)**power
             reduced_eq = Add(*[arg/den for arg in eq.args])
+    if not reduced_eq:
+        reduced_eq = eq
 
     if order == 1:
         reduced_eq = collect(reduced_eq, f(x, y))
@@ -332,12 +348,14 @@ def classify_pde(eq, func=None, dict=False, *, prep=True, **kwargs):
                 ## equation with constant coefficients
                 r.update({'b': b, 'c': c, 'd': d})
                 matching_hints["1st_linear_constant_coeff_homogeneous"] = r
-            elif r[b]**2 + r[c]**2 != 0:
-                ## Linear first-order general partial-differential
-                ## equation with constant coefficients
-                r.update({'b': b, 'c': c, 'd': d, 'e': e})
-                matching_hints["1st_linear_constant_coeff"] = r
-                matching_hints["1st_linear_constant_coeff_Integral"] = r
+            else:
+                if r[b]**2 + r[c]**2 != 0:
+                    ## Linear first-order general partial-differential
+                    ## equation with constant coefficients
+                    r.update({'b': b, 'c': c, 'd': d, 'e': e})
+                    matching_hints["1st_linear_constant_coeff"] = r
+                    matching_hints[
+                        "1st_linear_constant_coeff_Integral"] = r
 
         else:
             b = Wild('b', exclude=[f(x, y), fx, fy])
@@ -349,19 +367,23 @@ def classify_pde(eq, func=None, dict=False, *, prep=True, **kwargs):
                 matching_hints["1st_linear_variable_coeff"] = r
 
     # Order keys based on allhints.
-    rettuple = tuple(i for i in allhints if i in matching_hints)
+    retlist = []
+    for i in allhints:
+        if i in matching_hints:
+            retlist.append(i)
 
     if dict:
         # Dictionaries are ordered arbitrarily, so make note of which
         # hint would come first for pdsolve().  Use an ordered dict in Py 3.
         matching_hints["default"] = None
-        matching_hints["ordered_hints"] = rettuple
+        matching_hints["ordered_hints"] = tuple(retlist)
         for i in allhints:
             if i in matching_hints:
                 matching_hints["default"] = i
                 break
         return matching_hints
-    return rettuple
+    else:
+        return tuple(retlist)
 
 
 def checkpdesol(pde, sol, func=None, solve_for_func=True):
@@ -491,11 +513,11 @@ def pde_1st_linear_constant_coeff_homogeneous(eq, func, order, match, solvefun):
           dx              dy
 
         >>> pprint(pdsolve(genform))
-                                -c*(a*x + b*y)
-                                ---------------
-                                     2    2
-                                    a  + b
-        f(x, y) = F(b*x - a*y)*e
+                                 -c*(a*x + b*y)
+                                 ---------------
+                                      2    2
+                                     a  + b
+        f(x, y) = F(-a*y + b*x)*e
 
     Examples
     ========
@@ -564,7 +586,7 @@ def pde_1st_linear_constant_coeff(eq, func, order, match, solvefun):
         >>> from sympy import Function, pprint
         >>> f = Function('f')
         >>> G = Function('G')
-        >>> u = f(x, y)
+        >>> u = f(x,y)
         >>> ux = u.diff(x)
         >>> uy = u.diff(y)
         >>> genform = a*ux + b*uy + c*u - G(x,y)
@@ -573,22 +595,40 @@ def pde_1st_linear_constant_coeff(eq, func, order, match, solvefun):
         a*--(f(x, y)) + b*--(f(x, y)) + c*f(x, y) - G(x, y)
           dx              dy
         >>> pprint(pdsolve(genform, hint='1st_linear_constant_coeff_Integral'))
-                  //          a*x + b*y                                            \         \|
-                  ||              /                                                |         ||
-                  ||             |                                                 |         ||
-                  ||             |                                     c*xi        |         ||
-                  ||             |                                    -------      |         ||
-                  ||             |                                     2    2      |         ||
-                  ||             |      /a*xi + b*eta  b*xi - a*eta\  a  + b       |         ||
-                  ||             |     G|------------, ------------|*e        d(xi)|         ||
-                  ||             |      |   2    2        2    2   |               |         ||
-                  ||             |      \  a  + b        a  + b    /               |  -c*xi  ||
-                  ||             |                                                 |  -------||
-                  ||            /                                                  |   2    2||
-                  ||                                                               |  a  + b ||
-        f(x, y) = ||F(eta) + ------------------------------------------------------|*e       ||
-                  ||                                 2    2                        |         ||
-                  \\                                a  + b                         /         /|eta=b*x - a*y, xi=a*x + b*y
+                  //          a*x + b*y                                             \
+                  ||              /                                                 |
+                  ||             |                                                  |
+                  ||             |                                       c*xi       |
+                  ||             |                                     -------      |
+                  ||             |                                      2    2      |
+                  ||             |      /a*xi + b*eta  -a*eta + b*xi\  a  + b       |
+                  ||             |     G|------------, -------------|*e        d(xi)|
+                  ||             |      |   2    2         2    2   |               |
+                  ||             |      \  a  + b         a  + b    /               |
+                  ||             |                                                  |
+                  ||            /                                                   |
+                  ||                                                                |
+        f(x, y) = ||F(eta) + -------------------------------------------------------|*
+                  ||                                  2    2                        |
+                  \\                                 a  + b                         /
+        <BLANKLINE>
+                \|
+                ||
+                ||
+                ||
+                ||
+                ||
+                ||
+                ||
+                ||
+          -c*xi ||
+         -------||
+          2    2||
+         a  + b ||
+        e       ||
+                ||
+                /|eta=-a*y + b*x, xi=a*x + b*y
+
 
     Examples
     ========
@@ -676,7 +716,6 @@ def pde_1st_linear_variable_coeff(eq, func, order, match, solvefun):
     >>> from sympy import Function, pprint
     >>> from sympy.abc import x,y
     >>> f = Function('f')
-    >>> u = f(x,y)
     >>> eq =  x*(u.diff(x)) - y*(u.diff(y)) + y**2*u - y**2
     >>> pdsolve(eq)
     Eq(f(x, y), F(x*y)*exp(y**2/2) + 1)
@@ -690,7 +729,7 @@ def pde_1st_linear_variable_coeff(eq, func, order, match, solvefun):
     """
     from sympy.solvers.ode import dsolve
 
-    eta = symbols("eta")
+    xi, eta = symbols("xi eta")
     f = func.func
     x = func.args[0]
     y = func.args[1]
@@ -702,7 +741,7 @@ def pde_1st_linear_variable_coeff(eq, func, order, match, solvefun):
 
     if not d:
          # To deal with cases like b*ux = e or c*uy = e
-        if not (b and c):
+         if not (b and c):
             if c:
                 try:
                     tsol = integrate(e/c, y)
@@ -771,7 +810,7 @@ def _simplify_variable_coeff(sol, syms, func, funcarg):
         final = sol.subs(sym, func(funcarg))
 
     else:
-        for sym in syms:
+        for key, sym in enumerate(syms):
             final = sol.subs(sym, func(funcarg))
 
     return simplify(final.subs(eta, funcarg))
@@ -832,7 +871,10 @@ def pde_separate(eq, fun, sep, strategy='mul'):
 
     # Handle arguments
     orig_args = list(fun.args)
-    subs_args = [arg for s in sep for arg in s.args]
+    subs_args = []
+    for s in sep:
+        for j in range(0, len(s.args)):
+            subs_args.append(s.args[j])
 
     if do_add:
         functions = reduce(operator.add, sep)
@@ -940,8 +982,14 @@ def _separate(eq, dep, others):
     # current hack :(
     # https://github.com/sympy/sympy/issues/4597
     if len(div) > 0:
-        # double sum required or some tests will fail
-        eq = Add(*[simplify(Add(*[term/i for i in div])) for term in eq.args])
+        final = 0
+        for term in eq.args:
+            eqn = 0
+            for i in div:
+                eqn += term / i
+            final += simplify(eqn)
+        eq = final
+
     # SECOND PASS - separate the derivatives
     div = set()
     lhs = rhs = 0

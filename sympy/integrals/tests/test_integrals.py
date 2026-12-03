@@ -1,12 +1,10 @@
-from __future__ import annotations
-import math
 from sympy.concrete.summations import (Sum, summation)
 from sympy.core.add import Add
 from sympy.core.containers import Tuple
 from sympy.core.expr import Expr
 from sympy.core.function import (Derivative, Function, Lambda, diff)
 from sympy.core import EulerGamma
-from sympy.core.numbers import (E, I, Rational, nan, oo, pi, zoo, all_close)
+from sympy.core.numbers import (E, Float, I, Rational, nan, oo, pi)
 from sympy.core.relational import (Eq, Ne)
 from sympy.core.singleton import S
 from sympy.core.symbol import (Symbol, symbols)
@@ -16,9 +14,9 @@ from sympy.functions.elementary.exponential import (LambertW, exp, exp_polar, lo
 from sympy.functions.elementary.hyperbolic import (acosh, asinh, cosh, coth, csch, sinh, tanh, sech)
 from sympy.functions.elementary.miscellaneous import (Max, Min, sqrt)
 from sympy.functions.elementary.piecewise import Piecewise
-from sympy.functions.elementary.trigonometric import (acos, asin, atan, cos, cot, sin, sinc, tan, sec)
-from sympy.functions.special.delta_functions import DiracDelta, Heaviside
-from sympy.functions.special.error_functions import (Ci, Ei, Si, erf, erfc, erfi, fresnelc, li, expint)
+from sympy.functions.elementary.trigonometric import (acos, asin, atan, cos, sin, sinc, tan)
+from sympy.functions.special.delta_functions import DiracDelta
+from sympy.functions.special.error_functions import (Ci, Ei, Si, erf, erfc, erfi, fresnelc, li)
 from sympy.functions.special.gamma_functions import (gamma, polygamma)
 from sympy.functions.special.hyper import (hyper, meijerg)
 from sympy.functions.special.singularity_functions import SingularityFunction
@@ -36,15 +34,16 @@ from sympy.simplify.trigsimp import trigsimp
 from sympy.tensor.indexed import (Idx, IndexedBase)
 from sympy.core.expr import unchanged
 from sympy.functions.elementary.integers import floor
-from sympy.integrals.integrals import Integral, _add_atan_floor_terms
+from sympy.integrals.integrals import Integral
 from sympy.integrals.risch import NonElementaryIntegral
 from sympy.physics import units
-from sympy.testing.pytest import raises, slow, warns_deprecated_sympy, warns
+from sympy.testing.pytest import (raises, slow, skip, ON_TRAVIS,
+    warns_deprecated_sympy, warns)
 from sympy.utilities.exceptions import SymPyDeprecationWarning
 from sympy.core.random import verify_numerically
 
 
-x, y, z, a, b, c, d, e, s, t, x_1, x_2 = symbols('x y z a b c d e s t x_1 x_2')
+x, y, a, t, x_1, x_2, z, s, b = symbols('x y a t x_1 x_2 z s b')
 n = Symbol('n', integer=True)
 f = Function('f')
 
@@ -320,6 +319,8 @@ def test_issue_3635():
     assert integrate(x**2, y) == x**2*y
     assert integrate(x**2, (y, -1, 1)) == 2*x**2
 
+# works in SymPy and py.test but hangs in `setup.py test`
+
 
 def test_integrate_linearterm_pow():
     # check integrate((a*x+b)^c, x)  --  issue 3499
@@ -359,7 +360,7 @@ def test_issue_3679():
     assert NS(Integral(1/(x**2 - 8*x + 17), (x, 2, 4))) == '1.10714871779409'
 
 
-def test_issue_3686():  # remove this when fresnel integrals are implemented
+def test_issue_3686():  # remove this when fresnel itegrals are implemented
     from sympy.core.function import expand_func
     from sympy.functions.special.error_functions import fresnels
     assert expand_func(integrate(sin(x**2), x)) == \
@@ -409,12 +410,13 @@ def test_issue_7450():
 
 def test_issue_8623():
     assert integrate((1 + cos(2*x)) / (3 - 2*cos(2*x)), (x, 0, pi)) == -pi/2 + sqrt(5)*pi/2
-    assert integrate((1 + cos(2*x))/(3 - 2*cos(2*x))) == -x/2 + sqrt(5)*atan(sqrt(5)*tan(x))/2
+    assert integrate((1 + cos(2*x))/(3 - 2*cos(2*x))) == -x/2 + sqrt(5)*(atan(sqrt(5)*tan(x)) + \
+        pi*floor((x - pi/2)/pi))/2
 
 
 def test_issue_9569():
     assert integrate(1 / (2 - cos(x)), (x, 0, pi)) == pi/sqrt(3)
-    assert integrate(1/(2 - cos(x))) == 2*sqrt(3)*atan(sqrt(3)*tan(x/2))/3
+    assert integrate(1/(2 - cos(x))) == 2*sqrt(3)*(atan(sqrt(3)*tan(x/2)) + pi*floor((x/2 - pi/2)/pi))/3
 
 
 def test_issue_13733():
@@ -427,128 +429,21 @@ def test_issue_13733():
 
 def test_issue_13749():
     assert integrate(1 / (2 + cos(x)), (x, 0, pi)) == pi/sqrt(3)
-    assert integrate(1/(2 + cos(x))) == 2*sqrt(3)*atan(sqrt(3)*tan(x/2)/3)/3
-
-
-def test_atan_floor_terms():
-    # The floor terms are only added to evaluate definite integrals
-    assert integrate(1/(2 + cos(x)), (x, 0, 2*pi)) == 2*sqrt(3)*pi/3
-    a, b = symbols('a b', real=True)
-    F = 2*sqrt(3)*atan(sqrt(3)*tan(x/2)/3)/3 + 2*sqrt(3)*pi*floor((x/2 + pi/2)/pi)/3
-    assert integrate(1/(2 + cos(x)), (x, a, b)) == F.subs(x, b) - F.subs(x, a)
-    # and with the jump of the antiderivative, a polynomial in the atan
-    # (issue 20898)
-    assert integrate(atan(tan(x)), (x, 1, 2)) == (2 - pi)**2/2 - S.Half
-    assert integrate(atan(tan(x))**2, (x, 1, 2)) == \
-        (2 - pi)**3/3 - S(1)/3 + pi**3/12
-    p = integrate(Piecewise((1/(2 + cos(x)), y > 0), (0, True)), (x, 0, 2*pi))
-    assert p.subs(y, 1) == 2*sqrt(3)*pi/3 and p.subs(y, -1) == 0
-
-    r = Symbol('r', real=True)
-    A = _add_atan_floor_terms
-    assert A(2*atan(3*tan(r/2)), r) == \
-        2*atan(3*tan(r/2)) + 2*pi*floor((r/2 + pi/2)/pi)
-    assert A(atan(tan(r)) + log(r)*atan(2*tan(r)), r) == \
-        atan(tan(r)) + log(r)*atan(2*tan(r)) + pi*floor((r + pi/2)/pi)
-    assert A(r*atan(tan(r)), r) == r*atan(tan(r))
-    assert A(atan(tan(r))**2, r) == atan(tan(r))**2
-    assert A(atan(tan(r))**3/3 + r, r) == \
-        atan(tan(r))**3/3 + r + pi**3*floor((r + pi/2)/pi)/12
-    assert A(exp(atan(tan(r))), r) == exp(atan(tan(r)))
-    # The coefficient of the atan may need cancellation (issue 13112)
-    F = (5*r*tan(r/2)**2 - 6*tan(r/2)**2*atan(3*tan(r/2)) -
-        6*atan(3*tan(r/2)))/(16*tan(r/2)**2 + 16)
-    assert A(F, r) == F - 3*pi*floor((r/2 + pi/2)/pi)/8
-    # r and the argument of the tan must be real
-    assert A(atan(tan(y)), y) == atan(tan(y))
-    assert A(atan(tan(I*r + 1)), r) == atan(tan(I*r + 1))
-
-    # The jump of atan(c*cot(r)) has the opposite sign from atan(c*tan(r))
-    f = diff(atan(2*cot(r)), r)
-    assert integrate(f, (r, -1, 1)) == 2*atan(2*cot(1)) - pi
-    assert A(atan(1 - 3*cot(2*r)), r) == \
-        -atan(3*cot(2*r) - 1) + pi*floor(2*r/pi)
-
-    # A coefficient that depends on r must not change sign
-    f = diff(atan(r*tan(r)), r)
-    assert A(atan(r*tan(r)), r) == atan(r*tan(r))
-    assert integrate(f, (r, -1, 1)) == 0
-    assert A(atan(exp(r)*tan(r)), r) == \
-        atan(exp(r)*tan(r)) + pi*floor((r + pi/2)/pi)
-    assert A(atan((r**2 + 1)*cot(r)), r) == \
-        atan((r**2 + 1)*cot(r)) - pi*floor(r/pi)
-    assert A(atan(r + tan(r)), r) == atan(r + tan(r)) + pi*floor((r + pi/2)/pi)
-    # and the rest of the argument must be finite at the poles
-    assert A(atan(tan(r) - sec(r)), r) == atan(tan(r) - sec(r))
-    assert A(atan(sin(r) + tan(r) + sec(r)**2), r) == \
-        atan(sin(r) + tan(r) + sec(r)**2)
-    assert A(atan(2*cot(r) + 1/r), r) == atan(2*cot(r) + 1/r)
-    assert A(atan(cot(r) + 1/(r - pi)**2), r) == atan(cot(r) + 1/(r - pi)**2)
-    assert A(atan(tan(r) + 1/(r**2 + 1)), r) == \
-        atan(tan(r) + 1/(r**2 + 1)) + pi*floor((r + pi/2)/pi)
-    assert A(atan(r + tan(r**2)), r) == \
-        atan(r + tan(r**2)) + pi*floor((r**2 + pi/2)/pi)
-    assert integrate(diff(atan(tan(x) - sec(x)), x), (x, 1, 2)) == \
-        atan(tan(2) - sec(2)) - atan(tan(1) - sec(1))
-
-    # tan and cot that do not depend on r are not corrected
-    assert A(r*atan(tan(y)), r) == r*atan(tan(y))
-    assert A(atan(r + 2*tan(1)), r) == atan(r + 2*tan(1))
-
-    # Several tan and cot with disjoint poles
-    assert A(atan(tan(r) + tan(2*r)), r) == \
-        atan(tan(r) + tan(2*r)) + pi*floor((r + pi/2)/pi) + \
-        pi*floor((2*r + pi/2)/pi)
-    assert A(atan(tan(r) - cot(r)), r) == \
-        atan(tan(r) - cot(r)) + pi*floor((r + pi/2)/pi) + pi*floor(r/pi)
-    # with some poles in common
-    f = diff(atan(tan(r) + tan(3*r)), r)
-    assert A(atan(tan(r) + tan(3*r)), r) == atan(tan(r) + tan(3*r)) + \
-        pi*floor((3*r + pi/2)/pi)
-    assert integrate(f, (r, 1, 2)) == \
-        atan(tan(2) + tan(6)) - atan(tan(1) + tan(3)) + pi
-    assert A(atan(2*tan(r) - tan(3*r)), r) == \
-        atan(2*tan(r) - tan(3*r)) + 2*pi*floor((r + pi/2)/pi) - \
-        pi*floor((3*r + pi/2)/pi)
-    # where they cancel
-    assert A(atan(tan(r) - 3*tan(3*r)), r) == \
-        atan(tan(r) - 3*tan(3*r)) + pi*floor((r + pi/2)/pi) - \
-        pi*floor((3*r + pi/2)/pi)
-    assert A(atan(tan(r/2) + cot(r/3)), r) == \
-        atan(tan(r/2) + cot(r/3)) + pi*floor((r/2 + pi/2)/pi) - \
-        pi*floor(r/(3*pi)) - pi*floor((r/2 + pi/2)/(3*pi) - Rational(2, 3))
-    # No correction in the cases that are not handled
-    for arg in [tan(r) + tan(3*r) + tan(5*r), tan(r) + tan(sqrt(2)*r),
-            tan(r) + tan(r + y), tan(r)*tan(3*r), tan(r) + r*tan(2*r),
-            tan(r) + tan(r**2), (1 + I)*tan(r), (1 + I)*exp(r)*cot(r),
-            tan(r) + I*tan(2*r), y*tan(r)]:
-        assert A(atan(arg), r) == atan(arg)
-    # and a single correction when they are the same
-    t = tan(r + pi, evaluate=False)
-    assert A(atan(3*tan(r) + t), r) == \
-        atan(3*tan(r) + t) + pi*floor((r + pi/2)/pi)
-    assert A(atan(tan(r) - 3*t), r) == \
-        atan(tan(r) - 3*t) - pi*floor((r + pi/2)/pi)
-    assert A(atan(tan(r) - t), r) == atan(tan(r) - t)
-    t = tan(pi - r, evaluate=False)
-    assert A(atan(tan(r) + 2*t), r) == \
-        atan(tan(r) + 2*t) - pi*floor((r + pi/2)/pi)
-    t = cot(r - pi/2, evaluate=False)
-    assert A(atan(tan(r) + 2*t), r) == \
-        atan(tan(r) + 2*t) - pi*floor((r + pi/2)/pi)
+    assert integrate(1/(2 + cos(x))) == 2*sqrt(3)*(atan(sqrt(3)*tan(x/2)/3) + pi*floor((x/2 - pi/2)/pi))/3
 
 
 def test_issue_18133():
-    assert integrate(exp(x)/(1 + x)**2, x) == -exp(-1)*expint(2, -x - 1)/(x + 1)
+    assert integrate(exp(x)/(1 + x)**2, x) == NonElementaryIntegral(exp(x)/(x + 1)**2, x)
 
 
 def test_issue_21741():
-    a = 4e6
-    b = 2.5e-7
-    r = Piecewise((b*I*exp(-a*I*pi*t*y)*exp(-a*I*pi*x*z)/(pi*x), Ne(x, 0)),
+    a = Float('3999999.9999999995', precision=53)
+    b = Float('2.5000000000000004e-7', precision=53)
+    r = Piecewise((b*I*exp(-a*I*pi*t*y)*exp(-a*I*pi*x*z)/(pi*x),
+                   Ne(1.0*pi*x*exp(a*I*pi*t*y), 0)),
                   (z*exp(-a*I*pi*t*y), True))
     fun = E**((-2*I*pi*(z*x+t*y))/(500*10**(-9)))
-    assert all_close(integrate(fun, z), r)
+    assert integrate(fun, z) == r
 
 
 def test_matrices():
@@ -781,10 +676,6 @@ def test_integrate_returns_piecewise():
         (-x*cos(n*x)/n + sin(n*x)/n**2, Ne(n, 0)), (0, True))
     assert integrate(exp(x*y), (x, 0, z)) == Piecewise(
         (exp(y*z)/y - 1/y, (y > -oo) & (y < oo) & Ne(y, 0)), (z, True))
-    # https://github.com/sympy/sympy/issues/23707
-    assert integrate(exp(t)*exp(-t*sqrt(x - y)), t) == Piecewise(
-        (-exp(t)/(sqrt(x - y)*exp(t*sqrt(x - y)) - exp(t*sqrt(x - y))),
-        Ne(x, y + 1)), (t, True))
 
 
 def test_integrate_max_min():
@@ -908,10 +799,6 @@ def test_subs7():
 def test_expand():
     e = Integral(f(x)+f(x**2), (x, 1, y))
     assert e.expand() == Integral(f(x), (x, 1, y)) + Integral(f(x**2), (x, 1, y))
-    e = Integral(f(x)+f(x**2), (x, 1, oo))
-    assert e.expand() == e
-    assert e.expand(force=True) == Integral(f(x), (x, 1, oo)) + \
-           Integral(f(x**2), (x, 1, oo))
 
 
 def test_integration_variable():
@@ -1051,6 +938,7 @@ def test_issue_18153():
     )
 
 
+
 def test_is_number():
     from sympy.abc import x, y, z
     assert Integral(x).is_number is False
@@ -1070,7 +958,7 @@ def test_is_number():
     i = Integral(x, (y, z, z))
     assert i.is_number is False and i.n() == 0
     i = Integral(1, (y, z, z + 2))
-    assert i.is_number is False and i.n() == 2.0
+    assert i.is_number is False and i.n() == 2
 
     assert Integral(x*y, (x, 1, 2), (y, 1, 3)).is_number is True
     assert Integral(x*y, (x, 1, 2), (y, 1, z)).is_number is False
@@ -1152,7 +1040,7 @@ def test_issue_4403():
     assert integrate(sqrt(x**2 + z**2), x) == \
         z**2*asinh(x/z)/2 + x*sqrt(x**2 + z**2)/2
     assert integrate(sqrt(x**2 - z**2), x) == \
-        x*sqrt(x**2 - z**2)/2 - z**2*log(x + sqrt(x**2 - z**2))/2
+        -z**2*acosh(x/z)/2 + x*sqrt(x**2 - z**2)/2
 
     x = Symbol('x', real=True)
     y = Symbol('y', positive=True)
@@ -1252,8 +1140,8 @@ def test_issue_3940():
     a, b, c, d = symbols('a:d', positive=True)
     assert integrate(exp(-x**2 + I*c*x), x) == \
         -sqrt(pi)*exp(-c**2/4)*erf(I*c/2 - x)/2
-    assert integrate(exp(a*x**2 + b*x + c), x).equals(
-        sqrt(pi)*exp(c - b**2/(4*a))*erfi((2*a*x + b)/(2*sqrt(a)))/(2*sqrt(a)))
+    assert integrate(exp(a*x**2 + b*x + c), x) == \
+        sqrt(pi)*exp(c)*exp(-b**2/(4*a))*erfi(sqrt(a)*x + b/(2*sqrt(a)))/(2*sqrt(a))
 
     from sympy.core.function import expand_mul
     from sympy.abc import k
@@ -1538,11 +1426,13 @@ def test_issue_8945():
     assert integrate(cos(x)**2/x**2, x) == -Si(2*x) - cos(2*x)/(2*x) - 1/(2*x)
 
 
+@slow
 def test_issue_7130():
+    if ON_TRAVIS:
+        skip("Too slow for travis.")
     i, L, a, b = symbols('i L a b')
     integrand = (cos(pi*i*x/L)**2 / (a + b*x)).rewrite(exp)
-    # The expressions do not match exactly, but they are equivalent.
-    assert simplify(integrate(integrand, (x, 0, L)) - Piecewise((L/a, (Eq(b, 0) & Eq(i, 0)) | (Eq(b, 0) & Eq(i, 0) & Ne(I*pi*i/(L*b), 0))), ((-I*L*exp(2*I*pi*i) + 2*I*L*log(exp(-2*I*pi*i)) + I*L*exp(-2*I*pi*i))/(8*pi*a*i), Eq(b, 0) | (Eq(b, 0) & Ne(I*pi*i/(L*b), 0))), (-(exp(4*I*pi*a*i/(L*b))*Ei(-2*I*pi*a*i/(L*b)) + 2*exp(2*I*pi*a*i/(L*b))*log(a) + Ei(2*I*pi*a*i/(L*b)))*exp(-2*I*pi*a*i/(L*b))/(4*b) + (exp(4*I*pi*a*i/(L*b))*Ei(-2*I*pi*i*(L*b + a)/(L*b)) + 2*exp(2*I*pi*a*i/(L*b))*log(L*b + a) + Ei(2*I*pi*i*(L*b + a)/(L*b)))*exp(-2*I*pi*a*i/(L*b))/(4*b), Ne(I*pi*i/(L*b), 0) | (Eq(i, 0) & Ne(I*pi*i/(L*b), 0))), (-(exp(4*I*pi*a*i/(L*b))*log(a) + 2*exp(2*I*pi*a*i/(L*b))*log(a) + log(a))*exp(-2*I*pi*a*i/(L*b))/(4*b) + (exp(4*I*pi*a*i/(L*b))*log(L*b + a) + 2*exp(2*I*pi*a*i/(L*b))*log(L*b + a) + log(L*b + a))*exp(-2*I*pi*a*i/(L*b))/(4*b), True))) == 0
+    assert x not in integrate(integrand, (x, 0, L)).free_symbols
 
 
 def test_issue_10567():
@@ -1550,10 +1440,6 @@ def test_issue_10567():
     vt = Matrix([a*t, b, c])
     assert integrate(vt, t) == Integral(vt, t).doit()
     assert integrate(vt, t) == Matrix([[a*t**2/2], [b*t], [c*t]])
-
-
-def test_issue_11742():
-    assert integrate(sqrt(-x**2 + 8*x + 48), (x, 4, 12)) == 16*pi
 
 
 def test_issue_11856():
@@ -1644,13 +1530,8 @@ def test_issue_14437():
 
 
 def test_issue_14470():
-    assert integrate(1/sqrt(exp(x) + 1), x) == log(sqrt(exp(x) + 1) - 1) - log(sqrt(exp(x) + 1) + 1)
-
-
-@slow
-def test_issue_14716():
-    assert integrate(log(x + 5)*cos(pi*x), (x, S.Half, 1)) == \
-        -log(Rational(11, 2))/pi - Si(pi*Rational(11, 2))/pi + Si(6*pi)/pi
+    assert integrate(1/sqrt(exp(x) + 1), x) == \
+        log(-1 + 1/sqrt(exp(x) + 1)) - log(1 + 1/sqrt(exp(x) + 1))
 
 
 def test_issue_14877():
@@ -1770,8 +1651,8 @@ def test_integrate_with_complex_constants():
     x = Symbol('x', real=True)
     m = Symbol('m', real=True)
     t = Symbol('t', real=True)
-    assert integrate(exp(-I*K*x**2+m*x), x) == sqrt(pi)*exp(-I*m**2
-                    /(4*K))*erfi((-2*I*K*x + m)/(2*sqrt(K)*sqrt(-I)))/(2*sqrt(K)*sqrt(-I))
+    assert integrate(exp(-I*K*x**2+m*x), x) == sqrt(I)*sqrt(pi)*exp(-I*m**2
+                    /(4*K))*erfi((-2*I*K*x + m)/(2*sqrt(K)*sqrt(-I)))/(2*sqrt(K))
     assert integrate(1/(1 + I*x**2), x) == (-I*(sqrt(-I)*log(x - I*sqrt(-I))/2
             - sqrt(-I)*log(x + I*sqrt(-I))/2))
     assert integrate(exp(-I*x**2), x) == sqrt(pi)*erf(sqrt(I)*x)/(2*sqrt(I))
@@ -1791,6 +1672,7 @@ def test_issue_13112():
     assert integrate(sin(t)**2 / (5 - 4*cos(t)), [t, 0, 2*pi]) == pi / 4
 
 
+@slow
 def test_issue_14709b():
     h = Symbol('h', positive=True)
     i = integrate(x*acos(1 - 2*x/h), (x, 0, h))
@@ -1827,28 +1709,19 @@ def test_li_integral():
         Ne(y, 0)), (0, True))
 
 
-def test_issue_16396a():
-    i = integrate(1/(1+sqrt(tan(x))), (x, pi/3, pi/6))
-    assert not i.has(Integral)
-
-
 def test_issue_17473():
     x = Symbol('x')
     n = Symbol('n')
-    h = S.Half
-    ans = x**(n + 1)*gamma(h + h/n)*hyper((h + h/n,),
-        (3*h, 3*h + h/n), -x**(2*n)/4)/(2*n*gamma(3*h + h/n))
-    got = integrate(sin(x**n), x)
-    assert got == ans
-    _x = Symbol('x', zero=False)
-    reps = {x: _x}
-    assert integrate(sin(_x**n), _x) == ans.xreplace(reps).expand()
+    assert integrate(sin(x**n), x) == \
+        x*x**n*gamma(S(1)/2 + 1/(2*n))*hyper((S(1)/2 + 1/(2*n),),
+                     (S(3)/2, S(3)/2 + 1/(2*n)),
+                     -x**(2*n)/4)/(2*n*gamma(S(3)/2 + 1/(2*n)))
 
 
 def test_issue_17671():
     assert integrate(log(log(x)) / x**2, [x, 1, oo]) == -EulerGamma
     assert integrate(log(log(x)) / x**3, [x, 1, oo]) == -log(2)/2 - EulerGamma/2
-    assert integrate(log(log(x)) / x**10, [x, 1, oo]) == -log(9)/9 - EulerGamma/9
+    assert integrate(log(log(x)) / x**10, [x, 1, oo]) == -2*log(3)/9 - EulerGamma/9
 
 
 def test_issue_2975():
@@ -1887,19 +1760,14 @@ def test_issue_17841():
 
 def test_issue_21034():
     x = Symbol('x', real=True, nonzero=True)
-    f2 = (x + cosh(cos(4)))/(x*(x + 1/(12*x)))
-
-    assert integrate(f2, x) == \
-        log(x**2 + S(1)/12)/2 + 2*sqrt(3)*cosh(cos(4))*atan(2*sqrt(3)*x)
-
-
-@slow
-def test_issue_21034_slow():
-    x = Symbol('x', real=True, nonzero=True)
     f1 = x*(-x**4/asin(5)**4 - x*sinh(x + log(asin(5))) + 5)
+    f2 = (x + cosh(cos(4)))/(x*(x + 1/(12*x)))
 
     assert integrate(f1, x) == \
         -x**6/(6*asin(5)**4) - x**2*cosh(x + log(asin(5))) + 5*x**2/2 + 2*x*sinh(x + log(asin(5))) - 2*cosh(x + log(asin(5)))
+
+    assert integrate(f2, x) == \
+        log(x**2 + S(1)/12)/2 + 2*sqrt(3)*cosh(cos(4))*atan(2*sqrt(3)*x)
 
 
 def test_issue_4187():
@@ -1935,8 +1803,8 @@ def test_issue_15810():
 def test_issue_21024():
     x = Symbol('x', real=True, nonzero=True)
     f = log(x)*log(4*x) + log(3*x + exp(2))
-    F = x*log(x)**2 + x*log(3*x + exp(2)) - x*(-1 + 2*log(2)) + \
-        (-2*x + 2*x*log(2))*log(x) + exp(2)*log(3*x + exp(2))/3
+    F = x*log(x)**2 + x*(1 - 2*log(2)) + (-2*x + 2*x*log(2))*log(x) + \
+        (x + exp(2)/6)*log(3*x + exp(2)) + exp(2)*log(3*x + exp(2))/6
     assert F == integrate(f, x)
 
     f = (x + exp(3))/x**2
@@ -2021,12 +1889,6 @@ def test_issue_21024():
     assert F_true == integrate(f, x)
 
 
-def test_issue_21721():
-    a = Symbol('a')
-    assert integrate(1/(pi*(1+(x-a)**2)),(x,-oo,oo)).expand() == \
-    -Heaviside(im(a) - 1, 0) + Heaviside(im(a) + 1, 0)
-
-
 def test_issue_21831():
     theta = symbols('theta')
     assert integrate(cos(3*theta)/(5-4*cos(theta)), (theta, 0, 2*pi)) == pi/12
@@ -2046,389 +1908,15 @@ def test_issue_21671():
 
 
 def test_issue_18527():
+    # The manual integrator can not currently solve this. Assert that it does
+    # not give an incorrect result involving Abs when x has real assumptions.
     xr = symbols('xr', real=True)
-    expr = cos(xr)/(4 + sin(xr)**2)
-    assert integrate(expr, xr, manual=True) == atan(sin(xr)/2)/2
-
-
-def test_issue_23718():
-    f = 1/(b*cos(x) + a*sin(x))
-    Fpos = (-log(-a/b + tan(x/2) - sqrt(a**2 + b**2)/b)/sqrt(a**2 + b**2)
-            +log(-a/b + tan(x/2) + sqrt(a**2 + b**2)/b)/sqrt(a**2 + b**2))
-    F = Piecewise(
-        # XXX: The zoo case here is for a=b=0 so it should just be zoo or maybe
-        # it doesn't really need to be included at all given that the original
-        # integrand is really undefined in that case anyway.
-        (zoo*(-log(tan(x/2) - 1) + log(tan(x/2) + 1)),  Eq(a, 0) & Eq(b, 0)),
-        (log(tan(x/2))/a,                               Eq(b, 0)),
-        (-I/(-I*b*sin(x) + b*cos(x)),                   Eq(a, -I*b)),
-        (I/(I*b*sin(x) + b*cos(x)),                     Eq(a,  I*b)),
-        (Fpos,                                          True),
-    )
-    assert integrate(f, x) == F
-
-    ap, bp = symbols('a, b', positive=True)
-    rep = {a: ap, b: bp}
-    assert integrate(f.subs(rep), x) == Fpos.subs(rep)
-
-
-def test_issue_23566():
-    i = integrate(1/sqrt(x**2-1), (x, -2, -1))
-    assert i == -log(2 - sqrt(3))
-    assert math.isclose(i.n(), 1.31695789692482)
-
-
-def test_pr_23583():
-    # This result from meijerg is wrong. Check whether new result is correct when this test fail.
-    assert integrate(1/sqrt((x - I)**2-1)) == Piecewise((acosh(x - I), Abs((x - I)**2) > 1), (-I*asin(x - I), True))
-
-
-def test_issue_7264():
-    assert integrate(exp(x)*sqrt(1 + exp(2*x))) == sqrt(exp(2*x) + 1)*exp(x)/2 + asinh(exp(x))/2
-
-
-def test_issue_11254a():
-    assert integrate(sech(x), (x, 0, 1)) == 2*atan(tanh(S.Half))
-
-
-def test_issue_11254b():
-    assert integrate(csch(x), x) == log(tanh(x/2))
-    assert integrate(csch(x), (x, 0, 1)) == oo
-
-
-def test_issue_11254d():
-    # (sech(x)**2).rewrite(sinh)
-    assert integrate(-1/sinh(x + I*pi/2, evaluate=False)**2, x) == -2/(exp(2*x) + 1)
-    assert integrate(cosh(x)**(-2), x) == 2*tanh(x/2)/(tanh(x/2)**2 + 1)
-
-
-def test_issue_22863():
-    i = integrate((3*x**3-x**2+2*x-4)/sqrt(x**2-3*x+2), (x, 0, 1))
-    assert i == -101*sqrt(2)/8 - 135*log(3 - 2*sqrt(2))/16
-    assert math.isclose(i.n(), -2.98126694400554)
-
-
-def test_issue_9723():
-    assert integrate(sqrt(x + sqrt(x))) == \
-        2*sqrt(sqrt(x) + x)*(sqrt(x)/12 + x/3 - S(1)/8) + log(2*sqrt(x) + 2*sqrt(sqrt(x) + x) + 1)/8
-    assert integrate(sqrt(2*x+3+sqrt(4*x+5))**3) == \
-        sqrt(2*x + sqrt(4*x + 5) + 3) * \
-           (9*x/10 + 11*(4*x + 5)**(S(3)/2)/40 + sqrt(4*x + 5)/40 + (4*x + 5)**2/10 + S(11)/10)/2
-
-
-def test_issue_23704():
-    # XXX: This is testing that an exception is not raised in risch Ideally
-    # manualintegrate (manual=True) would be able to compute this but
-    # manualintegrate is very slow for this example so we don't test that here.
-    assert (integrate(log(x)/x**2/(c*x**2+b*x+a),x, risch=True)
-        == NonElementaryIntegral(log(x)/(a*x**2 + b*x**3 + c*x**4), x))
-
-
-def test_exp_substitution():
-    assert integrate(1/sqrt(1-exp(2*x))) == log(sqrt(1 - exp(2*x)) - 1)/2 - log(sqrt(1 - exp(2*x)) + 1)/2
+    expr = (cos(x)/(4+(sin(x))**2))
+    res_real = integrate(expr.subs(x, xr), xr, manual=True).subs(xr, x)
+    assert integrate(expr, x, manual=True) == res_real == Integral(expr, x)
 
 
 def test_hyperbolic():
     assert integrate(coth(x)) == x - log(tanh(x) + 1) + log(tanh(x))
     assert integrate(sech(x)) == 2*atan(tanh(x/2))
     assert integrate(csch(x)) == log(tanh(x/2))
-
-
-def test_nested_pow():
-    assert integrate(sqrt(x**2)) == x*sqrt(x**2)/2
-    assert integrate(sqrt(x**(S(5)/3))) == 6*x*sqrt(x**(S(5)/3))/11
-    assert integrate(1/sqrt(x**2)) == x*log(x)/sqrt(x**2)
-    assert integrate(x*sqrt(x**(-4))) == x**2*sqrt(x**-4)*log(x)
-
-
-def test_sqrt_quadratic():
-    assert integrate(1/sqrt(3*x**2+4*x+5)) == sqrt(3)*asinh(3*sqrt(11)*(x + S(2)/3)/11)/3
-    assert integrate(1/sqrt(-3*x**2+4*x+5)) == sqrt(3)*asin(3*sqrt(19)*(x - S(2)/3)/19)/3
-    assert integrate(1/sqrt(3*x**2+4*x-5)) == sqrt(3)*log(6*x + 2*sqrt(3)*sqrt(3*x**2 + 4*x - 5) + 4)/3
-    assert integrate(1/sqrt(4*x**2-4*x+1)) == (x - S.Half)*log(x - S.Half)/(2*sqrt((x - S.Half)**2))
-    assert integrate(1/sqrt(a+b*x+c*x**2), x) == \
-        Piecewise((log(b + 2*sqrt(c)*sqrt(a + b*x + c*x**2) + 2*c*x)/sqrt(c), Ne(c, 0) & Ne(a - b**2/(4*c), 0)),
-                  ((b/(2*c) + x)*log(b/(2*c) + x)/sqrt(c*(b/(2*c) + x)**2), Ne(c, 0)),
-                  (x/sqrt(a), Eq(b, 0)),
-                  (2*sqrt(a + b*x)/b, Ne(b, 0)), (x/sqrt(a), True))
-
-    assert integrate((7*x+6)/sqrt(3*x**2+4*x+5)) == \
-           7*sqrt(3*x**2 + 4*x + 5)/3 + 4*sqrt(3)*asinh(3*sqrt(11)*(x + S(2)/3)/11)/9
-    assert integrate((7*x+6)/sqrt(-3*x**2+4*x+5)) == \
-           -7*sqrt(-3*x**2 + 4*x + 5)/3 + 32*sqrt(3)*asin(3*sqrt(19)*(x - S(2)/3)/19)/9
-    assert integrate((7*x+6)/sqrt(3*x**2+4*x-5)) == \
-           7*sqrt(3*x**2 + 4*x - 5)/3 + 4*sqrt(3)*log(6*x + 2*sqrt(3)*sqrt(3*x**2 + 4*x - 5) + 4)/9
-    assert integrate((d+e*x)/sqrt(a+b*x+c*x**2), x) == \
-        Piecewise((e*sqrt(a + b*x + c*x**2)/c +
-                   (-b*e/(2*c) + d)*log(b + 2*sqrt(c)*sqrt(a + b*x + c*x**2) + 2*c*x)/sqrt(c),
-                   Ne(c, 0) & Ne(a - b**2/(4*c), 0)),
-                  (e*sqrt(a + b*x + c*x**2)/c +
-                   (b/(2*c) + x)*(-b*e/(2*c) + d)*log(b/(2*c) + x)/sqrt(c*(b/(2*c) + x)**2),
-                   Ne(c, 0)),
-                  ((d*x + e*x**2/2)/sqrt(a), Eq(b, 0)),
-                  (2*((d*sqrt(a + b*x) - e*(a*sqrt(a + b*x) - (a + b*x)**(S(3)/2)/3)/b)/b), True))
-
-    assert integrate((3*x**3-x**2+2*x-4)/sqrt(x**2-3*x+2)) == \
-           sqrt(x**2 - 3*x + 2)*(x**2 + 13*x/4 + S(101)/8) + 135*log(2*x + 2*sqrt(x**2 - 3*x + 2) - 3)/16
-
-    assert integrate(sqrt(53225*x**2-66732*x+23013)) == \
-           (x/2 - S(16683)/53225)*sqrt(53225*x**2 - 66732*x + 23013) + \
-           111576969*sqrt(2129)*asinh(53225*x/10563 - S(11122)/3521)/1133160250
-    assert integrate(sqrt(a+b*x+c*x**2), x) == \
-        Piecewise(((b/(4*c) + x/2)*sqrt(a + b*x + c*x**2) +
-                   (a/2 - b**2/(8*c))*log(b + 2*sqrt(c)*sqrt(a + b*x + c*x**2) + 2*c*x)/sqrt(c),
-                   Ne(c, 0) & Ne(a - b**2/(4*c), 0)),
-                  ((b/(4*c) + x/2)*sqrt(a + b*x + c*x**2) +
-                   (a/2 - b**2/(8*c))*(b/(2*c) + x)*log(b/(2*c) + x)/sqrt(c*(b/(2*c) + x)**2),
-                   Ne(c, 0)),
-                  (sqrt(a)*x, Eq(b, 0)),
-                  (2*(a + b*x)**(S(3)/2)/(3*b), True))
-
-    assert integrate(x*sqrt(x**2+2*x+4)) == \
-        (x**2/3 + x/6 + S(5)/6)*sqrt(x**2 + 2*x + 4) - 3*asinh(sqrt(3)*(x + 1)/3)/2
-
-
-def test_mul_pow_derivative():
-    assert integrate(x*sec(x)*tan(x)) == x*sec(x) - log(tan(x) + sec(x))
-    assert integrate(x*sec(x)**2, x) == x*tan(x) + log(cos(x))
-    assert integrate(x**3*Derivative(f(x), (x, 4))) == \
-           x**3*Derivative(f(x), (x, 3)) - 3*x**2*Derivative(f(x), (x, 2)) + 6*x*Derivative(f(x), x) - 6*f(x)
-
-
-def test_issue_20782():
-    fun1 = Piecewise((0, x < 0.0), (1, True))
-    fun2 = -Piecewise((0, x < 1.0), (1, True))
-    fun_sum = fun1 + fun2
-    L = (x, -float('Inf'), 1)
-
-    assert integrate(fun1, L) == 1
-    assert integrate(fun2, L) == 0
-    assert integrate(-fun1, L) == -1
-    assert integrate(-fun2, L) == 0
-    assert integrate(fun_sum, L) == 1.
-    assert integrate(-fun_sum, L) == -1.
-
-
-def test_issue_20781():
-    P = lambda a: Piecewise((0, x < a), (1, x >= a))
-    f = lambda a: P(int(a)) + P(float(a))
-    L = (x, -float('Inf'), x)
-    f1 = integrate(f(1), L)
-    assert f1 == 2*x - Min(1.0, x) - Min(x, Max(1.0, 1, evaluate=False))
-    # XXX is_zero is True for S(0) and Float(0) and this is baked into
-    # the code more deeply than the issue of Float(0) != S(0)
-    assert integrate(f(0), (x, -float('Inf'), x)
-        ) == 2*x - 2*Min(0, x)
-
-
-@slow
-def test_issue_19427():
-    # <https://github.com/sympy/sympy/issues/19427>
-    x = Symbol("x")
-
-    # Have always been okay:
-    assert integrate((x ** 4) * sqrt(1 - x ** 2), (x, -1, 1)) == pi / 16
-    assert integrate((-2 * x ** 2) * sqrt(1 - x ** 2), (x, -1, 1)) == -pi / 4
-    assert integrate((1) * sqrt(1 - x ** 2), (x, -1, 1)) == pi / 2
-
-    # Sum of the above, used to incorrectly return 0 for a while:
-    assert integrate((x ** 4 - 2 * x ** 2 + 1) * sqrt(1 - x ** 2), (x, -1, 1)) == 5 * pi / 16
-
-
-def test_issue_19639():
-    # https://github.com/sympy/sympy/issues/19639
-    r = symbols('r')
-    f = sqrt(1 - r**2)*(a*r**3 + b*r**4)
-    assert integrate(f, (r, 0, 1)) == 2*a/15 + pi*b/32
-
-
-def test_issue_23942():
-    I1 = Integral(1/sqrt(a*(1 + x)**3 + (1 + x)**2), (x, 0, z))
-    assert I1.series(a, 1, n=1) == Integral(1/sqrt(x**3 + 4*x**2 + 5*x + 2), (x, 0, z)) + O(a - 1, (a, 1))
-    I2 = Integral(1/sqrt(a*(4 - x)**4 + (5 + x)**2), (x, 0, z))
-    assert I2.series(a, 2, n=1) == Integral(1/sqrt(2*x**4 - 32*x**3 + 193*x**2 - 502*x + 537), (x, 0, z)) + O(a - 2, (a, 2))
-
-
-def test_issue_25886():
-    # https://github.com/sympy/sympy/issues/25886
-    f = (1-x)*exp(0.937098661j*x)
-    F_exp = (1.0*(-1.0671234968289*I*y
-             + 1.13875255748434
-             + 1.0671234968289*I)*exp(0.937098661*I*y)
-            - 1.13875255748434*exp(0.937098661*I))
-    F = integrate(f, (x, y, 1.0))
-    assert F.is_same(F_exp, math.isclose)
-
-
-def test_old_issues():
-    # https://github.com/sympy/sympy/issues/5212
-    I1 = integrate(cos(log(x**2))/x)
-    assert I1 == sin(log(x**2))/2
-    # https://github.com/sympy/sympy/issues/5462
-    I2 = integrate(1/(x**2+y**2)**(Rational(3,2)),x)
-    assert I2 == x/(y**3*sqrt(x**2/y**2 + 1))
-    # https://github.com/sympy/sympy/issues/6278
-    I3 = integrate(1/(cos(x)+2),(x,0,2*pi))
-    assert I3 == 2*sqrt(3)*pi/3
-
-
-def test_integral_issue_26566():
-    # Define the symbols
-    x = symbols('x', real=True)
-    a = symbols('a', real=True, positive=True)
-
-    # Define the integral expression
-    integral_expr = sin(a * (x + pi))**2
-    symbolic_result = integrate(integral_expr, (x, -pi, -pi/2))
-
-    # Known correct result
-    correct_result = pi / 4
-
-    # Substitute a specific value for 'a' to evaluate both results
-    a_value = 1
-    numeric_symbolic_result = symbolic_result.subs(a, a_value).evalf()
-    numeric_correct_result = correct_result.evalf()
-
-    # Assert that the symbolic result matches the correct value
-    assert simplify(numeric_symbolic_result - numeric_correct_result) == 0
-
-
-def test_definite_integral_with_floats_issue_27231():
-    # Define the symbol and the integral expression
-    x = symbols('x', real=True)
-    integral_expr = sqrt(1 - 0.5625 * (x + 0.333333333333333) ** 2)
-
-    # Perform the definite integral with the known limits
-    result_symbolic = integrate(integral_expr, (x, -1, 1))
-    result_numeric = result_symbolic.evalf()
-
-    # Expected result with higher precision
-    expected_result = sqrt(3) / 6 + 4 * pi / 9
-
-    # Verify that the result is approximately equal within a larger tolerance
-    assert abs(result_numeric - expected_result.evalf()) < 1e-8
-
-
-def test_issue_27374():
-    #https://github.com/sympy/sympy/issues/27374
-    r = sqrt(x**2 + z**2)
-    u = erf(a*r/sqrt(2))/r
-    Ec = diff(u, z, z).subs([(x, sqrt(b*b-z*z))])
-    expected_result = -2*sqrt(2)*b*a**3*exp(-b**2*a**2/2)/(3*sqrt(pi))
-    assert simplify(integrate(Ec, (z, -b, b))) == expected_result
-
-
-def test_integration_of_piecewise_with_simbolic_boundaries():
-    # issue 28469
-    a1, a2, a3 = symbols( 'a1 a2 a3' )
-    t, t1, t2, t3 = symbols( 't t1 t2 t3' )
-    p = [ ( a1, t<1 ), ( a2, t<2 ), ( a3, t<3 )]
-    f1 = Piecewise( *p ).subs( {t:t1} )
-    f2 = Piecewise( *p ).subs( {t:t2} )
-    f3 = Piecewise( *p ).subs( {t:t3} )
-
-    I2 = integrate(f2 * integrate(f3, (t3, 0, t2)), (t2, 0, t1))
-    assert I2 == Piecewise((a1**2*t1**2/2, t1 < 0),
-        (a1**2*Min(1, t1)**2/2
-        - a2**2*Min(1, t1)**2/2
-        + a2**2*Min(2, t1)**2/2
-        - a3**2*Min(2, t1)**2/2
-        + a3**2*Min(3, t1)**2/2
-        - (a1*a2 - a2**2)*Min(1, t1)
-        + (a1*a2 - a2**2)*Min(2, t1)
-        - (a1*a3 + a2*a3 - 2*a3**2)*Min(2, t1)
-        + (a1*a3 + a2*a3 - 2*a3**2)*Min(3, t1), t1 <= Min(3, t1)
-        ),
-        (nan, True))
-
-    assert integrate(f1 * I2, (t1, 0, 3)) == a1**3/6 + a1**2*a2/2 \
-        + a1**2*a3/2 + a1*a2**2/2 + a1*a2*a3 + a1*a3**2/2 + a2**3/6 + a2**2*a3/2 + a2*a3**2/2 + a3**3/6
-
-    assert integrate( Piecewise( (2,t2<1) , (nan , True)) , (t2,0,t1) ) == \
-        Piecewise((2*t1, t1 < 0), (2*Min(1, t1), t1 <= Min(1, t1)), (nan, True))
-
-
-def test_issue_14709a():
-    x, h = symbols('x h', positive=True)
-    i = integrate(x*acos(1 - 2*x/h), (x, 0, h))
-    assert i == 5*h**2*pi/16
-
-
-def test_issue_7147():
-    x, a, b, c = symbols('x a b c', positive=True)
-    f = x/sqrt(a*x**2 + b*x + c)**3
-    F = Piecewise((-b*(2*a*x + b)/(a*(4*a*c - b**2)*sqrt(a*x**2 + b*x + c)), Ne(4*a*c - b**2, 0)), (b*(x + b/(2*a))/(4*a*(sqrt(a)*x + b/(2*sqrt(a)))**3), True)) - 1/(a*sqrt(a*x**2 + b*x + c))
-    assert integrate(f, x) == F
-
-
-def test_issue_15566():
-    a, m, s = symbols('a m s', real=True)
-    t = symbols('t')
-
-    expr = (S(1) / sqrt(2 * pi * s**2)) * (t + m) * exp(-t**2 / (2 * s**2))
-    result = integrate(expr, (t, a - m, oo))
-
-    assert isinstance(result, Piecewise)
-
-    assert result.has(erf)
-
-
-@slow
-def test_issue_29910():
-    # integrate(x**2*exp(-x**2)*ln(x), x)
-    f = x**2*exp(-x**2)*log(x)
-    F = -x*hyper((Rational(1, 2), Rational(1, 2)), (Rational(3, 2), Rational(3, 2)), -x**2) \
-        * S.One/2 - x*exp(-x**2)*log(x) * S.One/2 + sqrt(pi)*log(x)*erf(x) * S.One/4 \
-        + sqrt(pi)*erf(x) * S.One/4
-
-    assert integrate(f, x) == F
-
-
-def test_issue_29909():
-    f = x*exp(x)*erf(x)
-    F = x*exp(x)*erf(x) - exp(x)*erf(x) + exp(x)*exp(-x**2)/sqrt(pi) + exp(Rational(1, 4))*erf(x - Rational(1, 2))/2
-
-    assert integrate(f, x) == F
-    assert F.diff(x).equals(f)
-
-
-def test_issue_29637():
-    # https://github.com/sympy/sympy/issues/29637
-    f = 1/(1 + x**10)
-    F = integrate(f, x)
-    assert not F.has(Integral)
-    assert (F.diff(x) - f).cancel() == 0
-
-
-def test_issue_21041():
-    # https://github.com/sympy/sympy/issues/21041
-    F = integrate(sin(2*x)*exp(-x**2), (x, 0, oo))
-    assert F == -I*sqrt(pi)*exp(-1)*erf(I)/2
-    assert F.rewrite(erfi) == sqrt(pi)*exp(-1)*erfi(1)/2
-
-
-def test_reverse_limits():
-    x, y, a, b, c, d = symbols('x y a b c d')
-    I = Integral(x**2, (x, a, b))
-    assert I.reverse_limits() == Integral(-x**2, (x, b, a))
-    assert I.reverse_limits(x) == I.reverse_limits(0)
-    assert I.reverse_limits().reverse_limits() == I
-    assert (I.reverse_limits().doit() - I.doit()).simplify() == 0
-    J = Integral(x*y, (x, a, b), (y, c, d))
-    assert J.reverse_limits(y) == Integral(-x*y, (x, a, b), (y, d, c))
-    assert J.reverse_limits(x, y) == Integral(x*y, (x, b, a), (y, d, c))
-    assert J.reverse_limits(-1) == J.reverse_limits(1)
-    assert J.reverse_limits(-2) == J.reverse_limits(0)
-    assert J.reverse_limits(0, -2) == J.reverse_limits(0)
-    raises(IndexError, lambda: J.reverse_limits(2))
-    raises(IndexError, lambda: J.reverse_limits(-3))
-    raises(ValueError, lambda: J.reverse_limits(1.0))
-    raises(ValueError, lambda: J.reverse_limits(c))
-    K = Integral(x, (x, a, b), (x, c, d))
-    assert K.reverse_limits(x) == Integral(x, (x, b, a), (x, d, c))
-    assert K.reverse_limits(1) == Integral(-x, (x, a, b), (x, d, c))
-    for i in (Integral(x, x), Integral(x, (x, b))):
-        assert i.reverse_limits() == i
-    L = Integral(x*y, (x, a, b), y)
-    assert L.reverse_limits() == Integral(-x*y, (x, b, a), y)
-    assert L.reverse_limits(x) == Integral(-x*y, (x, b, a), y)

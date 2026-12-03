@@ -1,4 +1,4 @@
-.. _booleans-guide:
+.. _booleans:
 
 =============================
  Symbolic and fuzzy booleans

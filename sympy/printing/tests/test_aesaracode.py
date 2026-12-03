@@ -6,15 +6,11 @@ keyword argument each time, this module uses the aesara_code_ and
 aesara_function_ functions defined below which default to using a new, empty
 cache instead.
 """
-from __future__ import annotations
 
 import logging
 
 from sympy.external import import_module
-from sympy.testing.pytest import raises, SKIP, warns_deprecated_sympy
-
-from sympy.utilities.exceptions import ignore_warnings
-
+from sympy.testing.pytest import raises, SKIP
 
 aesaralogger = logging.getLogger('aesara.configdefaults')
 aesaralogger.setLevel(logging.CRITICAL)
@@ -25,13 +21,11 @@ aesaralogger.setLevel(logging.WARNING)
 if aesara:
     import numpy as np
     aet = aesara.tensor
-    from aesara.scalar.basic import ScalarType
+    from aesara.scalar.basic import Scalar
     from aesara.graph.basic import Variable
     from aesara.tensor.var import TensorVariable
     from aesara.tensor.elemwise import Elemwise, DimShuffle
     from aesara.tensor.math import Dot
-
-    from sympy.printing.aesaracode import true_divide
 
     xt, yt, zt = [aet.scalar(name, 'floatX') for name in 'xyz']
     Xt, Yt, Zt = [aet.tensor('floatX', (False, False), name=n) for n in 'XYZ']
@@ -57,14 +51,12 @@ f_t = sy.Function('f')(t)
 def aesara_code_(expr, **kwargs):
     """ Wrapper for aesara_code that uses a new, empty cache by default. """
     kwargs.setdefault('cache', {})
-    with warns_deprecated_sympy():
-        return aesara_code(expr, **kwargs)
+    return aesara_code(expr, **kwargs)
 
 def aesara_function_(inputs, outputs, **kwargs):
     """ Wrapper for aesara_function that uses a new, empty cache by default. """
     kwargs.setdefault('cache', {})
-    with warns_deprecated_sympy():
-        return aesara_function(inputs, outputs, **kwargs)
+    return aesara_function(inputs, outputs, **kwargs)
 
 
 def fgraph_of(*exprs):
@@ -98,7 +90,7 @@ def aesara_simplify(fgraph):
     """
     mode = aesara.compile.get_default_mode().excluding("fusion")
     fgraph = fgraph.clone()
-    mode.optimizer.rewrite(fgraph)
+    mode.optimizer.optimize(fgraph)
     return fgraph
 
 
@@ -269,8 +261,8 @@ def test_MatAdd():
 
 
 def test_Rationals():
-    assert theq(aesara_code_(sy.Integer(2) / 3), true_divide(2, 3))
-    assert theq(aesara_code_(S.Half), true_divide(1, 2))
+    assert theq(aesara_code_(sy.Integer(2) / 3), aet.true_div(2, 3))
+    assert theq(aesara_code_(S.Half), aet.true_div(1, 2))
 
 def test_Integers():
     assert aesara_code_(sy.Integer(3)) == 3
@@ -280,10 +272,9 @@ def test_factorial():
     assert aesara_code_(sy.factorial(n))
 
 def test_Derivative():
-    with ignore_warnings(UserWarning):
-        simp = lambda expr: aesara_simplify(fgraph_of(expr))
-        assert theq(simp(aesara_code_(sy.Derivative(sy.sin(x), x, evaluate=False))),
-                    simp(aesara.grad(aet.sin(xt), xt)))
+    simp = lambda expr: aesara_simplify(fgraph_of(expr))
+    assert theq(simp(aesara_code_(sy.Derivative(sy.sin(x), x, evaluate=False))),
+                simp(aesara.grad(aet.sin(xt), xt)))
 
 
 def test_aesara_function_simple():
@@ -416,6 +407,8 @@ def test_slice():
     assert theq_slice(aesara_code_(slice(1, x, 3), dtypes=dtypes), slice(1, xt, 3))
 
 def test_MatrixSlice():
+    from aesara.graph.basic import Constant
+
     cache = {}
 
     n = sy.Symbol('n', integer=True)
@@ -424,12 +417,12 @@ def test_MatrixSlice():
     Y = X[1:2:3, 4:5:6]
     Yt = aesara_code_(Y, cache=cache)
 
-    s = ScalarType('int64')
+    s = Scalar('int64')
     assert tuple(Yt.owner.op.idx_list) == (slice(s, s, s), slice(s, s, s))
     assert Yt.owner.inputs[0] == aesara_code_(X, cache=cache)
     # == doesn't work in Aesara like it does in SymPy. You have to use
     # equals.
-    assert all(Yt.owner.inputs[i].data == i for i in range(1, 7))
+    assert all(Yt.owner.inputs[i].equals(Constant(s, i)) for i in range(1, 7))
 
     k = sy.Symbol('k')
     aesara_code_(k, dtypes={k: 'int32'})
@@ -518,9 +511,8 @@ def test_global_cache():
         global_cache.clear()
 
         for s in [x, X, f_t]:
-            with warns_deprecated_sympy():
-                st = aesara_code(s)
-                assert aesara_code(s) is st
+            st = aesara_code(s)
+            assert aesara_code(s) is st
 
     finally:
         # Restore global cache
@@ -547,8 +539,7 @@ def test_cache_types_distinct():
 
     # Check retrieving
     for s, st in printed.items():
-        with warns_deprecated_sympy():
-            assert aesara_code(s, cache=cache) is st
+        assert aesara_code(s, cache=cache) is st
 
 def test_symbols_are_created_once():
     """
@@ -617,18 +608,14 @@ def test_Relationals():
 
 
 def test_complexfunctions():
-    dtypes = {x:'complex128', y:'complex128'}
-    with warns_deprecated_sympy():
-        xt, yt = aesara_code(x, dtypes=dtypes), aesara_code(y, dtypes=dtypes)
+    xt, yt = aesara_code(x, dtypes={x:'complex128'}), aesara_code(y, dtypes={y: 'complex128'})
     from sympy.functions.elementary.complexes import conjugate
     from aesara.tensor import as_tensor_variable as atv
     from aesara.tensor import complex as cplx
-    with warns_deprecated_sympy():
-        assert theq(aesara_code(y*conjugate(x), dtypes=dtypes), yt*(xt.conj()))
-        assert theq(aesara_code((1+2j)*x), xt*(atv(1.0)+atv(2.0)*cplx(0,1)))
+    assert theq(aesara_code(y*conjugate(x)), yt*(xt.conj()))
+    assert theq(aesara_code((1+2j)*x), xt*(atv(1.0)+atv(2.0)*cplx(0,1)))
 
 
 def test_constantfunctions():
-    with warns_deprecated_sympy():
-        tf = aesara_function([],[1+1j])
+    tf = aesara_function([],[1+1j])
     assert(tf()==1+1j)

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.combinatorics.group_constructs import DirectProduct
 from sympy.combinatorics.perm_groups import PermutationGroup
 from sympy.combinatorics.permutations import Permutation
@@ -36,7 +35,7 @@ def AbelianGroup(*cyclic_orders):
     References
     ==========
 
-    .. [1] https://groupprops.subwiki.org/wiki/Structure_theorem_for_finitely_generated_abelian_groups
+    .. [1] http://groupprops.subwiki.org/wiki/Structure_theorem_for_finitely_generated_abelian_groups
 
     """
     groups = []
@@ -92,38 +91,26 @@ def AlternatingGroup(n):
 
     """
     # small cases are special
-    if n == 1:
-        G = PermutationGroup([Permutation([0])])
-    elif n == 2:
-        G = PermutationGroup([Permutation([0,1])])
+    if n in (1, 2):
+        return PermutationGroup([Permutation([0])])
 
+    a = list(range(n))
+    a[0], a[1], a[2] = a[1], a[2], a[0]
+    gen1 = a
+    if n % 2:
+        a = list(range(1, n))
+        a.append(0)
+        gen2 = a
     else:
-        a = list(range(n))
-        a[0], a[1], a[2] = a[1], a[2], a[0]
-        gen1 = a
-        if n % 2:
-            a = list(range(1, n))
-            a.append(0)
-            gen2 = a
-        else:
-            a = list(range(2, n))
-            a.append(1)
-            a.insert(0, 0)
-            gen2 = a
-        gens = [gen1, gen2]
-        if gen1 == gen2:
-            gens = gens[:1]
-        G = PermutationGroup([_af_new(a) for a in gens], dups=False)
+        a = list(range(2, n))
+        a.append(1)
+        a.insert(0, 0)
+        gen2 = a
+    gens = [gen1, gen2]
+    if gen1 == gen2:
+        gens = gens[:1]
+    G = PermutationGroup([_af_new(a) for a in gens], dups=False)
 
-    set_alternating_group_properties(G, n, n)
-    G._is_alt = True
-    return G
-
-
-def set_alternating_group_properties(G, n, degree):
-    """Set known properties of an alternating group. """
-    if n < 3:
-        G._order = 1
     if n < 4:
         G._is_abelian = True
         G._is_nilpotent = True
@@ -134,12 +121,10 @@ def set_alternating_group_properties(G, n, degree):
         G._is_solvable = True
     else:
         G._is_solvable = False
-    G._degree = degree
-    if n == 2:
-        G._is_transitive = False
-    else:
-        G._is_transitive = True
-    G._is_dihedral = False
+    G._degree = n
+    G._is_transitive = True
+    G._is_alt = True
+    return G
 
 
 def CyclicGroup(n):
@@ -183,7 +168,6 @@ def CyclicGroup(n):
     G._degree = n
     G._is_transitive = True
     G._order = n
-    G._is_dihedral = (n == 2)
     return G
 
 
@@ -246,7 +230,6 @@ def DihedralGroup(n):
         G._is_nilpotent = True
     else:
         G._is_nilpotent = False
-    G._is_dihedral = True
     G._is_abelian = False
     G._is_solvable = True
     G._degree = n
@@ -306,13 +289,6 @@ def SymmetricGroup(n):
         a[0], a[1] = a[1], a[0]
         gen2 = _af_new(a)
         G = PermutationGroup([gen1, gen2])
-    set_symmetric_group_properties(G, n, n)
-    G._is_sym = True
-    return G
-
-
-def set_symmetric_group_properties(G, n, degree):
-    """Set known properties of a symmetric group. """
     if n < 3:
         G._is_abelian = True
         G._is_nilpotent = True
@@ -323,9 +299,10 @@ def set_symmetric_group_properties(G, n, degree):
         G._is_solvable = True
     else:
         G._is_solvable = False
-    G._degree = degree
+    G._degree = n
     G._is_transitive = True
-    G._is_dihedral = (n in [2, 3])  # cf Landau's func and Stirling's approx
+    G._is_sym = True
+    return G
 
 
 def RubikGroup(n):

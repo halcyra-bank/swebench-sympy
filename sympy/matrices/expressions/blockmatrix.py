@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.assumptions.ask import (Q, ask)
 from sympy.core import Basic, Add, Mul, S
 from sympy.core.sympify import _sympify
@@ -9,7 +8,7 @@ from sympy.utilities.iterables import is_sequence, sift
 from sympy.utilities.misc import filldedent
 
 from sympy.matrices import Matrix, ShapeError
-from sympy.matrices.exceptions import NonInvertibleMatrixError
+from sympy.matrices.common import NonInvertibleMatrixError
 from sympy.matrices.expressions.determinant import det, Determinant
 from sympy.matrices.expressions.inverse import Inverse
 from sympy.matrices.expressions.matadd import MatAdd
@@ -76,7 +75,7 @@ class BlockMatrix(MatrixExpr):
 
     See Also
     ========
-    sympy.matrices.matrixbase.MatrixBase.irregular
+    sympy.matrices.matrices.MatrixBase.irregular
     """
     def __new__(cls, *args, **kwargs):
         from sympy.matrices.immutable import ImmutableDenseMatrix
@@ -111,7 +110,7 @@ class BlockMatrix(MatrixExpr):
             if not ok:
                 # same total cols in each row
                 ok = len({
-                    sum(i.cols for i in r) for r in rows}) == 1
+                    sum([i.cols for i in r]) for r in rows}) == 1
                 if blocky and ok:
                     raise ValueError(filldedent('''
                         Although this matrix is comprised of blocks,
@@ -186,20 +185,12 @@ class BlockMatrix(MatrixExpr):
         M = M.transpose()
         return BlockMatrix(M)
 
-    def _eval_adjoint(self):
-        return BlockMatrix(
-            Matrix(self.blockshape[0], self.blockshape[1], self.blocks).adjoint()
-        )
-
-    def _eval_conjugate(self):
-        return BlockMatrix(
-            Matrix(self.blockshape[0], self.blockshape[1], self.blocks).conjugate()
-        )
-
     def _eval_trace(self):
         if self.rowblocksizes == self.colblocksizes:
-            blocks = [self.blocks[i, i] for i in range(self.blockshape[0])]
-            return Add(*[trace(block) for block in blocks])
+            return Add(*[trace(self.blocks[i, i])
+                        for i in range(self.blockshape[0])])
+        raise NotImplementedError(
+            "Can't perform trace of irregular blockshape")
 
     def _eval_determinant(self):
         if self.blockshape == (1, 1):
@@ -213,17 +204,14 @@ class BlockMatrix(MatrixExpr):
                 return det(D)*det(A - B*D.I*C)
         return Determinant(self)
 
-    def _eval_as_real_imag(self):
+    def as_real_imag(self):
         real_matrices = [re(matrix) for matrix in self.blocks]
         real_matrices = Matrix(self.blockshape[0], self.blockshape[1], real_matrices)
 
         im_matrices = [im(matrix) for matrix in self.blocks]
         im_matrices = Matrix(self.blockshape[0], self.blockshape[1], im_matrices)
 
-        return (BlockMatrix(real_matrices), BlockMatrix(im_matrices))
-
-    def _eval_derivative(self, x):
-        return BlockMatrix(self.blocks.diff(x))
+        return (real_matrices, im_matrices)
 
     def transpose(self):
         """Return transpose of matrix.
@@ -277,7 +265,7 @@ class BlockMatrix(MatrixExpr):
         The default Schur Complement is evaluated with "A"
 
         >>> X.schur()
-        D - C*A**(-1)*B
+        -C*A**(-1)*B + D
         >>> X.schur('D')
         A - B*D**(-1)*C
 
@@ -289,7 +277,7 @@ class BlockMatrix(MatrixExpr):
         >>> X.schur('B', generalized=True)
         C - D*(B.T*B)**(-1)*B.T*A
         >>> X.schur('C', generalized=True)
-        B - A*(C.T*C)**(-1)*C.T*D
+        -A*(C.T*C)**(-1)*C.T*D + B
 
         Returns
         =======
@@ -314,7 +302,7 @@ class BlockMatrix(MatrixExpr):
         See Also
         ========
 
-        sympy.matrices.matrixbase.MatrixBase.pinv
+        sympy.matrices.matrices.MatrixBase.pinv
         """
 
         if self.blockshape == (2, 2):
@@ -504,13 +492,13 @@ class BlockMatrix(MatrixExpr):
             [[A, B],
              [C, D]] = self.blocks.tolist()
             try:
-                A = A**S.Half
+                A = A**0.5
                 AI = A.I
             except NonInvertibleMatrixError:
                 raise NonInvertibleMatrixError('Block LU decomposition cannot be calculated when\
                     "A" is singular')
             Z = ZeroMatrix(*B.shape)
-            Q = self.schur()**S.Half
+            Q = self.schur()**0.5
             L = BlockMatrix([[A, Z], [C*AI, Q]])
             U = BlockMatrix([[A, AI*B],[Z.T, Q]])
             return L, U
@@ -590,13 +578,7 @@ class BlockDiagMatrix(BlockMatrix):
     sympy.matrices.dense.diag
     """
     def __new__(cls, *mats):
-        mats = [_sympify(m) for m in mats]
-        for mat in mats:
-            if not isinstance(mat, MatrixExpr):
-                raise ValueError(
-                    f"BlockDiagMatrix requires matrix-like objects. "
-                    f"Got {type(mat).__name__} with value {mat}")
-        return Basic.__new__(BlockDiagMatrix, *mats)
+        return Basic.__new__(BlockDiagMatrix, *[_sympify(m) for m in mats])
 
     @property
     def diag(self):
@@ -800,8 +782,8 @@ def bc_dist(expr):
 
 def bc_matmul(expr):
     if isinstance(expr, MatPow):
-        if expr.args[1].is_Integer and expr.args[1] > 0:
-            factor, matrices = 1, [expr.args[0]]*expr.args[1]
+        if expr.args[1].is_Integer:
+            factor, matrices = (1, [expr.args[0]]*expr.args[1])
         else:
             return expr
     else:
@@ -830,7 +812,7 @@ def bc_transpose(expr):
 
 def bc_inverse(expr):
     if isinstance(expr.arg, BlockDiagMatrix):
-        return expr.arg.inverse()
+        return expr.inverse()
 
     expr2 = blockinverse_1x1(expr)
     if expr != expr2:
@@ -851,7 +833,7 @@ def blockinverse_2x2(expr):
          [C, D]] = expr.arg.blocks.tolist()
 
         formula = _choose_2x2_inversion_formula(A, B, C, D)
-        if formula != None:  # noqa: E711
+        if formula != None:
             MI = expr.arg.schur(formula).I
         if formula == 'A':
             AI = A.I

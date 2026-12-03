@@ -1,19 +1,17 @@
-from __future__ import annotations
 from sympy.core.evalf import N
 from sympy.core.function import (Derivative, Function, PoleError, Subs)
-from sympy.core.numbers import (E, Float, Rational, oo, pi, I)
+from sympy.core.numbers import (E, Rational, oo, pi, I)
 from sympy.core.singleton import S
 from sympy.core.symbol import (Symbol, symbols)
 from sympy.functions.elementary.exponential import (LambertW, exp, log)
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.trigonometric import (atan, cos, sin)
-from sympy.functions.special.gamma_functions import gamma
-from sympy.integrals.integrals import Integral, integrate
+from sympy.integrals.integrals import Integral
 from sympy.series.order import O
 from sympy.series.series import series
 from sympy.abc import x, y, n, k
 from sympy.testing.pytest import raises
-from sympy.core import EulerGamma
+from sympy.series.gruntz import calculate_series
 
 
 def test_sin():
@@ -62,7 +60,7 @@ def test_issue_5223():
     assert D(x**2 + x**3*y**2, x, 2, y, 1).series(x).doit() == 12*x*y
     assert next(D(cos(x), x).lseries()) == D(1, x)
     assert D(
-        exp(x), x).series(n=3) == D(x, x) + D(x**2/2, x) + D(x**3/6, x) + O(x**3)
+        exp(x), x).series(n=3) == D(1, x) + D(x, x) + D(x**2/2, x) + D(x**3/6, x) + O(x**3)
 
     assert Integral(x, (x, 1, 3), (y, 1, x)).series(x) == -4 + 4*x
 
@@ -88,15 +86,6 @@ def test_issue_5223():
         1 + p**S('3/2')*log(p) + O(p**3*log(p)**3)
 
     assert exp(sin(x)*log(x)).series(n=2) == 1 + x*log(x) + O(x**2*log(x)**2)
-
-
-def test_issue_6350():
-    expr = integrate(exp(k*(y**3 - 3*y)), (y, 0, oo), conds='none')
-    assert expr.series(k, 0, 3) == -(-1)**(S(2)/3)*sqrt(3)*gamma(S(1)/3)**2*gamma(S(2)/3)/(6*pi*k**(S(1)/3)) - \
-        sqrt(3)*k*gamma(-S(2)/3)*gamma(-S(1)/3)/(6*pi) - \
-        (-1)**(S(1)/3)*sqrt(3)*k**(S(1)/3)*gamma(-S(1)/3)*gamma(S(1)/3)*gamma(S(2)/3)/(6*pi) - \
-        (-1)**(S(2)/3)*sqrt(3)*k**(S(5)/3)*gamma(S(1)/3)**2*gamma(S(2)/3)/(4*pi) - \
-        (-1)**(S(1)/3)*sqrt(3)*k**(S(7)/3)*gamma(-S(1)/3)*gamma(S(1)/3)*gamma(S(2)/3)/(8*pi) + O(k**3)
 
 
 def test_issue_11313():
@@ -196,6 +185,11 @@ def test_x_is_base_detection():
     assert eq.series() == x**Rational(4, 3)
 
 
+def test_sin_power():
+    e = sin(x)**1.2
+    assert calculate_series(e, x) == x**1.2
+
+
 def test_issue_7203():
     assert series(cos(x), x, pi, 3) == \
         -1 + (x - pi)**2/2 + O((x - pi)**3, (x, pi))
@@ -211,19 +205,6 @@ def test_exp_product_positive_factors():
 
 def test_issue_8805():
     assert series(1, n=8) == 1
-
-
-def test_issue_9173():
-    p0,p1,p2,p3,b0,b1,b2=symbols('p0 p1 p2 p3 b0 b1 b2')
-    Q=(p0+(p1+(p2+p3/y)/y)/y)/(1+((p3/(b0*y)+(b0*p2-b1*p3)/b0**2)/y+\
-       (b0**2*p1-b0*b1*p2-p3*(b0*b2-b1**2))/b0**3)/y)
-
-    series = Q.series(y,n=3)
-
-    assert series == y*(b0*p2/p3+b0*(-p2/p3+b1/b0))+y**2*(b0*p1/p3+b0*p2*\
-            (-p2/p3+b1/b0)/p3+b0*(-p1/p3+(p2/p3-b1/b0)**2+b1*p2/(b0*p3)+\
-            b2/b0-b1**2/b0**2))+b0+O(y**3)
-    assert series.simplify() == b2*y**2 + b1*y + b0 + O(y**3)
 
 
 def test_issue_9549():
@@ -248,15 +229,12 @@ def test_issue_12791():
     expr = (-beta**2*varphi*sin(theta) + beta**2*cos(theta) + \
         beta*varphi*sin(theta) - beta*cos(theta) - beta + 1)/(beta*cos(theta) - 1)**2
 
-    sol = (0.5/(0.5*cos(theta) - 1.0)**2 - 0.25*cos(theta)/(0.5*cos(theta) - 1.0)**2
-        + (beta - 0.5)*(-0.25*varphi*sin(2*theta) - 1.5*cos(theta)
-        + 0.25*cos(2*theta) + 1.25)/((0.5*cos(theta) - 1.0)**2*(0.5*cos(theta) - 1.0))
-        + 0.25*varphi*sin(theta)/(0.5*cos(theta) - 1.0)**2
-        + O((beta - S.Half)**2, (beta, S.Half)))
+    sol = 0.5/(0.5*cos(theta) - 1.0)**2 - 0.25*cos(theta)/(0.5*cos(theta)\
+        - 1.0)**2 + (beta - 0.5)*(-0.25*varphi*sin(2*theta) - 1.5*cos(theta)\
+        + 0.25*cos(2*theta) + 1.25)/(0.5*cos(theta) - 1.0)**3\
+        + 0.25*varphi*sin(theta)/(0.5*cos(theta) - 1.0)**2 + O((beta - S.Half)**2, (beta, S.Half))
 
-    result = expr.series(beta, 0.5, 2).trigsimp()
-    assert result.getO() == sol.getO()
-    assert (result.removeO() - sol.removeO()).simplify() == 0
+    assert expr.series(beta, 0.5, 2).trigsimp() == sol
 
 
 def test_issue_14384():
@@ -264,9 +242,9 @@ def test_issue_14384():
     assert series(x**a, x) == x**a
     assert series(x**(-2*a), x) == x**(-2*a)
     assert series(exp(a*log(x)), x) == exp(a*log(x))
-    raises(PoleError, lambda: series(x**I, x))
-    raises(PoleError, lambda: series(x**(I + 1), x))
-    raises(PoleError, lambda: series(exp(I*log(x)), x))
+    assert series(x**I, x) == x**I
+    assert series(x**(I + 1), x) == x**(1 + I)
+    assert series(exp(I*log(x)), x) == exp(I*log(x))
 
 
 def test_issue_14885():
@@ -344,16 +322,9 @@ def test_issue_19534():
             0.96296296296296296296*dt + 1.0) + 0.22431393315265061193*dt + 1.0) - \
             0.35816132904077632692*dt + 1.0) + 5.5065024887242400038*dt + 1.0)/20 + dt/20 + 1
 
-    assert N(expr.series(dt, 0, 8), 20) == (
-            - Float('0.00092592592592592596126289', precision=70) * dt**7
-            + Float('0.0027777777777777783174695', precision=70) * dt**6
-            + Float('0.016666666666666656027029', precision=70) * dt**5
-            + Float('0.083333333333333300951828', precision=70) * dt**4
-            + Float('0.33333333333333337034077', precision=70) * dt**3
-            + Float('1.0', precision=70) * dt**2
-            + Float('1.0', precision=70) * dt
-            + Float('1.0', precision=70)
-        )
+    assert N(expr.series(dt, 0, 8), 20) == -0.00092592592592592596126*dt**7 + 0.0027777777777777783175*dt**6 + \
+    0.016666666666666656027*dt**5 + 0.083333333333333300952*dt**4 + 0.33333333333333337034*dt**3 + \
+    1.0*dt**2 + 1.0*dt + 1.0
 
 
 def test_issue_11407():
@@ -383,42 +354,11 @@ def test_issue_20697():
 def test_issue_21245():
     fi = (1 + sqrt(5))/2
     assert (1/(1 - x - x**2)).series(x, 1/fi, 1).factor() == \
-        (-37*sqrt(5) - 83 + 13*sqrt(5)*x + 29*x + O((x - 2/(1 + sqrt(5)))**2, (x\
-            , 2/(1 + sqrt(5)))))/((2*sqrt(5) + 5)**2*(x + sqrt(5)*x - 2))
-
+        (-4812 - 2152*sqrt(5) + 1686*x + 754*sqrt(5)*x\
+        + O((x - 2/(1 + sqrt(5)))**2, (x, 2/(1 + sqrt(5)))))/((1 + sqrt(5))\
+        *(20 + 9*sqrt(5))**2*(x + sqrt(5)*x - 2))
 
 
 def test_issue_21938():
     expr = sin(1/x + exp(-x)) - sin(1/x)
     assert expr.series(x, oo) == (1/(24*x**4) - 1/(2*x**2) + 1 + O(x**(-6), (x, oo)))*exp(-x)
-
-
-def test_issue_23432():
-    expr = 1/sqrt(1 - x**2)
-    result = expr.series(x, 0.5)
-    assert result.is_Add and len(result.args) == 7
-
-
-def test_issue_23727():
-    res = series(sqrt(1 - x**2), x, 0.1)
-    assert res.is_Add == True
-
-
-def test_issue_24266():
-    #type1: exp(f(x))
-    assert (exp(-I*pi*(2*x+1))).series(x, 0, 3) == -1 + 2*I*pi*x + 2*pi**2*x**2 + O(x**3)
-    assert (exp(-I*pi*(2*x+1))*gamma(1+x)).series(x, 0, 3) == -1 + x*(EulerGamma + 2*I*pi) + \
-        x**2*(-EulerGamma**2/2 + 23*pi**2/12 - 2*EulerGamma*I*pi) + O(x**3)
-
-    #type2: c**f(x)
-    assert ((2*I)**(-I*pi*(2*x+1))).series(x, 0, 2) == exp(pi**2/2 - I*pi*log(2)) + \
-          x*(pi**2*exp(pi**2/2 - I*pi*log(2)) - 2*I*pi*exp(pi**2/2 - I*pi*log(2))*log(2)) + O(x**2)
-    assert ((2)**(-I*pi*(2*x+1))).series(x, 0, 2) == exp(-I*pi*log(2)) - 2*I*pi*x*exp(-I*pi*log(2))*log(2) + O(x**2)
-
-    #type3: f(y)**g(x)
-    assert ((y)**(I*pi*(2*x+1))).series(x, 0, 2) == exp(I*pi*log(y)) + 2*I*pi*x*exp(I*pi*log(y))*log(y) + O(x**2)
-    assert ((I*y)**(I*pi*(2*x+1))).series(x, 0, 2) == exp(I*pi*log(I*y)) + 2*I*pi*x*exp(I*pi*log(I*y))*log(I*y) + O(x**2)
-
-
-def test_issue_26856():
-    raises(ValueError, lambda: (2**x).series(x, oo, -1))

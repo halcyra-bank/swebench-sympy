@@ -1,32 +1,14 @@
 """Implementation of :class:`PolynomialRing` class. """
 
-from __future__ import annotations
-from typing import TYPE_CHECKING
 
-from sympy.polys.domains.domain import Er, Domain
 from sympy.polys.domains.ring import Ring
-from sympy.polys.domains.ringextension import RingExtension
 from sympy.polys.domains.compositedomain import CompositeDomain
 
 from sympy.polys.polyerrors import CoercionFailed, GeneratorsError
 from sympy.utilities import public
 
-
-if TYPE_CHECKING:
-    from sympy.polys.orderings import MonomialOrder
-    from sympy.core.expr import Expr
-    import sys
-    if sys.version_info >= (3, 13):
-        from typing import TypeIs
-    else:
-        from typing_extensions import TypeIs
-    from sympy.polys.rings import PolyRing, PolyElement
-
-
 @public
-class PolynomialRing(
-    Ring["PolyElement[Er]"], RingExtension["PolyElement[Er]", Er], CompositeDomain
-):
+class PolynomialRing(Ring, CompositeDomain):
     """A class for representing multivariate polynomial rings. """
 
     is_PolynomialRing = is_Poly = True
@@ -34,21 +16,22 @@ class PolynomialRing(
     has_assoc_Ring  = True
     has_assoc_Field = True
 
-    def __init__(self, domain_or_ring: Domain[Er] | PolyRing[Er], symbols=None, order=None):
+    def __init__(self, domain_or_ring, symbols=None, order=None):
         from sympy.polys.rings import PolyRing
 
         if isinstance(domain_or_ring, PolyRing) and symbols is None and order is None:
             ring = domain_or_ring
         else:
-            ring = PolyRing(symbols, domain_or_ring, order) # type: ignore
+            ring = PolyRing(symbols, domain_or_ring, order)
 
         self.ring = ring
         self.dtype = ring.dtype
 
-        self.gens: tuple[PolyElement[Er], ...] = ring.gens
-        self.ngens: int = ring.ngens
-        self.symbols: tuple[Expr, ...] = ring.symbols
-        self.domain: Domain[Er] = ring.domain
+        self.gens = ring.gens
+        self.ngens = ring.ngens
+        self.symbols = ring.symbols
+        self.domain = ring.domain
+
 
         if symbols:
             if ring.domain.is_Field and ring.domain.is_Exact and len(symbols)==1:
@@ -57,56 +40,49 @@ class PolynomialRing(
         # TODO: remove this
         self.dom = self.domain
 
-    def to_dict(self, element: PolyElement[Er]) -> dict[tuple[int, ...], Er]:
-        return element.to_dict()
-
-    def new(self, element) -> PolyElement[Er]:
+    def new(self, element):
         return self.ring.ring_new(element)
 
-    def of_type(self, element) -> TypeIs[PolyElement[Er]]:
-        """Check if ``a`` is of type ``dtype``. """
-        return self.ring.is_element(element)
-
     @property
-    def zero(self) -> PolyElement[Er]: # type: ignore
+    def zero(self):
         return self.ring.zero
 
     @property
-    def one(self) -> PolyElement[Er]: # type: ignore
+    def one(self):
         return self.ring.one
 
     @property
-    def order(self) -> MonomialOrder:
+    def order(self):
         return self.ring.order
 
     def __str__(self):
         return str(self.domain) + '[' + ','.join(map(str, self.symbols)) + ']'
 
     def __hash__(self):
-        return hash((self.__class__.__name__, self.ring, self.domain, self.symbols))
+        return hash((self.__class__.__name__, self.dtype.ring, self.domain, self.symbols))
 
     def __eq__(self, other):
         """Returns `True` if two domains are equivalent. """
-        if not isinstance(other, PolynomialRing):
-            return NotImplemented
-        return self.ring == other.ring
+        return isinstance(other, PolynomialRing) and \
+            (self.dtype.ring, self.domain, self.symbols) == \
+            (other.dtype.ring, other.domain, other.symbols)
 
-    def is_unit(self, a) -> bool:
+    def is_unit(self, a):
         """Returns ``True`` if ``a`` is a unit of ``self``"""
         if not a.is_ground:
             return False
         K = self.domain
         return K.is_unit(K.convert_from(a, self))
 
-    def canonical_unit(self, a) -> PolyElement[Er]:
+    def canonical_unit(self, a):
         u = self.domain.canonical_unit(a.LC)
         return self.ring.ground_new(u)
 
-    def to_sympy(self, a: PolyElement[Er]) -> Expr:
+    def to_sympy(self, a):
         """Convert `a` to a SymPy object. """
         return a.as_expr()
 
-    def from_sympy(self, a: Expr) -> PolyElement[Er]:
+    def from_sympy(self, a):
         """Convert SymPy's expression to `dtype`. """
         return self.ring.from_expr(a)
 

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.containers import Dict
 from sympy.core.symbol import Dummy
 from sympy.utilities.iterables import is_sequence
@@ -64,7 +63,7 @@ def _csrtodok(csr):
     return SparseMatrix(*shape, smat)
 
 
-def banded(*args, **kwargs) -> SparseMatrix:
+def banded(*args, **kwargs):
     """Returns a SparseMatrix from the given dictionary describing
     the diagonals of the matrix. The keys are positive for upper
     diagonals and negative for those below the main diagonal. The
@@ -238,22 +237,22 @@ def banded(*args, **kwargs) -> SparseMatrix:
                 i += extra
                 if is_sequence(vi):
                     vi = SparseMatrix(vi)
-                    smat[r + i, c + i] = vi # type: ignore
+                    smat[r + i, c + i] = vi
                     extra += min(vi.shape) - 1
                 else:
-                    smat[r + i, c + i] = vi # type: ignore
+                    smat[r + i, c + i] = vi
         elif is_sequence(v):
             v = SparseMatrix(v)
             rv, cv = v.shape
             if rows and cols:
                 nr, xr = divmod(rows - r, rv)
-                nc, xc = divmod(cols - c, cv) # type: ignore
+                nc, xc = divmod(cols - c, cv)
                 x = xr or xc
                 do = min(nr, nc)
             elif rows:
                 do, x = divmod(rows - r, rv)
             elif cols:
-                do, x = divmod(cols - c, cv) # type: ignore
+                do, x = divmod(cols - c, cv)
             else:
                 do = 1
                 x = 0
@@ -265,12 +264,12 @@ def banded(*args, **kwargs) -> SparseMatrix:
             for i in range(do):
                 smat[r, c] = v
                 r += j
-                c += j # type: ignore
+                c += j
         elif v:
-            smat[r, c] = tba # type: ignore
+            smat[r, c] = tba
             undone.append((d, v))
     s = SparseMatrix(None, smat)  # to expand matrices
-    smat = s.todok() # type: ignore
+    smat = s.todok()
     # check for dim errors here
     if rows is not None and rows < s.rows:
         raise ValueError('Designated rows %s < needed %s' % (rows, s.rows))

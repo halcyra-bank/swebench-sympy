@@ -5,10 +5,11 @@ Added kelvin, candela and mole.
 
 """
 
-from __future__ import annotations
+from typing import List
 
 from sympy.physics.units import DimensionSystem, Dimension, dHg0
 
+from sympy.physics.units.quantities import Quantity
 
 from sympy.core.numbers import (Rational, pi)
 from sympy.core.singleton import S
@@ -24,7 +25,7 @@ from sympy.physics.units.definitions import (
     coulomb, volt, ohm, siemens, farad, henry, tesla, weber, dioptre, lux,
     katal, gray, becquerel, inch, liter, julian_year, gravitational_constant,
     speed_of_light, elementary_charge, planck, hbar, electronvolt,
-    avogadro_number, avogadro_constant, boltzmann_constant, electron_rest_mass,
+    avogadro_number, avogadro_constant, boltzmann_constant,
     stefan_boltzmann_constant, Da, atomic_mass_constant, molar_gas_constant,
     faraday_constant, josephson_constant, von_klitzing_constant,
     acceleration_due_to_gravity, magnetic_constant, vacuum_permittivity,
@@ -41,10 +42,6 @@ from sympy.physics.units.definitions import (
 )
 from sympy.physics.units.prefixes import PREFIXES, prefix_unit
 from sympy.physics.units.systems.mksa import MKSA, dimsys_MKSA
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from sympy.physics.units.quantities import Quantity
 
 derived_dims = (frequency, force, pressure, energy, power, charge, voltage,
                 capacitance, conductance, magnetic_flux,
@@ -55,7 +52,7 @@ units = [mol, cd, K, lux, hertz, newton, pascal, joule, watt, coulomb, volt,
         farad, ohm, siemens, weber, tesla, henry, candela, lux, becquerel,
         gray, katal]
 
-all_units: list[Quantity] = []
+all_units = []  # type: List[Quantity]
 for u in units:
     all_units.extend(prefix_unit(u, PREFIXES))
 
@@ -205,18 +202,12 @@ SI.set_quantity_scale_factor(faraday_constant, elementary_charge * avogadro_cons
 # Josephson constant
 
 SI.set_quantity_dimension(josephson_constant, frequency / voltage)
-# The Josephson constant is K_J = 2*e/h (frequency per voltage).  The previous
-# value ``0.5*planck/elementary_charge`` was h/(2e), the magnetic flux quantum,
-# i.e. its reciprocal (and its dimension is voltage*time, not frequency/voltage).
-SI.set_quantity_scale_factor(josephson_constant, 2 * elementary_charge / planck)
+SI.set_quantity_scale_factor(josephson_constant, 0.5 * planck / elementary_charge)
 
 # Von Klitzing constant
 
 SI.set_quantity_dimension(von_klitzing_constant, voltage / current)
-# The von Klitzing constant is R_K = h/e**2.  The previous value used the
-# reduced Planck constant ``hbar`` instead of ``planck``, making it too small by
-# a factor of 2*pi.
-SI.set_quantity_scale_factor(von_klitzing_constant, planck / elementary_charge ** 2)
+SI.set_quantity_scale_factor(von_klitzing_constant, hbar / elementary_charge ** 2)
 
 # Acceleration due to gravity (on the Earth surface)
 
@@ -237,10 +228,6 @@ SI.set_quantity_scale_factor(vacuum_permittivity, 1/(u0 * c**2))
 
 SI.set_quantity_dimension(vacuum_impedance, impedance)
 SI.set_quantity_scale_factor(vacuum_impedance, u0 * c)
-
-# Electron rest mass
-SI.set_quantity_dimension(electron_rest_mass, mass)
-SI.set_quantity_scale_factor(electron_rest_mass, 9.1093837015e-31*kilogram)
 
 # Coulomb's constant:
 SI.set_quantity_dimension(coulomb_constant, force * length ** 2 / charge ** 2)
@@ -340,23 +327,17 @@ SI.set_quantity_scale_factor(rutherford, 1000000*becquerel)
 
 
 # check that scale factors are the right SI dimensions:
-# ``equivalent_dims`` is an instance method, so it must be called on the
-# dimension system.  Pairing is done by quantity rather than by zipping the two
-# dicts' values, which would silently mismatch scale factors and dimensions if
-# the dicts had different keys or ordering.  (In practice the guard ``dimex !=
-# 1`` only fires for a symbolically-expressed scale factor: the built-in
-# quantities store a plain numeric scale factor, whose dimensional expression is
-# 1, so this loop is a no-op for them.)
-_dimension_system = SI.get_dimension_system()
-for _quantity, _scale_factor in SI._quantity_scale_factors.items():
-    _dimension = SI._quantity_dimension_map.get(_quantity)
-    if _dimension is None:
-        continue
+for _scale_factor, _dimension in zip(
+    SI._quantity_scale_factors.values(),
+    SI._quantity_dimension_map.values()
+):
     dimex = SI.get_dimensional_expr(_scale_factor)
     if dimex != 1:
-        if not _dimension_system.equivalent_dims(_dimension, Dimension(dimex)):
+        # XXX: equivalent_dims is an instance method taking two arguments in
+        # addition to self so this can not work:
+        if not DimensionSystem.equivalent_dims(_dimension, Dimension(dimex)):  # type: ignore
             raise ValueError("quantity value and dimension mismatch")
-del _dimension_system, _quantity, _scale_factor, _dimension
+del _scale_factor, _dimension
 
 __all__ = [
     'mmHg', 'atmosphere', 'inductance', 'newton', 'meter',
@@ -383,7 +364,7 @@ __all__ = [
     'planck_angular_frequency', 'ohm', 'pound', 'planck_pressure', 'G', 'psi',
     'dHg0', 'von_klitzing_constant', 'planck_length', 'avogadro_number',
     'mole', 'acceleration', 'information', 'planck_energy_density',
-    'mebibyte', 's', 'acceleration_due_to_gravity', 'electron_rest_mass',
+    'mebibyte', 's', 'acceleration_due_to_gravity',
     'planck_temperature', 'units', 'mass', 'dimsys_MKSA', 'kelvin', 'kPa',
     'boltzmann', 'milli_mass_unit', 'planck_impedance', 'electric_constant',
     'derived_dims', 'kg', 'coulomb', 'siemens', 'byte', 'magnetic_flux',

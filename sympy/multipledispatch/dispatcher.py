@@ -1,4 +1,4 @@
-from __future__ import annotations
+from typing import Set as tSet
 
 from warnings import warn
 import inspect
@@ -71,7 +71,7 @@ def ambiguity_register_error_ignore_dup(dispatcher, ambiguities):
 ###
 
 
-_unresolved_dispatchers: set[Dispatcher] = set()
+_unresolved_dispatchers = set() # type: tSet[Dispatcher]
 _resolve = [True]
 
 
@@ -112,8 +112,8 @@ class Dispatcher:
 
     def __init__(self, name, doc=None):
         self.name = self.__name__ = name
-        self.funcs = {}
-        self._cache = {}
+        self.funcs = dict()
+        self._cache = dict()
         self.ordering = []
         self.doc = doc
 
@@ -314,7 +314,7 @@ class Dispatcher:
         self.name = d['name']
         self.funcs = d['funcs']
         self.ordering = ordering(self.funcs)
-        self._cache = {}
+        self._cache = dict()
 
     @property
     def __doc__(self):

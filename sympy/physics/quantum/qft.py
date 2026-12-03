@@ -10,7 +10,6 @@ Todo:
 * Decide if we want upper index to be inclusive in the constructor.
 * Fix the printing of Rk gates in plotting.
 """
-from __future__ import annotations
 
 from sympy.core.expr import Expr
 from sympy.core.numbers import (I, Integer, pi)
@@ -27,8 +26,6 @@ from sympy.physics.quantum.tensorproduct import matrix_tensor_product
 from sympy.physics.quantum.gate import (
     Gate, HadamardGate, SwapGate, OneQubitGate, CGate, PhaseGate, TGate, ZGate
 )
-
-from sympy.functions.elementary.complexes import sign
 
 __all__ = [
     'QFT',
@@ -88,7 +85,7 @@ class RkGate(OneQubitGate):
 
     def get_target_matrix(self, format='sympy'):
         if format == 'sympy':
-            return Matrix([[1, 0], [0, exp(sign(self.k)*Integer(2)*pi*I/(Integer(2)**abs(self.k)))]])
+            return Matrix([[1, 0], [0, exp(Integer(2)*pi*I/(Integer(2)**self.k))]])
         raise NotImplementedError(
             'Invalid format for the R_k gate: %r' % format)
 

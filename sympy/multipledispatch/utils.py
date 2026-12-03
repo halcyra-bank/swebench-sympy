@@ -1,4 +1,3 @@
-from __future__ import annotations
 from collections import OrderedDict
 
 
@@ -75,7 +74,7 @@ def reverse_dict(d):
     result = {}
     for key in d:
         for val in d[key]:
-            result[val] = result.get(val, ()) + (key, )
+            result[val] = result.get(val, tuple()) + (key, )
     return result
 
 
@@ -97,10 +96,10 @@ def groupby(func, seq):
         ``countby``
     """
 
-    d = {}
+    d = dict()
     for item in seq:
         key = func(item)
         if key not in d:
-            d[key] = []
+            d[key] = list()
         d[key].append(item)
     return d

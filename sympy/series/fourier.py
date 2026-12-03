@@ -1,5 +1,4 @@
 """Fourier Series"""
-from __future__ import annotations
 
 from sympy.core.numbers import (oo, pi)
 from sympy.core.symbol import Wild
@@ -14,9 +13,6 @@ from sympy.series.series_class import SeriesBase
 from sympy.series.sequences import SeqFormula
 from sympy.sets.sets import Interval
 from sympy.utilities.iterables import is_sequence
-
-
-__doctest_requires__ = {('fourier_series',): ['matplotlib']}
 
 
 def fourier_cos_seq(func, limits, n):
@@ -283,7 +279,7 @@ class FourierSeries(SeriesBase):
         >>> from sympy.abc import x
         >>> s = fourier_series(x, (x, -pi, pi))
         >>> s.sigma_approximation(4)
-        2*sin(x)*sinc(pi/4) + 2*sin(3*x)*sinc(3*pi/4)/3 - 2*sin(2*x)/pi
+        2*sin(x)*sinc(pi/4) - 2*sin(2*x)/pi + 2*sin(3*x)*sinc(3*pi/4)/3
 
         See Also
         ========
@@ -328,7 +324,7 @@ class FourierSeries(SeriesBase):
         >>> from sympy.abc import x
         >>> s = fourier_series(x**2, (x, -pi, pi))
         >>> s.shift(1).truncate()
-        pi**2/3 - 4*cos(x) + cos(2*x) + 1
+        -4*cos(x) + cos(2*x) + 1 + pi**2/3
         """
         s, x = sympify(s), self.x
 
@@ -359,7 +355,7 @@ class FourierSeries(SeriesBase):
         >>> from sympy.abc import x
         >>> s = fourier_series(x**2, (x, -pi, pi))
         >>> s.shiftx(1).truncate()
-        pi**2/3 - 4*cos(x + 1) + cos(2*x + 2)
+        -4*cos(x + 1) + cos(2*x + 2) + pi**2/3
         """
         s, x = sympify(s), self.x
 
@@ -391,7 +387,7 @@ class FourierSeries(SeriesBase):
         >>> from sympy.abc import x
         >>> s = fourier_series(x**2, (x, -pi, pi))
         >>> s.scale(2).truncate()
-        2*pi**2/3 - 8*cos(x) + 2*cos(2*x)
+        -8*cos(x) + 2*cos(2*x) + 2*pi**2/3
         """
         s, x = sympify(s), self.x
 
@@ -424,7 +420,7 @@ class FourierSeries(SeriesBase):
         >>> from sympy.abc import x
         >>> s = fourier_series(x**2, (x, -pi, pi))
         >>> s.scalex(2).truncate()
-        pi**2/3 - 4*cos(2*x) + cos(4*x)
+        -4*cos(2*x) + cos(4*x) + pi**2/3
         """
         s, x = sympify(s), self.x
 
@@ -437,7 +433,7 @@ class FourierSeries(SeriesBase):
 
         return self.func(sfunc, self.args[1], (self.a0, an, bn))
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         for t in self:
             if t is not S.Zero:
                 return t
@@ -530,8 +526,8 @@ class FiniteFourierSeries(FourierSeries):
             a = Wild('a', properties=[lambda k: k.is_Integer, lambda k: k is not S.Zero, ])
             b = Wild('b', properties=[lambda k: x not in k.free_symbols, ])
 
-            an = {}
-            bn = {}
+            an = dict()
+            bn = dict()
 
             # separates the coefficients of sin and cos terms in dictionaries an, and bn
             for p in exp_ls:
@@ -685,21 +681,21 @@ def fourier_series(f, limits=None, finite=True):
     >>> s = fourier_series(f, (x, -pi, pi))
     >>> s1 = s.truncate(n=3)
     >>> s1
-    pi**2/3 - 4*cos(x) + cos(2*x)
+    -4*cos(x) + cos(2*x) + pi**2/3
 
     Shifting of the Fourier series:
 
     >>> s.shift(1).truncate()
-    pi**2/3 - 4*cos(x) + cos(2*x) + 1
+    -4*cos(x) + cos(2*x) + 1 + pi**2/3
     >>> s.shiftx(1).truncate()
-    pi**2/3 - 4*cos(x + 1) + cos(2*x + 2)
+    -4*cos(x + 1) + cos(2*x + 2) + pi**2/3
 
     Scaling of the Fourier series:
 
     >>> s.scale(2).truncate()
-    2*pi**2/3 - 8*cos(x) + 2*cos(2*x)
+    -8*cos(x) + 2*cos(2*x) + 2*pi**2/3
     >>> s.scalex(2).truncate()
-    pi**2/3 - 4*cos(2*x) + cos(4*x)
+    -4*cos(2*x) + cos(4*x) + pi**2/3
 
     Computing the Fourier series of $f(x) = x$:
 

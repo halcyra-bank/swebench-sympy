@@ -1,20 +1,20 @@
-from __future__ import annotations
+from typing import List
 from functools import reduce
 
 from sympy.core import S, sympify, Dummy, Mod
 from sympy.core.cache import cacheit
-from sympy.core.function import DefinedFunction, ArgumentIndexError, PoleError
+from sympy.core.function import Function, ArgumentIndexError, PoleError
 from sympy.core.logic import fuzzy_and
 from sympy.core.numbers import Integer, pi, I
 from sympy.core.relational import Eq
-from sympy.external.gmpy import gmpy as _gmpy
+from sympy.external.gmpy import HAS_GMPY, gmpy
 from sympy.ntheory import sieve
-from sympy.ntheory.residue_ntheory import binomial_mod
 from sympy.polys.polytools import Poly
 
-from math import factorial as _factorial, prod, sqrt as _sqrt
+from math import sqrt as _sqrt
 
-class CombinatorialFunction(DefinedFunction):
+
+class CombinatorialFunction(Function):
     """Base class for combinatorial functions. """
 
     def _eval_simplify(self, **kwargs):
@@ -95,7 +95,7 @@ class factorial(CombinatorialFunction):
         35102025, 5014575, 145422675, 9694845, 300540195, 300540195
     ]
 
-    _small_factorials: list[int] = []
+    _small_factorials = []  # type: List[int]
 
     @classmethod
     def _swing(cls, n):
@@ -123,8 +123,13 @@ class factorial(CombinatorialFunction):
                 if (n // prime) & 1 == 1:
                     primes.append(prime)
 
-            L_product = prod(sieve.primerange(n//2 + 1, n + 1))
-            R_product = prod(primes)
+            L_product = R_product = 1
+
+            for prime in sieve.primerange(n//2 + 1, n + 1):
+                L_product *= prime
+
+            for prime in primes:
+                R_product *= prime
 
             return L_product*R_product
 
@@ -159,19 +164,11 @@ class factorial(CombinatorialFunction):
                         result = cls._small_factorials[n-1]
 
                     # GMPY factorial is faster, use it when available
-                    #
-                    # XXX: There is a sympy.external.gmpy.factorial function
-                    # which provides gmpy.fac if available or the flint version
-                    # if flint is used. It could be used here to avoid the
-                    # conditional logic but it needs to be checked whether the
-                    # pure Python fallback used there is as fast as the
-                    # fallback used here (perhaps the fallback here should be
-                    # moved to sympy.external.ntheory).
-                    elif _gmpy is not None:
-                        result = _gmpy.fac(n)
+                    elif HAS_GMPY:
+                        result = gmpy.fac(n)
 
                     else:
-                        bits = n.bit_count()
+                        bits = bin(n).count('1')
                         result = cls._recursive(n)*2**(n - bits)
 
                     return Integer(result)
@@ -269,7 +266,7 @@ class factorial(CombinatorialFunction):
         if x.is_nonnegative or x.is_noninteger:
             return True
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         arg = self.args[0].as_leading_term(x)
         arg0 = arg.subs(x, 0)
         if arg0.is_zero:
@@ -305,7 +302,7 @@ class subfactorial(CombinatorialFunction):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Subfactorial
-    .. [2] https://mathworld.wolfram.com/Subfactorial.html
+    .. [2] http://mathworld.wolfram.com/Subfactorial.html
 
     Examples
     ========
@@ -510,9 +507,9 @@ class RisingFactorial(CombinatorialFunction):
 
     where `x` can be arbitrary expression and `k` is an integer. For
     more information check "Concrete mathematics" by Graham, pp. 66
-    or visit https://mathworld.wolfram.com/RisingFactorial.html page.
+    or visit http://mathworld.wolfram.com/RisingFactorial.html page.
 
-    When `x` is a :class:`~.Poly` instance of degree $\ge 1$ with a single variable,
+    When `x` is a `~.Poly` instance of degree $\ge 1$ with a single variable,
     `(x)^k = x(y) \cdot x(y+1) \cdots x(y+k-1)`, where `y` is the
     variable of `x`. This is as described in [2]_.
 
@@ -592,13 +589,15 @@ class RisingFactorial(CombinatorialFunction):
                             else:
                                 return reduce(lambda r, i:
                                               r*(x.shift(i)),
-                                              range(int(k)), 1)
+                                              range(0, int(k)), 1)
                         else:
                             return reduce(lambda r, i: r*(x + i),
-                                          range(int(k)), 1)
+                                        range(0, int(k)), 1)
 
                 else:
-                    if x is S.Infinity or x is S.NegativeInfinity:
+                    if x is S.Infinity:
+                        return S.Infinity
+                    elif x is S.NegativeInfinity:
                         return S.Infinity
                     else:
                         if isinstance(x, Poly):
@@ -671,7 +670,7 @@ class FallingFactorial(CombinatorialFunction):
     more information check "Concrete mathematics" by Graham, pp. 66
     or [1]_.
 
-    When `x` is a :class:`~.Poly` instance of degree $\ge 1$ with single variable,
+    When `x` is a `~.Poly` instance of degree $\ge 1$ with single variable,
     `(x)_k = x(y) \cdot x(y-1) \cdots x(y-k+1)`, where `y` is the
     variable of `x`. This is as described in
 
@@ -715,7 +714,7 @@ class FallingFactorial(CombinatorialFunction):
     References
     ==========
 
-    .. [1] https://mathworld.wolfram.com/FallingFactorial.html
+    .. [1] http://mathworld.wolfram.com/FallingFactorial.html
     .. [2] Peter Paule, "Greatest Factorial Factorization and Symbolic
            Summation", Journal of Symbolic Computation, vol. 20, pp. 235-268,
            1995.
@@ -729,7 +728,7 @@ class FallingFactorial(CombinatorialFunction):
 
         if x is S.NaN or k is S.NaN:
             return S.NaN
-        elif x == k and k.is_integer:
+        elif k.is_integer and x == k:
             return factorial(x)
         elif k.is_Integer:
             if k.is_zero:
@@ -752,12 +751,14 @@ class FallingFactorial(CombinatorialFunction):
                             else:
                                 return reduce(lambda r, i:
                                               r*(x.shift(-i)),
-                                              range(int(k)), 1)
+                                              range(0, int(k)), 1)
                         else:
                             return reduce(lambda r, i: r*(x - i),
-                                          range(int(k)), 1)
+                                          range(0, int(k)), 1)
                 else:
-                    if x is S.Infinity or x is S.NegativeInfinity:
+                    if x is S.Infinity:
+                        return S.Infinity
+                    elif x is S.NegativeInfinity:
                         return S.Infinity
                     else:
                         if isinstance(x, Poly):
@@ -892,38 +893,22 @@ class binomial(CombinatorialFunction):
     >>> expand_func(binomial(n, 3))
     n*(n - 2)*(n - 1)/6
 
-    In many cases, we can also compute binomial coefficients modulo a
-    prime p quickly using Lucas' Theorem [2]_, though we need to include
-    `evaluate=False` to postpone evaluation:
-
-    >>> from sympy import Mod
-    >>> Mod(binomial(156675, 4433, evaluate=False), 10**5 + 3)
-    28625
-
-    Using a generalisation of Lucas's Theorem given by Granville [3]_,
-    we can extend this to arbitrary n:
-
-    >>> Mod(binomial(10**18, 10**12, evaluate=False), (10**5 + 3)**2)
-    3744312326
-
     References
     ==========
 
     .. [1] https://www.johndcook.com/blog/binomial_coefficients/
-    .. [2] https://en.wikipedia.org/wiki/Lucas%27s_theorem
-    .. [3] Binomial coefficients modulo prime powers, Andrew Granville,
-        Available: https://web.archive.org/web/20170202003812/http://www.dms.umontreal.ca/~andrew/PDF/BinCoeff.pdf
+
     """
 
     def fdiff(self, argindex=1):
         from sympy.functions.special.gamma_functions import polygamma
         if argindex == 1:
-            # https://functions.wolfram.com/GammaBetaErf/Binomial/20/01/01/
+            # http://functions.wolfram.com/GammaBetaErf/Binomial/20/01/01/
             n, k = self.args
             return binomial(n, k)*(polygamma(0, n + 1) - \
                 polygamma(0, n - k + 1))
         elif argindex == 2:
-            # https://functions.wolfram.com/GammaBetaErf/Binomial/20/01/02/
+            # http://functions.wolfram.com/GammaBetaErf/Binomial/20/01/02/
             n, k = self.args
             return binomial(n, k)*(polygamma(0, n - k + 1) - \
                 polygamma(0, k + 1))
@@ -943,11 +928,8 @@ class binomial(CombinatorialFunction):
                 elif k > n // 2:
                     k = n - k
 
-                # XXX: This conditional logic should be moved to
-                # sympy.external.gmpy and the pure Python version of bincoef
-                # should be moved to sympy.external.ntheory.
-                if _gmpy is not None:
-                    return Integer(_gmpy.bincoef(n, k))
+                if HAS_GMPY:
+                    return Integer(gmpy.bincoef(n, k))
 
                 d, result = n - k, 1
                 for i in range(1, k + 1):
@@ -959,7 +941,8 @@ class binomial(CombinatorialFunction):
                 for i in range(1, k + 1):
                     d += 1
                     result *= d
-                return result / _factorial(k)
+                    result /= i
+                return result
 
     @classmethod
     def eval(cls, n, k):
@@ -1034,9 +1017,6 @@ class binomial(CombinatorialFunction):
                     res *= pow(kf*df % aq, aq - 2, aq)
                     res %= aq
 
-            elif _sqrt(q) < k and q != 1:
-                res = binomial_mod(n, k, q)
-
             else:
                 # Binomial Factorization is performed by calculating the
                 # exponents of primes <= n in `n! /(k! (n - k)!)`,
@@ -1091,7 +1071,8 @@ class binomial(CombinatorialFunction):
                 n, result = self.args[0], 1
                 for i in range(1, k + 1):
                     result *= n - k + i
-                return result / _factorial(k)
+                    result /= i
+                return result
         else:
             return binomial(*self.args)
 
@@ -1124,6 +1105,6 @@ class binomial(CombinatorialFunction):
             elif k.is_even is False:
                 return  False
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.functions.special.gamma_functions import gamma
         return self.rewrite(gamma)._eval_as_leading_term(x, logx=logx, cdir=cdir)

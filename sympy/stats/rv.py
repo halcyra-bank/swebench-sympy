@@ -13,9 +13,9 @@ sympy.stats.frv
 sympy.stats.rv_interface
 """
 
-from __future__ import annotations
+
 from functools import singledispatch
-from math import prod
+from typing import Tuple as tTuple
 
 from sympy.core.add import Add
 from sympy.core.basic import Basic
@@ -23,7 +23,7 @@ from sympy.core.containers import Tuple
 from sympy.core.expr import Expr
 from sympy.core.function import (Function, Lambda)
 from sympy.core.logic import fuzzy_and
-from sympy.core.mul import Mul
+from sympy.core.mul import (Mul, prod)
 from sympy.core.relational import (Eq, Ne)
 from sympy.core.singleton import S
 from sympy.core.symbol import (Dummy, Symbol)
@@ -44,22 +44,16 @@ from sympy.utilities.exceptions import sympy_deprecation_warning
 from sympy.utilities.iterables import iterable
 
 
-__doctest_requires__ = {('sample',): ['scipy']}
-
-
 x = Symbol('x')
-
 
 @singledispatch
 def is_random(x):
     return False
 
-
 @is_random.register(Basic)
 def _(x):
     atoms = x.free_symbols
     return any(is_random(i) for i in atoms)
-
 
 class RandomDomain(Basic):
     """
@@ -196,10 +190,10 @@ class PSpace(Basic):
     sympy.stats.frv.FinitePSpace
     """
 
-    is_Finite: bool | None = None  # Fails test if not set to None
-    is_Continuous: bool | None = None  # Fails test if not set to None
-    is_Discrete: bool | None = None  # Fails test if not set to None
-    is_real: bool | None
+    is_Finite = None  # type: bool
+    is_Continuous = None  # type: bool
+    is_Discrete = None  # type: bool
+    is_real = None  # type: bool
 
     @property
     def domain(self):
@@ -712,14 +706,14 @@ def given(expr, condition=None, **kwargs):
     >>> X = Normal('X', 0, 1)
     >>> Y = Normal('Y', 0, 1)
     >>> pprint(density(X + Y, Y)(z), use_unicode=False)
-                   2
-           -(z - Y)
-           ----------
-      ___      2
+                    2
+           -(-Y + z)
+           -----------
+      ___       2
     \/ 2 *e
-    -----------------
-            ____
-        2*\/ pi
+    ------------------
+             ____
+         2*\/ pi
     """
 
     if not is_random(condition) or pspace_independent(expr, condition):
@@ -1008,7 +1002,7 @@ def characteristic_function(expr, condition=None, evaluate=True, **kwargs):
 
     >>> Y = DiscreteUniform('Y', [1, 2, 7])
     >>> characteristic_function(Y)
-    Lambda(_t, exp(_t*I)/3 + exp(2*_t*I)/3 + exp(7*_t*I)/3)
+    Lambda(_t, exp(7*_t*I)/3 + exp(2*_t*I)/3 + exp(_t*I)/3)
 
     >>> Z = Poisson('Z', 2)
     >>> characteristic_function(Z)
@@ -1084,7 +1078,7 @@ def sample(expr, condition=None, size=(), library='scipy',
     library : str
         - 'scipy' : Sample using scipy
         - 'numpy' : Sample using numpy
-        - 'pymc'  : Sample using PyMC
+        - 'pymc3' : Sample using PyMC3
 
         Choose any of the available options to sample from as string,
         by default is 'scipy'
@@ -1104,7 +1098,7 @@ def sample(expr, condition=None, size=(), library='scipy',
 
         - 'scipy': int, numpy.random.RandomState, numpy.random.Generator
         - 'numpy': int, numpy.random.RandomState, numpy.random.Generator
-        - 'pymc': int
+        - 'pymc3': int
 
         Optional, by default None, in which case seed settings
         related to the given library will be used.
@@ -1260,7 +1254,7 @@ def sample_iter(expr, condition=None, size=(), library='scipy',
 
         - 'scipy': int, numpy.random.RandomState, numpy.random.Generator
         - 'numpy': int, numpy.random.RandomState, numpy.random.Generator
-        - 'pymc': int
+        - 'pymc3': int
 
         Optional, by default None, in which case seed settings
         related to the given library will be used.
@@ -1311,16 +1305,16 @@ def sample_iter(expr, condition=None, size=(), library='scipy',
         expr = expr.subs(sub)
 
     def fn_subs(*args):
-        return expr.subs(dict(zip(rvs, args)))
+        return expr.subs({rv: arg for rv, arg in zip(rvs, args)})
 
     def given_fn_subs(*args):
         if condition is not None:
-            return condition.subs(dict(zip(rvs, args)))
+            return condition.subs({rv: arg for rv, arg in zip(rvs, args)})
         return False
 
-    if library in ('pymc', 'pymc3'):
-        # Currently unable to lambdify in pymc
-        # TODO : Remove when lambdify accepts 'pymc' as module
+    if library == 'pymc3':
+        # Currently unable to lambdify in pymc3
+        # TODO : Remove 'pymc3' when lambdify accepts 'pymc3' as module
         fn = lambdify(rvs, expr, **kwargs)
     else:
         fn = lambdify(rvs, expr, modules=library, **kwargs)
@@ -1452,7 +1446,7 @@ def sampling_E(expr, given_condition=None, library='scipy', numsamples=1,
     """
     samples = list(sample_iter(expr, given_condition, library=library,
                           numsamples=numsamples, seed=seed, **kwargs))
-    result = Add(*samples) / numsamples
+    result = Add(*[samp for samp in samples]) / numsamples
 
     if evalf:
         return result.evalf()
@@ -1584,7 +1578,7 @@ def rv_subs(expr, symbols=None):
 
 
 class NamedArgsMixin:
-    _argnames: tuple[str, ...] = ()
+    _argnames = ()  # type: tTuple[str, ...]
 
     def __getattr__(self, attr):
         try:
@@ -1600,7 +1594,7 @@ class Distribution(Basic):
         """ A random realization from the distribution """
 
         module = import_module(library)
-        if library in {'scipy', 'numpy', 'pymc3', 'pymc'} and module is None:
+        if library in {'scipy', 'numpy', 'pymc3'} and module is None:
             raise ValueError("Failed to import %s" % library)
 
         if library == 'scipy':
@@ -1629,18 +1623,14 @@ class Distribution(Basic):
                 rand_state = seed
             _size = None if size == () else size
             samps = do_sample_numpy(self, _size, rand_state)
-        elif library in ('pymc', 'pymc3'):
-            from sympy.stats.sampling.sample_pymc import do_sample_pymc
+        elif library == 'pymc3':
+            from sympy.stats.sampling.sample_pymc3 import do_sample_pymc3
             import logging
-            logging.getLogger("pymc").setLevel(logging.ERROR)
-            try:
-                import pymc
-            except ImportError:
-                import pymc3 as pymc
-
-            with pymc.Model():
-                if do_sample_pymc(self) is not None:
-                    samps = pymc.sample(draws=prod(size), chains=1, compute_convergence_checks=False,
+            logging.getLogger("pymc3").setLevel(logging.ERROR)
+            import pymc3
+            with pymc3.Model():
+                if do_sample_pymc3(self):
+                    samps = pymc3.sample(draws=prod(size), chains=1, compute_convergence_checks=False,
                             progressbar=False, random_seed=seed, return_inferencedata=False)[:]['X']
                     samps = samps.reshape(size)
                 else:
@@ -1778,7 +1768,7 @@ def sample_stochastic_process(process):
     >>> from sympy import Matrix
     >>> T = Matrix([[0.5, 0.2, 0.3],[0.2, 0.5, 0.3],[0.2, 0.3, 0.5]])
     >>> Y = DiscreteMarkovChain("Y", [0, 1, 2], T)
-    >>> next(sample_stochastic_process(Y)) in Y.state_space
+    >>> next(sample_stochastic_process(Y)) in Y.state_space # doctest: +SKIP
     True
     >>> next(sample_stochastic_process(Y))  # doctest: +SKIP
     0

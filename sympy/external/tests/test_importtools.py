@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.external import import_module
 from sympy.testing.pytest import warns
 

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.expr import unchanged
 from sympy.core.mul import Mul
 from sympy.matrices import Matrix

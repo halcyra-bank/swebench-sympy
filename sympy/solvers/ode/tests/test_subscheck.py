@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.function import (Derivative, Function, diff)
 from sympy.core.numbers import (I, Rational, pi)
 from sympy.core.relational import Eq

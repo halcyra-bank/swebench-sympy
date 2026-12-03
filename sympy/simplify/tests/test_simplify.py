@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.concrete.summations import Sum
 from sympy.core.add import Add
 from sympy.core.basic import Basic
@@ -17,7 +16,7 @@ from sympy.functions.elementary.exponential import (exp, exp_polar, log)
 from sympy.functions.elementary.hyperbolic import (cosh, csch, sinh)
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.piecewise import Piecewise
-from sympy.functions.elementary.trigonometric import (acos, asin, atan, atan2, cos, sin, sinc, tan)
+from sympy.functions.elementary.trigonometric import (acos, asin, atan, cos, sin, sinc, tan)
 from sympy.functions.special.error_functions import erf
 from sympy.functions.special.gamma_functions import gamma
 from sympy.functions.special.hyper import hyper
@@ -233,8 +232,6 @@ def test_issue_5652():
     n = symbols('n', commutative=False)
     assert simplify(n + n**(-n)) == n + n**(-n)
 
-def test_issue_27380():
-    assert simplify(1.0**(x+1)/1.0**x) == 1.0
 
 def test_simplify_fail1():
     x = Symbol('x')
@@ -361,7 +358,7 @@ def test_hypersimp():
     assert hypersimp(binomial(n + 1, k), k) == (n - k + 1)/(k + 1)
 
     term = (4*k + 1)*factorial(k)/factorial(2*k + 1)
-    assert hypersimp(term, k) == (4*k + 5)/(16*k**2 + 28*k + 6)
+    assert hypersimp(term, k) == S.Half*((4*k + 5)/(3 + 14*k + 8*k**2))
 
     term = 1/((2*k - 1)*factorial(2*k + 1))
     assert hypersimp(term, k) == (k - S.Half)/((k + 1)*(2*k + 1)*(2*k + 3))
@@ -369,13 +366,7 @@ def test_hypersimp():
     term = binomial(n, k)*(-1)**k/factorial(k)
     assert hypersimp(term, k) == (k - n)/(k + 1)**2
 
-    assert hypersimp(2**(a*n + 1), n) == 2**a
-    assert hypersimp(gamma(a*(n + 1) - n*(a - 1)), n) == a + n
-    assert hypersimp(exp(a*n), n) == exp(a)
-    assert hypersimp(n*exp(-n)/factorial(n), n) == exp(-1)/n
 
-
-@slow
 def test_nsimplify():
     x = Symbol("x")
     assert nsimplify(0) == 0
@@ -442,23 +433,6 @@ def test_nsimplify():
 
     # Make sure nsimplify on expressions uses full precision
     assert nsimplify(pi.evalf(100)*x, rational_conversion='exact').evalf(100) == pi.evalf(100)*x
-
-    # issue 23822 make sure simple integer strings don't result in complicated, fractional outputs
-    assert nsimplify("4678") == 4678
-    assert str(nsimplify("4678")) == "4678"
-    assert all(str(nsimplify(a)) == a for a in map(str, range(-10000,10000)))
-    assert all(nsimplify(f"{a}/10", rational=True) == Rational(a,10) for a in range(-10000,10000))
-    # still behaves the same for different input precisions
-    for expr_str, expr_decimal, expected in [
-        ["1/3", 1/3, "1/3"],
-        [".3333", .3333, "3333/10000"],
-        [".33333333", .33333333, "1/3"],
-        [str(pi.evalf(15)), pi.evalf(15), "314159265358979/100000000000000"],  # precision cutoff at 15
-        [str(pi.evalf(16)), pi.evalf(16), "3141592653589793/1000000000000000"],
-    ]:
-        a = nsimplify(expr_str)
-        b = nsimplify(expr_decimal)
-        assert str(a) == str(b) == str(expected)
 
 
 def test_issue_9448():
@@ -572,15 +546,11 @@ def test_posify():
     assert str(Sum(posify(1/x**n)[0], (n,1,3)).expand()) == \
         'Sum(_x**(-n), (n, 1, 3))'
 
-    A = Matrix([[1, 2, 3], [4, 5, 6 * Abs(x)]])
-    Ap, rep = posify(A)
-    assert Ap == A.subs(*reversed(rep.popitem()))
-
     # issue 16438
     k = Symbol('k', finite=True)
     eq, rep = posify(k)
     assert eq.assumptions0 == {'positive': True, 'zero': False, 'imaginary': False,
-     'nonpositive': False, 'commutative': True, 'real': True, 'nonzero': True,
+     'nonpositive': False, 'commutative': True, 'hermitian': True, 'real': True, 'nonzero': True,
      'nonnegative': True, 'negative': False, 'complex': True, 'finite': True,
      'infinite': False, 'extended_real':True, 'extended_negative': False,
      'extended_nonnegative': True, 'extended_nonpositive': False,
@@ -629,7 +599,7 @@ def test_as_content_primitive():
     assert (S.Infinity).as_content_primitive() == (1, oo)
     eq = x**(2 + y)
     assert (eq).as_content_primitive() == (1, eq)
-    assert (S.Half**(2 + x)).as_content_primitive() == (Rational(1, 4), S.Half**x)
+    assert (S.Half**(2 + x)).as_content_primitive() == (Rational(1, 4), 2**-x)
     assert (Rational(-1, 2)**(2 + x)).as_content_primitive() == \
            (Rational(1, 4), (Rational(-1, 2))**x)
     assert (Rational(-1, 2)**(2 + x)).as_content_primitive() == \
@@ -688,10 +658,6 @@ def test_besselsimp():
 
     assert besselsimp(x**2* besselj(a,x) + x**3*besselj(a+1, x) + besselj(a+2, x)) == \
     2*a*x*besselj(a + 1, x) + x**3*besselj(a + 1, x) - x**2*besselj(a + 2, x) + 2*x*besselj(a + 1, x) + besselj(a + 2, x)
-
-    assert besselsimp(besselj(a, x) + besselj(a+1, x) + besselj(a+2, x) + besselj(
-    b, x) + besselj(b+1, x) + besselj(b+2, x)) == (2*a*besselj(a+1,x) + 2*b*besselj(b+1,x) + \
-        x*besselj(a+1,x) + x*besselj(b+1,x) + 2*besselj(a+1,x) + 2*besselj(b+1,x))/x
 
 def test_Piecewise():
     e1 = x*(x + y) - y*(x + y)
@@ -897,9 +863,6 @@ def test_nc_simplify():
     _check(a*b*(c*d)**2, a*b*(c*d)**2)
     expr = b**-1*(a**-1*b**-1 - a**-1*c*b**-1)**-1*a**-1
     assert nc_simplify(expr) == (1-c)**-1
-    # test that powers of adjoint are correctly handled
-    assert nc_simplify(a*a.adjoint()**2*a) == a*a.adjoint()**2*a
-    assert nc_simplify(a.adjoint()*a*a.adjoint()) == a.adjoint()*a*a.adjoint()
     # commutative expressions should be returned without an error
     assert nc_simplify(2*x**2) == 2*x**2
 
@@ -956,19 +919,24 @@ def test_issue_7971_21740():
     assert simplify(z) is S.Zero
     assert simplify(S.Zero) is S.Zero
     z = simplify(Float(0))
-    assert z is not S.Zero and z == 0.0
+    assert z is not S.Zero and z == 0
+
+
+@slow
+def test_issue_17141_slow():
+    # Should not give RecursionError
+    assert simplify((2**acos(I+1)**2).rewrite('log')) == 2**((pi + 2*I*log(-1 +
+                   sqrt(1 - 2*I) + I))**2/4)
 
 
 def test_issue_17141():
     # Check that there is no RecursionError
-    assert simplify(x**(1 / acos(I))) == x**(2/(pi - 2*I*log(sqrt(2) + 1)))
+    assert simplify(x**(1 / acos(I))) == x**(2/(pi - 2*I*log(1 + sqrt(2))))
     assert simplify(acos(-I)**2*acos(I)**2) == \
            log(1 + sqrt(2))**4 + pi**2*log(1 + sqrt(2))**2/2 + pi**4/16
-    assert simplify(2**acos(I)**2) == 2**((pi - 2*I*log(sqrt(2) + 1))**2/4)
+    assert simplify(2**acos(I)**2) == 2**((pi - 2*I*log(1 + sqrt(2)))**2/4)
     p = 2**acos(I+1)**2
     assert simplify(p) == p
-    assert isinstance(atan2(0, 1 + log(-sqrt(2)*I/2 - sqrt(2)*sqrt(I
-        )*I/2 + sqrt(2)*sqrt(I)/2 + sqrt(I))**2), Piecewise)  # no recursion
 
 
 def test_simplify_kroneckerdelta():
@@ -1063,36 +1031,6 @@ def test_issue_19484():
     assert simplify(Abs(x + f(x)**3) * e) == x*Abs(x + f(x)**3) + x + f(x)**3
 
 
-def test_issue_23543():
-    # Used to give an error
-    x, y, z = symbols("x y z", commutative=False)
-    assert (x*(y + z/2)).simplify() == x*(2*y + z)/2
-
-
-def test_issue_11004():
-
-    def f(n):
-        return sqrt(2*pi*n) * (n/E)**n
-
-    def m(n, k):
-        return  f(n) / (f(n/k)**k)
-
-    def p(n,k):
-        return m(n, k) / (k**n)
-
-    N, k = symbols('N k')
-    half = Float('0.5', 4)
-    z = log(p(n, k) / p(n, k + 1)).expand(force=True)
-    r = simplify(z.subs(n, N).n(4))
-    assert r == (
-        half*k*log(k)
-        - half*k*log(k + 1)
-        + half*log(N)
-        - half*log(k + 1)
-        + Float(0.9189224, 4)
-    )
-
-
 def test_issue_19161():
     polynomial = Poly('x**2').simplify()
     assert (polynomial-x**2).simplify() == 0
@@ -1102,114 +1040,3 @@ def test_issue_22210():
     d = Symbol('d', integer=True)
     expr = 2*Derivative(sin(x), (x, d))
     assert expr.simplify() == expr
-
-
-def test_reduce_inverses_nc_pow():
-    x, y = symbols("x y", commutative=True)
-    Z = symbols("Z", commutative=False)
-    assert simplify(2**Z * y**Z) == 2**Z * y**Z
-    assert simplify(x**Z * y**Z) == x**Z * y**Z
-    x, y = symbols("x y", positive=True)
-    assert expand((x*y)**Z) == x**Z * y**Z
-    assert simplify(x**Z * y**Z) == expand((x*y)**Z)
-
-def test_nc_recursion_coeff():
-    X = symbols("X", commutative = False)
-    assert (2 * cos(pi/3) * X).simplify() == X
-    assert (2.0 * cos(pi/3) * X).simplify() == X
-
-
-def test_issue_14269():
-    x = symbols('x')
-    root = (sqrt(2) - 1)**Rational(1, 3) - (sqrt(2) + 1)**Rational(1, 3)
-    expr = (x**3 + 3*x + 2).subs(x, root)
-    assert simplify(expr) == 0
-
-
-def test_simplify_exp_rational_exponents_7769_19380():
-    #x, y, z, a, b = symbols('x y z a b', positive=True)
-
-    # 19380
-    r = (x - 1)/(x**2 - 1)
-    red = 1/(x + 1)
-    assert (2**r).simplify() == 2**red
-    assert sqrt(r).simplify() == sqrt(red)
-
-    # 7769
-    # Black-Scholes option pricing formula
-    eq = S('''-sqrt(2)*K*exp(-r*(T - t))*exp(-(sigma*sqrt(T - t)/2 - log(
-        S*exp(r*(T - t))/K)/(sigma*sqrt(T - t)))**2/2)/(2*sqrt(pi
-        )*S*sigma*sqrt(T - t)) + sqrt(2)*exp(-(sigma*sqrt(T - t
-        )/2 + log(S*exp(r*(T - t))/K)/(sigma*sqrt(T - t)))**2/2)/(
-        2*sqrt(pi)*sigma*sqrt(T - t))''', locals={'S': Symbol("S")})
-    assert eq.simplify() == 0
-    assert eq.expand().simplify() == 0
-
-    # 19380 generalized
-    def pair(c, p):
-        return (
-            exp(-(p + log(c))**2/p)
-            - exp(-(p - log(c))**2/p)/c**4
-        )
-
-    e = pair(a, x + y) + pair(b, x + y)
-    assert simplify(e) == 0
-
-    e += pair(a, x + z) + pair(b, x + z)
-    assert simplify(e) == 0
-
-
-def test_simplify_ratsimp_noncommutative():
-    A, B = symbols('A B', commutative=False)
-
-    assert simplify(exp(A + B)) == exp(A + B)
-    assert simplify((A*B)**x) == (A*B)**x
-
-    e = exp(A + (x - 1)/(x**2 - 1))
-    s = simplify(e)
-    assert s.func == exp
-    assert (s.args[0] - A - 1/(x + 1)).cancel() == 0
-
-    e = ((x - 1)/(x**2 - 1)*A*B)**2
-    assert simplify(e).expand() == A*B*A*B/(x**2 + 2*x + 1)
-
-
-def test_logcombine_affine_rational_log():
-    for multiplier in [1, -1]:
-        expr = Mul(Rational(multiplier, 3), 1 + 2*log(2), evaluate=False)
-        expected = multiplier*(Rational(1, 3) + log(2**Rational(2, 3)))
-        assert logcombine(expr) == expected
-    expr = Mul(Rational(1, 3), 1 - 2*log(2), evaluate=False)
-    assert logcombine(expr) == Rational(1, 3) - log(2**Rational(2, 3))
-
-
-def test_logcombine_preserves_grouping():
-    numerator = tan(x/2) + 1
-    denominator = tan(x/2) + 7
-    expr = Mul(Rational(1, 3), log(numerator) - log(denominator), evaluate=False)
-    assert logcombine(expr, force=True) == log((numerator/denominator)**Rational(1, 3))
-    A, B, C = symbols('A B C', commutative=False)
-    expr = Mul(Rational(1, 2), A*(B + C) + log(x), evaluate=False)
-    assert logcombine(expr) == expr
-
-
-def test_logcombine_rational_log_factors():
-    for coefficient in [Rational(1, 3), Rational(-2, 3)]:
-        for other in [1, x, symbols('A', commutative=False)]:
-            expr = Mul(coefficient, other, 1 + 2*log(2) + log(3), evaluate=False)
-            result = logcombine(expr)
-            expected = other*(coefficient + logcombine(
-                2*coefficient*log(2) + coefficient*log(3)))
-            assert result == expected
-            assert result.expand(log=True).expand() == expr.expand()
-
-
-def test_logcombine_numeric_log_factors():
-    # Float terms must not prevent rational exponents from combining first.
-    expr = Mul(Rational(1, 3), Float('0.5') + 2*log(2) +
-               Float('0.75')*log(3), evaluate=False)
-    result = logcombine(expr)
-    assert result == Float('0.5')/3 + log(2**Rational(2, 3)*3**Float('0.25'))
-    for base in [sqrt(2), pi]:
-        expr = Mul(Rational(1, 3), 1 + 2*log(base, evaluate=False), evaluate=False)
-        assert logcombine(expr) == Rational(1, 3) + log(base**Rational(2, 3))

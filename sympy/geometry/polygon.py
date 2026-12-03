@@ -1,9 +1,7 @@
-from __future__ import annotations
 from sympy.core import Expr, S, oo, pi, sympify
 from sympy.core.evalf import N
 from sympy.core.sorting import default_sort_key, ordered
-from sympy.core.symbol import _symbol, Dummy, Symbol
-from sympy.external.mpmath import prec_to_dps
+from sympy.core.symbol import _symbol, Dummy, symbols, Symbol
 from sympy.functions.elementary.complexes import sign
 from sympy.functions.elementary.piecewise import Piecewise
 from sympy.functions.elementary.trigonometric import cos, sin, tan
@@ -17,13 +15,11 @@ from sympy.matrices import Matrix
 from sympy.simplify.simplify import simplify
 from sympy.solvers.solvers import solve
 from sympy.utilities.iterables import has_dups, has_variety, uniq, rotate_left, least_rotation
-from sympy.utilities.misc import as_int, func_name, Undecidable
+from sympy.utilities.misc import as_int, func_name
 
+from mpmath.libmp.libmpf import prec_to_dps
 
 import warnings
-
-
-x, y, T = [Dummy('polygon_dummy', real=True) for i in range(3)]
 
 
 class Polygon(GeometrySet):
@@ -35,12 +31,13 @@ class Polygon(GeometrySet):
     Parameters
     ==========
 
-    vertices
-        A sequence of points.
+    vertices : sequence of Points
 
-    n : int, optional
-        If $> 0$, an n-sided RegularPolygon is created.
-        Default value is $0$.
+    Optional parameters
+    ==========
+
+    n : If > 0, an n-sided RegularPolygon is created. See below.
+        Default value is 0.
 
     Attributes
     ==========
@@ -67,7 +64,7 @@ class Polygon(GeometrySet):
     =====
 
     Polygons are treated as closed paths rather than 2D areas so
-    some calculations can be negative or positive (e.g., area)
+    some calculations can be be negative or positive (e.g., area)
     based on the orientation of the points.
 
     Any consecutive identical points are reduced to a single point
@@ -213,7 +210,7 @@ class Polygon(GeometrySet):
         return simplify(area) / 2
 
     @staticmethod
-    def _is_clockwise(a, b, c):
+    def _isright(a, b, c):
         """Return True/False for cw/ccw orientation.
 
         Examples
@@ -221,9 +218,9 @@ class Polygon(GeometrySet):
 
         >>> from sympy import Point, Polygon
         >>> a, b, c = [Point(i) for i in [(0, 0), (1, 1), (1, 0)]]
-        >>> Polygon._is_clockwise(a, b, c)
+        >>> Polygon._isright(a, b, c)
         True
-        >>> Polygon._is_clockwise(a, c, b)
+        >>> Polygon._isright(a, c, b)
         False
         """
         ba = b - a
@@ -264,26 +261,18 @@ class Polygon(GeometrySet):
 
         """
 
+        # Determine orientation of points
         args = self.vertices
-        n = len(args)
-        ret = {}
-        for i in range(n):
-            a, b, c = args[i - 2], args[i - 1], args[i]
-            reflex_ang = Ray(b, a).angle_between(Ray(b, c))
-            if self._is_clockwise(a, b, c):
-                ret[b] = 2*S.Pi - reflex_ang
-            else:
-                ret[b] = reflex_ang
+        cw = self._isright(args[-1], args[0], args[1])
 
-        # internal sum should be pi*(n - 2), not pi*(n+2)
-        # so if ratio is (n+2)/(n-2) > 1 it is wrong
-        wrong = ((sum(ret.values())/S.Pi-1)/(n - 2) - 1).is_positive
-        if wrong:
-            two_pi = 2*S.Pi
-            for b in ret:
-                ret[b] = two_pi - ret[b]
-        elif wrong is None:
-            raise ValueError("could not determine Polygon orientation.")
+        ret = {}
+        for i in range(len(args)):
+            a, b, c = args[i - 2], args[i - 1], args[i]
+            ang = Ray(b, a).angle_between(Ray(b, c))
+            if cw ^ self._isright(a, b, c):
+                ret[b] = 2*S.Pi - ang
+            else:
+                ret[b] = ang
         return ret
 
     @property
@@ -364,14 +353,6 @@ class Polygon(GeometrySet):
 
         centroid : Point
 
-        Raises
-        ======
-
-        GeometryError
-            When the polygon has zero area. Note that this check only catches
-            the case where the computed area is zero. Not all self-intersecting
-            polygons are detected, only those that reduce to zero area.
-
         See Also
         ========
 
@@ -387,10 +368,7 @@ class Polygon(GeometrySet):
         Point2D(31/18, 11/18)
 
         """
-        area = self.area
-        if area == 0:
-            raise GeometryError("Centroid is undefined for a polygon with zero area.")
-        A = 1/(6*area)
+        A = 1/(6*self.area)
         cx, cy = 0, 0
         args = self.args
         for i in range(len(args)):
@@ -699,9 +677,9 @@ class Polygon(GeometrySet):
         """
         # Determine orientation of points
         args = self.vertices
-        cw = self._is_clockwise(args[-2], args[-1], args[0])
+        cw = self._isright(args[-2], args[-1], args[0])
         for i in range(1, len(args)):
-            if cw ^ self._is_clockwise(args[i - 2], args[i - 1], args[i]):
+            if cw ^ self._isright(args[i - 2], args[i - 1], args[i]):
                 return False
         # check for intersecting sides
         sides = self.sides
@@ -755,7 +733,7 @@ class Polygon(GeometrySet):
         References
         ==========
 
-        .. [1] https://paulbourke.net/geometry/polygonmesh/#insidepoly
+        .. [1] http://paulbourke.net/geometry/polygonmesh/#insidepoly
 
         """
         p = Point(p, dim=2)
@@ -870,6 +848,7 @@ class Polygon(GeometrySet):
         if other.free_symbols:
             raise NotImplementedError('non-numeric coordinates')
         unknown = False
+        T = Dummy('t', real=True)
         p = self.arbitrary_point(T)
         for pt, cond in p.args:
             sol = solve(pt - other, T, dict=True)
@@ -1025,6 +1004,7 @@ class Polygon(GeometrySet):
         points = list(self.vertices)
         points.append(points[0])
 
+        x, y = symbols('x, y', real=True, cls=Dummy)
         eq = line.equation(x, y)
 
         # considering equation of line to be `ax +by + c`
@@ -1046,7 +1026,7 @@ class Polygon(GeometrySet):
             if compare > 0:
                 if not prev:
                     # if previous point lies below the line, the intersection
-                    # point of the polygon edge and the line has to be included
+                    # point of the polygon egde and the line has to be included
                     edge = Line(point, prev_point)
                     new_point = edge.intersection(line)
                     upper_vertices.append(new_point[0])
@@ -1112,7 +1092,7 @@ class Polygon(GeometrySet):
         =====
 
             - Prints a warning if the two polygons possibly intersect as the return
-              value will not be valid in such a case. For a more thorough test of
+              value will not be valid in such a case. For a more through test of
               intersection use intersection().
 
         See Also
@@ -1133,7 +1113,7 @@ class Polygon(GeometrySet):
         ==========================
 
         Method:
-        [1] https://web.archive.org/web/20150509035744/http://cgm.cs.mcgill.ca/~orm/mind2p.html
+        [1] http://cgm.cs.mcgill.ca/~orm/mind2p.html
         Uses rotating calipers:
         [2] https://en.wikipedia.org/wiki/Rotating_calipers
         and antipodal points:
@@ -1344,7 +1324,7 @@ class Polygon(GeometrySet):
 
     def __contains__(self, o):
         """
-        Return True if o is contained within the boundary lines of self
+        Return True if o is contained within the boundary lines of self.altitudes
 
         Parameters
         ==========
@@ -1414,7 +1394,7 @@ class Polygon(GeometrySet):
         b = {}
         pts = list(p.args)
         pts.append(pts[0])  # close it
-        cw = Polygon._is_clockwise(*pts[:3])
+        cw = Polygon._isright(*pts[:3])
         if cw:
             pts = list(reversed(pts))
         for v, a in p.angles.items():
@@ -2143,22 +2123,17 @@ class Triangle(Polygon):
             nodup.pop()  # last point was same as first
 
         # remove collinear points
-        if len(nodup) == 3 and Point.is_collinear(*nodup):
-            for i in range(3):
-                b = nodup[i]
-                a, c = nodup[(i + 1) % 3], nodup[(i + 2) % 3]
-                dot = (a - b).dot(c - b)
-                if dot.is_nonpositive:  # b is between a and c
-                    nodup = sorted([a, c], key=default_sort_key)
-                    break
-                try:
-                    if b in Segment(a, c):
-                        nodup = sorted([a, c], key=default_sort_key)
-                        break
-                except (Undecidable, ValueError):
-                    continue
+        i = -3
+        while i < len(nodup) - 3 and len(nodup) > 2:
+            a, b, c = sorted(
+                [nodup[i], nodup[i + 1], nodup[i + 2]], key=default_sort_key)
+            if Point.is_collinear(a, b, c):
+                nodup[i] = a
+                nodup[i + 1] = None
+                nodup.pop(i + 1)
+            i += 1
 
-        vertices = nodup
+        vertices = list(filter(lambda x: x is not None, nodup))
 
         if len(vertices) == 3:
             return GeometryEntity.__new__(cls, *vertices, **kwargs)
@@ -2446,6 +2421,8 @@ class Triangle(Polygon):
         Point2D(1/2, 1/2)
         """
         a, b, c = [x.perpendicular_bisector() for x in self.sides]
+        if not a.intersection(b):
+            print(a,b,a.intersection(b))
         return a.intersection(b)[0]
 
     @property
@@ -2659,13 +2636,13 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(6, 0), Point(0, 2)
         >>> t = Triangle(p1, p2, p3)
         >>> t.exradii[t.sides[2]]
-        sqrt(10) - 2
+        -2 + sqrt(10)
 
         References
         ==========
 
-        .. [1] https://mathworld.wolfram.com/Exradius.html
-        .. [2] https://mathworld.wolfram.com/Excircles.html
+        .. [1] http://mathworld.wolfram.com/Exradius.html
+        .. [2] http://mathworld.wolfram.com/Excircles.html
 
         """
 
@@ -2705,7 +2682,7 @@ class Triangle(Polygon):
         >>> p1, p2, p3 = Point(0, 0), Point(6, 0), Point(0, 2)
         >>> t = Triangle(p1, p2, p3)
         >>> t.excenters[t.sides[0]]
-        Point2D(sqrt(10) + 4, sqrt(10) + 4)
+        Point2D(12*sqrt(10), 2/3 + sqrt(10)/3)
 
         See Also
         ========
@@ -2715,26 +2692,25 @@ class Triangle(Polygon):
         References
         ==========
 
-        .. [1] https://mathworld.wolfram.com/Excircles.html
-        .. [2] https://www.geeksforgeeks.org/maths/excenter-of-a-triangle/
+        .. [1] http://mathworld.wolfram.com/Excircles.html
 
         """
 
         s = self.sides
         v = self.vertices
-        a = s[1].length
-        b = s[2].length
-        c = s[0].length
+        a = s[0].length
+        b = s[1].length
+        c = s[2].length
         x = [v[0].x, v[1].x, v[2].x]
         y = [v[0].y, v[1].y, v[2].y]
 
         exc_coords = {
-            "x1": simplify((-a*x[0]+b*x[1]+c*x[2])/(-a+b+c)),
-            "x2": simplify((a*x[0]-b*x[1]+c*x[2])/(a-b+c)),
-            "x3": simplify((a*x[0]+b*x[1]-c*x[2])/(a+b-c)),
-            "y1": simplify((-a*y[0]+b*y[1]+c*y[2])/(-a+b+c)),
-            "y2": simplify((a*y[0]-b*y[1]+c*y[2])/(a-b+c)),
-            "y3": simplify((a*y[0]+b*y[1]-c*y[2])/(a+b-c))
+            "x1": simplify(-a*x[0]+b*x[1]+c*x[2]/(-a+b+c)),
+            "x2": simplify(a*x[0]-b*x[1]+c*x[2]/(a-b+c)),
+            "x3": simplify(a*x[0]+b*x[1]-c*x[2]/(a+b-c)),
+            "y1": simplify(-a*y[0]+b*y[1]+c*y[2]/(-a+b+c)),
+            "y2": simplify(a*y[0]-b*y[1]+c*y[2]/(a-b+c)),
+            "y3": simplify(a*y[0]+b*y[1]-c*y[2]/(a+b-c))
         }
 
         excenters = {

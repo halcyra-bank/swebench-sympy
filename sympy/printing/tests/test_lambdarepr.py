@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.concrete.summations import Sum
 from sympy.core.expr import Expr
 from sympy.core.symbol import symbols
@@ -182,7 +181,7 @@ def test_multiple_sums():
     s = Sum(i * x + j, (i, a, b), (j, c, d))
 
     l = lambdarepr(s)
-    assert l == "(builtins.sum(i*x + j for j in range(c, d+1) for i in range(a, b+1)))"
+    assert l == "(builtins.sum(i*x + j for i in range(a, b+1) for j in range(c, d+1)))"
 
     args = x, a, b, c, d
     f = lambdify(args, s)
@@ -211,11 +210,13 @@ def test_numexpr():
 
     from sympy.codegen.ast import Return, FunctionDefinition, Variable, Assignment
     func_def = FunctionDefinition(None, 'foo', [Variable(x)], [Assignment(y,x), Return(y**2)])
+    print("")
+    print(NumExprPrinter().doprint(func_def))
     expected = "def foo(x):\n"\
                "    y = numexpr.evaluate('x', truediv=True)\n"\
                "    return numexpr.evaluate('y**2', truediv=True)"
+    print(expected)
     assert NumExprPrinter().doprint(func_def) == expected
-
 
 class CustomPrintedObject(Expr):
     def _lambdacode(self, printer):

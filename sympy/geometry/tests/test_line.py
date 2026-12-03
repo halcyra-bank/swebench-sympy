@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.numbers import (Float, Rational, oo, pi)
 from sympy.core.relational import Eq
 from sympy.core.singleton import S
@@ -10,11 +9,11 @@ from sympy.simplify.simplify import simplify
 from sympy.functions.elementary.trigonometric import tan
 from sympy.geometry import (Circle, GeometryError, Line, Point, Ray,
     Segment, Triangle, intersection, Point3D, Line3D, Ray3D, Segment3D,
-    Point2D, Line2D, Plane)
+    Point2D, Line2D)
 from sympy.geometry.line import Undecidable
 from sympy.geometry.polygon import _asa as asa
 from sympy.utilities.iterables import cartes
-from sympy.testing.pytest import raises, warns
+from sympy.testing.pytest import raises, warns, warns_deprecated_sympy
 
 
 x = Symbol('x', real=True)
@@ -71,6 +70,7 @@ def test_angle_between():
     # direction of points is used to determine angle
     assert Line3D.angle_between(Line3D(z, Point3D(1, 1, 1)),
                                 Line3D(Point3D(5, 0, 0), z)) == acos(-sqrt(3) / 3)
+
 
 
 def test_closing_angle():
@@ -407,15 +407,6 @@ def test_distance_3d():
     assert Line3D((0, 0, 0), (0, 1, 0)).distance(p2) == sqrt(2)
     assert Line3D((0, 0, 0), (1, 0, 0)).distance(p1) == 0
     assert Line3D((0, 0, 0), (1, 0, 0)).distance(p2) == sqrt(2)
-    # Line to line
-    assert Line3D((0, 0, 0), (1, 0, 0)).distance(Line3D((0, 0, 0), (0, 1, 2))) == 0
-    assert Line3D((0, 0, 0), (1, 0, 0)).distance(Line3D((0, 0, 0), (1, 0, 0))) == 0
-    assert Line3D((0, 0, 0), (1, 0, 0)).distance(Line3D((10, 0, 0), (10, 1, 2))) == 0
-    assert Line3D((0, 0, 0), (1, 0, 0)).distance(Line3D((0, 1, 0), (0, 1, 1))) == 1
-    # Line to plane
-    assert Line3D((0, 0, 0), (1, 0, 0)).distance(Plane((2, 0, 0), (0, 0, 1))) == 0
-    assert Line3D((0, 0, 0), (1, 0, 0)).distance(Plane((0, 1, 0), (0, 1, 0))) == 1
-    assert Line3D((0, 0, 0), (1, 0, 0)).distance(Plane((1, 1, 3), (1, 0, 0))) == 0
     # Ray to point
     assert r.distance(Point3D(-1, -1, -1)) == sqrt(3)
     assert r.distance(Point3D(1, 1, 1)) == 0
@@ -484,6 +475,10 @@ def test_equation():
         ).equation() == (x - 1, z - 3)
     assert Line3D(Point(1, 2, 3), Point(2, 2, 3)
         ).equation() == (y - 2, z - 3)
+
+    with warns_deprecated_sympy():
+        assert Line3D(Point(1, 2, 3), Point(2, 2, 3)
+        ).equation(k='k') == (y - 2, z - 3)
 
 
 def test_intersection_2d():
@@ -679,24 +674,6 @@ def test_is_perpendicular():
                                    Line3D(Point3D(x1, x1, x1), Point3D(y1, y1, y1))) is False
 
 
-def test_validation_for_linear_entity_methods():
-    p1 = Point(0, 0)
-    p2 = Point(1, 1)
-    l1 = Line(p1, p2)
-
-    raises(TypeError, lambda: Line.is_parallel(p1, l1))
-    raises(TypeError, lambda: Line.is_parallel(l1, p1))
-
-    raises(TypeError, lambda: Line.is_perpendicular(p1, l1))
-    raises(TypeError, lambda: Line.is_perpendicular(l1, p1))
-
-    raises(TypeError, lambda: Line.angle_between(p1, l1))
-    raises(TypeError, lambda: Line.angle_between(l1, p1))
-
-    raises(TypeError, lambda: Line.smallest_angle_between(p1, l1))
-    raises(TypeError, lambda: Line.smallest_angle_between(l1, p1))
-
-
 def test_is_similar():
     p1 = Point(2000, 2000)
     p2 = p1.scale(2, 2)
@@ -819,11 +796,11 @@ def test_ray_generation():
     assert Ray3D((1, 1, 1), direction_ratio=[1, 1, 1]) == Ray3D(Point3D(1, 1, 1), Point3D(2, 2, 2))
 
 
-def test_issue_7814():
+def test_symbolic_intersect():
+    # Issue 7814.
     circle = Circle(Point(x, 0), y)
     line = Line(Point(k, z), slope=0)
-    _s = sqrt((y - z)*(y + z))
-    assert line.intersection(circle) == [Point2D(x + _s, z), Point2D(x - _s, z)]
+    assert line.intersection(circle) == [Point(x + sqrt((y - z) * (y + z)), z), Point(x - sqrt((y - z) * (y + z)), z)]
 
 
 def test_issue_2941():

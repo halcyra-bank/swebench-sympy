@@ -19,8 +19,12 @@ def main(tarname, gitroot):
 
 ## TARBALL WHITELISTS
 
-# If a file does not end up in the tarball that should, check the package
-# discovery settings in pyproject.toml and the file selection in MANIFEST.in.
+# If a file does not end up in the tarball that should, add it to setup.py if
+# it is Python, or MANIFEST.in if it is not.  (There is a command at the top
+# of setup.py to gather all the things that should be there).
+
+# TODO: Also check that this whitelist isn't growing out of date from files
+# removed from git.
 
 # Files that are in git that should not be in the tarball
 git_whitelist = {
@@ -28,91 +32,129 @@ git_whitelist = {
     '.gitattributes',
     '.gitignore',
     '.mailmap',
-    # CI
-    '.github/PULL_REQUEST_TEMPLATE.md',
-    '.github/CODEOWNERS',
-    '.github/circleci-artifacts.yml',
-    '.github/dependabot.yml',
+    # Travis and CI
+    '.travis.yml',
     '.github/workflows/runtests.yml',
-    '.github/workflows/emscripten.yml',
+    '.github/workflows/ci-sage.yml',
+    '.github/workflows/comment-on-pr.yml',
     '.github/workflows/release.yml',
-    '.github/workflows/nightly-wheels.yml',
-    '.github/workflows/zizmor.yml',
     '.ci/durations.json',
     '.ci/generate_durations_log.sh',
     '.ci/parse_durations_log.py',
     '.ci/blacklisted.json',
     '.ci/README.rst',
-    '.circleci/config.yml',
+    '.github/FUNDING.yml',
     '.editorconfig',
+    '.coveragerc',
+    'CODEOWNERS',
     'asv.conf.actions.json',
+    'asv.conf.travis.json',
+    'coveragerc_travis',
     'codecov.yml',
-    'requirements-dev.txt',
+    'pytest.ini',
     'MANIFEST.in',
     'banner.svg',
-    # GitHub Codespace
-    '.devcontainer/devcontainer.json',
-    # Coding agent instructions
-    'AGENTS.md',
-    'CLAUDE.md',
     # Code of conduct
     'CODE_OF_CONDUCT.md',
+    # Pull request template
+    'PULL_REQUEST_TEMPLATE.md',
     # Contributing guide
     'CONTRIBUTING.md',
-    # Citation config
-    'CITATION.cff',
     # Nothing from bin/ should be shipped unless we intend to install it. Most
     # of this stuff is for development anyway. To run the tests from the
-    # tarball, import sympy and run sympy.test() or
+    # tarball, use setup.py test, or import sympy and run sympy.test() or
     # sympy.doctest().
+    'bin/adapt_paths.py',
     'bin/ask_update.py',
+    'bin/authors_update.py',
+    'bin/build_doc.sh',
     'bin/coverage_doctest.py',
     'bin/coverage_report.py',
+    'bin/deploy_doc.sh',
     'bin/diagnose_imports',
     'bin/doctest',
+    'bin/generate_module_list.py',
+    'bin/generate_test_list.py',
     'bin/get_sympy.py',
+    'bin/mailmap_update.py',
+    'bin/py.bench',
     'bin/strip_whitespace',
     'bin/sympy_time.py',
     'bin/sympy_time_cache.py',
     'bin/test',
     'bin/test_external_imports.py',
     'bin/test_executable.py',
-    'bin/test_encoding.py',
     'bin/test_import',
     'bin/test_import.py',
     'bin/test_isolated',
     'bin/test_py2_import.py',
+    'bin/test_setup.py',
     'bin/test_submodule_imports.py',
+    'bin/test_travis.sh',
     'bin/test_optional_dependencies.py',
     'bin/test_sphinx.sh',
     'bin/mailmap_check.py',
-    'bin/slotscheck',
     'bin/test_symengine.py',
     'bin/test_tensorflow.py',
-    'bin/test_pytorch.py',
     # The notebooks are not ready for shipping yet. They need to be cleaned
     # up, and preferably doctested.  See also
     # https://github.com/sympy/sympy/issues/6039.
+    'examples/advanced/identitysearch_example.ipynb',
+    'examples/beginner/plot_advanced.ipynb',
+    'examples/beginner/plot_colors.ipynb',
+    'examples/beginner/plot_discont.ipynb',
+    'examples/beginner/plot_gallery.ipynb',
+    'examples/beginner/plot_intro.ipynb',
+    'examples/intermediate/limit_examples_advanced.ipynb',
+    'examples/intermediate/schwarzschild.ipynb',
+    'examples/notebooks/density.ipynb',
+    'examples/notebooks/fidelity.ipynb',
+    'examples/notebooks/fresnel_integrals.ipynb',
+    'examples/notebooks/qubits.ipynb',
+    'examples/notebooks/sho1d_example.ipynb',
+    'examples/notebooks/spin.ipynb',
+    'examples/notebooks/trace.ipynb',
+    'examples/notebooks/Bezout_Dixon_resultant.ipynb',
+    'examples/notebooks/IntegrationOverPolytopes.ipynb',
+    'examples/notebooks/Macaulay_resultant.ipynb',
+    'examples/notebooks/Sylvester_resultant.ipynb',
+    'examples/notebooks/README.txt',
     # This stuff :)
     'release/.gitignore',
     'release/README.md',
-    'release/README-v3.md',
+    'release/Vagrantfile',
+    'release/fabfile.py',
+    'release/Dockerfile',
+    'release/Dockerfile-base',
+    'release/release.sh',
+    'release/rever.xsh',
+    'release/pull_and_run_rever.sh',
     'release/compare_tar_against_git.py',
     'release/update_docs.py',
+    'release/aptinstall.sh',
     'release/build_docs.py',
     'release/github_release.py',
     'release/helpers.py',
+    'release/releasecheck.py',
+    'release/requirements.txt',
+    'release/update_requirements.sh',
+    'release/test_install.py',
     'release/sha256.py',
     'release/authors.py',
+    'release/ci_release_script.sh',
+    # This is just a distribute version of setup.py. Used mainly for setup.py
+    # develop, which we don't care about in the release tarball
+    'setupegg.py',
     # pytest stuff
     'conftest.py',
-    'requirements-dev.txt',
+    # Encrypted deploy key for deploying dev docs to GitHub
+    'github_deploy_key.enc',
     }
 
 # Files that should be in the tarball should not be in git
 
 tarball_whitelist = {
-    # Generated by setuptools. Contains metadata for PyPI.
+    # Generated by setup.py. Contains metadata for PyPI.
     "PKG-INFO",
     # Generated by setuptools. More metadata.
     'setup.cfg',
@@ -120,11 +162,11 @@ tarball_whitelist = {
     'sympy.egg-info/SOURCES.txt',
     'sympy.egg-info/dependency_links.txt',
     'sympy.egg-info/requires.txt',
-    'sympy.egg-info/scm_file_list.json',
-    'sympy.egg-info/scm_version.json',
     'sympy.egg-info/top_level.txt',
     'sympy.egg-info/not-zip-safe',
     'sympy.egg-info/entry_points.txt',
+    # Not sure where this is generated from...
+    'doc/commit_hash.txt',
     }
 
 
@@ -160,7 +202,7 @@ def compare_tar_against_git(tarname, gitroot):
 
     See the bottom of the file for the whitelists.
     """
-    git_lsfiles = {i.strip() for i in run('git', 'ls-files', cwd=gitroot)}
+    git_lsfiles = set(i.strip() for i in run('git', 'ls-files', cwd=gitroot))
     tar_output_orig = set(run('tar', 'tf', tarname))
     tar_output = set()
     for file in tar_output_orig:
@@ -173,12 +215,6 @@ def compare_tar_against_git(tarname, gitroot):
     # print tar_output
     # print git_lsfiles
     fail = False
-    print()
-    print(blue("Stale entries in git_whitelist:"))
-    print()
-    for line in sorted(git_whitelist - git_lsfiles):
-        fail = True
-        print(line)
     print()
     print(blue("Files in the tarball from git that should not be there:"))
     print()

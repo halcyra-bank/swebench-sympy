@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.sympify import sympify
 
 

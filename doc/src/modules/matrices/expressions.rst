@@ -49,7 +49,6 @@ Matrix Expressions Core Reference
    :members:
 .. autoclass:: MatPow
    :members:
-.. autofunction:: hadamard_product
 .. autoclass:: HadamardProduct
    :members:
 .. autoclass:: HadamardPower
@@ -69,10 +68,6 @@ Matrix Expressions Core Reference
 .. autoclass:: Identity
    :members:
 .. autoclass:: ZeroMatrix
-   :members:
-.. autoclass:: OneMatrix
-   :members:
-.. autoclass:: MatrixUnit
    :members:
 .. autoclass:: CompanionMatrix
    :members:

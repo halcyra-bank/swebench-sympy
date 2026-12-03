@@ -12,7 +12,7 @@ To integrate a scalar or vector field over a region, we have to first define a r
 
 The :func:`~sympy.vector.integrals.vector_integrate` function is used to integrate scalar or vector field over any type of region. It automatically determines the type of integration (line, surface, or volume) depending on the nature of the object.
 
-We define a coordinate system and make necessary imports for examples.
+We define a coordinate system and make necesssary imports for examples.
 
 >>> from sympy import sin, cos, exp, pi, symbols
 >>> from sympy.vector import CoordSys3D, ParametricRegion, ImplicitRegion, vector_integrate
@@ -42,7 +42,7 @@ Suppose a user wants to calculate the perimeter of a triangle. Determining the p
 >>> from sympy.geometry import Point, Polygon
 >>> triangle = Polygon(Point(1, 2), (3, 5), (1,6))
 >>> vector_integrate(1, triangle)
-sqrt(13) + sqrt(5) + 4
+sqrt(5) + sqrt(13) + 4
 
 To define a solid sphere, we need to use three parameters (r, theta and phi). For :class:`~sympy.vector.parametricregion.ParametricRegion` obextj, the order of limits determine the sign of the integral.
 
@@ -142,4 +142,4 @@ Example 2
     >>> cube = ParametricRegion((x, y, z), (x, 0, 1), (y, 0, 1), (z, 0, 1))
     >>> field = 2*C.x*C.y*C.i + 3*C.x*C.y*C.j + C.z*exp(C.x + C.y)*C.k
     >>> vector_integrate(divergence(field), cube)
-    E*(E - 1) - E + 7/2
+    -E + 7/2 + E*(-1 + E)

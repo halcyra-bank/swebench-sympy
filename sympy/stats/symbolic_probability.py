@@ -1,5 +1,5 @@
-from __future__ import annotations
 import itertools
+
 from sympy.concrete.summations import Sum
 from sympy.core.add import Add
 from sympy.core.expr import Expr
@@ -57,11 +57,8 @@ class Probability(Expr):
     Evaluation of the integral:
 
     >>> prob.evaluate_integral()
-    sqrt(2)*(sqrt(2)*sqrt(pi) - sqrt(2)*sqrt(pi)*erf(sqrt(2)/2))/(4*sqrt(pi))
+    sqrt(2)*(-sqrt(2)*sqrt(pi)*erf(sqrt(2)/2) + sqrt(2)*sqrt(pi))/(4*sqrt(pi))
     """
-
-    is_commutative = True
-
     def __new__(cls, prob, condition=None, **kwargs):
         prob = _sympify(prob)
         if condition is None:
@@ -76,15 +73,15 @@ class Probability(Expr):
         condition = self.args[0]
         given_condition = self._condition
         numsamples = hints.get('numsamples', False)
-        evaluate = hints.get('evaluate', True)
+        for_rewrite = not hints.get('for_rewrite', False)
 
         if isinstance(condition, Not):
             return S.One - self.func(condition.args[0], given_condition,
-                                    evaluate=evaluate).doit(**hints)
+                                    evaluate=for_rewrite).doit(**hints)
 
         if condition.has(RandomIndexedSymbol):
             return pspace(condition).probability(condition, given_condition,
-                                             evaluate=evaluate)
+                                             evaluate=for_rewrite)
 
         if isinstance(given_condition, RandomSymbol):
             condrv = random_symbols(condition)
@@ -120,13 +117,13 @@ class Probability(Expr):
             return Probability(condition, given_condition)
 
         result = pspace(condition).probability(condition)
-        if hasattr(result, 'doit') and evaluate:
+        if hasattr(result, 'doit') and for_rewrite:
             return result.doit()
         else:
             return result
 
     def _eval_rewrite_as_Integral(self, arg, condition=None, **kwargs):
-        return self.func(arg, condition=condition).doit(evaluate=False)
+        return self.func(arg, condition=condition).doit(for_rewrite=True)
 
     _eval_rewrite_as_Sum = _eval_rewrite_as_Integral
 
@@ -200,7 +197,7 @@ class Expectation(Expr):
     >>> Expectation(X + Expectation(Y)).doit(deep=False)
     mu + Expectation(Expectation(Y))
     >>> Expectation(X + Expectation(Y + Expectation(2*X))).doit(deep=False)
-    mu + Expectation(Expectation(Expectation(2*X) + Y))
+    mu + Expectation(Expectation(Y + Expectation(2*X)))
 
     """
 
@@ -218,9 +215,6 @@ class Expectation(Expr):
             obj = Expr.__new__(cls, expr, condition)
         obj._condition = condition
         return obj
-
-    def _eval_is_commutative(self):
-        return(self.args[0].is_commutative)
 
     def expand(self, **hints):
         expr = self.args[0]
@@ -255,7 +249,7 @@ class Expectation(Expr):
         condition = self._condition
         expr = self.args[0]
         numsamples = hints.get('numsamples', False)
-        evaluate = hints.get('evaluate', True)
+        for_rewrite = not hints.get('for_rewrite', False)
 
         if deep:
             expr = expr.doit(**hints)
@@ -286,8 +280,8 @@ class Expectation(Expr):
         if pspace(expr) == PSpace():
             return self.func(expr)
         # Otherwise case is simple, pass work off to the ProbabilitySpace
-        result = pspace(expr).compute_expectation(expr, evaluate=evaluate)
-        if hasattr(result, 'doit') and evaluate:
+        result = pspace(expr).compute_expectation(expr, evaluate=for_rewrite)
+        if hasattr(result, 'doit') and for_rewrite:
             return result.doit(**hints)
         else:
             return result
@@ -318,8 +312,8 @@ class Expectation(Expr):
             else:
                 return Sum(arg.replace(rv, symbol)*Probability(Eq(rv, symbol), condition), (symbol, rv.pspace.domain.set.inf, rv.pspace.set.sup))
 
-    def _eval_rewrite_as_Integral(self, arg, condition=None, evaluate=False, **kwargs):
-        return self.func(arg, condition=condition).doit(deep=False, evaluate=evaluate)
+    def _eval_rewrite_as_Integral(self, arg, condition=None, **kwargs):
+        return self.func(arg, condition=condition).doit(deep=False, for_rewrite=True)
 
     _eval_rewrite_as_Sum = _eval_rewrite_as_Integral # For discrete this will be Sum
 
@@ -353,12 +347,12 @@ class Variance(Expr):
     Integral representation, without expanding the PDF:
 
     >>> Variance(X).rewrite(Probability)
-    Integral(x**2*Probability(Eq(X, x)), (x, -oo, oo)) - Integral(x*Probability(Eq(X, x)), (x, -oo, oo))**2
+    -Integral(x*Probability(Eq(X, x)), (x, -oo, oo))**2 + Integral(x**2*Probability(Eq(X, x)), (x, -oo, oo))
 
     Rewrite the variance in terms of the expectation
 
     >>> Variance(X).rewrite(Expectation)
-    Expectation(X**2) - Expectation(X)**2
+    -Expectation(X)**2 + Expectation(X**2)
 
     Some transformations based on the properties of the variance may happen:
 
@@ -391,9 +385,6 @@ class Variance(Expr):
         obj._condition = condition
         return obj
 
-    def _eval_is_commutative(self):
-        return self.args[0].is_commutative
-
     def expand(self, **hints):
         arg = self.args[0]
         condition = self._condition
@@ -408,7 +399,7 @@ class Variance(Expr):
             for a in arg.args:
                 if is_random(a):
                     rv.append(a)
-            variances = Add(*(Variance(xv, condition).expand() for xv in rv))
+            variances = Add(*map(lambda xv: Variance(xv, condition).expand(), rv))
             map_to_covar = lambda x: 2*Covariance(*x, condition=condition).expand()
             covariances = Add(*map(map_to_covar, itertools.combinations(rv, 2)))
             return variances + covariances
@@ -507,9 +498,6 @@ class Covariance(Expr):
             obj = Expr.__new__(cls, arg1, arg2, condition)
         obj._condition = condition
         return obj
-
-    def _eval_is_commutative(self):
-        return self.args[0].is_commutative
 
     def expand(self, **hints):
         arg1 = self.args[0]

@@ -10,52 +10,49 @@ Quantum Functions
 =================
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   anticommutator.rst
-   cg.rst
-   commutator.rst
-   constants.rst
-   dagger.rst
-   innerproduct.rst
-   tensorproduct.rst
+    anticommutator.rst
+    cg.rst
+    commutator.rst
+    constants.rst
+    dagger.rst
+    innerproduct.rst
+    tensorproduct.rst
 
 States and Operators
 ====================
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   boson.rst
-   cartesian.rst
-   fermion.rst
-   hilbert.rst
-   operator.rst
-   operatorset.rst
-   pauli.rst
-   qapply.rst
-   represent.rst
-   spin.rst
-   state.rst
+    cartesian.rst
+    hilbert.rst
+    operator.rst
+    operatorset.rst
+    qapply.rst
+    represent.rst
+    spin.rst
+    state.rst
 
 Quantum Computation
 ===================
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   circuitplot.rst
-   gate.rst
-   grover.rst
-   qft.rst
-   qubit.rst
-   shor.rst
+    circuitplot.rst
+    gate.rst
+    grover.rst
+    qft.rst
+    qubit.rst
+    shor.rst
 
 Analytic Solutions
 ==================
 
 
 .. toctree::
-   :titlesonly:
+    :maxdepth: 3
 
-   piab.rst
+    piab.rst

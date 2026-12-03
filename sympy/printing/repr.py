@@ -5,13 +5,11 @@ The most important function here is srepr that returns a string so that the
 relation eval(srepr(expr))=expr holds in an appropriate environment.
 """
 
-from __future__ import annotations
-from typing import Any
+from typing import Any, Dict as tDict
 
 from sympy.core.function import AppliedUndef
 from sympy.core.mul import Mul
-from sympy.core.add import Add
-from sympy.external.mpmath import repr_dps, to_str as mlib_to_str
+from mpmath.libmp import repr_dps, to_str as mlib_to_str
 
 from .printer import Printer, print_function
 
@@ -19,10 +17,10 @@ from .printer import Printer, print_function
 class ReprPrinter(Printer):
     printmethod = "_sympyrepr"
 
-    _default_settings: dict[str, Any] = {
+    _default_settings = {
         "order": None,
         "perm_cyclic" : True,
-    }
+    }  # type: tDict[str, Any]
 
     def reprify(self, args, sep):
         """
@@ -49,9 +47,12 @@ class ReprPrinter(Printer):
             return str(expr)
 
     def _print_Add(self, expr, order=None):
-        args = Add.make_args(expr)
+        args = self._as_ordered_terms(expr, order=order)
+        nargs = len(args)
         args = map(self._print, args)
         clsname = type(expr).__name__
+        if nargs > 255:  # Issue #10259, Python < 3.7
+            return clsname + "(*[%s])" % ", ".join(args)
         return clsname + "(%s)" % ", ".join(args)
 
     def _print_Cycle(self, expr):
@@ -177,13 +178,12 @@ class ReprPrinter(Printer):
                                        self._print(expr.rows),
                                        self._print(expr.cols),
                                        self._print([]))
-        l = [[expr[i, j] for j in range(expr.cols)]
-             for i in range(expr.rows)]
+        l = []
+        for i in range(expr.rows):
+            l.append([])
+            for j in range(expr.cols):
+                l[-1].append(expr[i, j])
         return '%s(%s)' % (expr.__class__.__name__, self._print(l))
-
-    def _print_CharacterTable(self, expr):
-        return "CharacterTable(%s, %s)" % (
-            self._print(expr._rep), self._print(expr._conjugacy_class_reps))
 
     def _print_BooleanTrue(self, expr):
         return "true"
@@ -195,9 +195,17 @@ class ReprPrinter(Printer):
         return "nan"
 
     def _print_Mul(self, expr, order=None):
-        args = Mul.make_args(expr)
+        if self.order not in ('old', 'none'):
+            args = expr.as_ordered_factors()
+        else:
+            # use make_args in case expr was something like -x -> x
+            args = Mul.make_args(expr)
+
+        nargs = len(args)
         args = map(self._print, args)
         clsname = type(expr).__name__
+        if nargs > 255:  # Issue #10259, Python < 3.7
+            return clsname + "(*[%s])" % ", ".join(args)
         return clsname + "(%s)" % ", ".join(args)
 
     def _print_Rational(self, expr):
@@ -221,10 +229,9 @@ class ReprPrinter(Printer):
         return "%s(%s)" % (s.__class__.__name__, self._print(s.name))
 
     def _print_Symbol(self, expr):
-        d = expr._assumptions_orig
+        d = expr._assumptions.generator
         # print the dummy_index like it was an assumption
         if expr.is_Dummy:
-            d = d.copy()
             d['dummy_index'] = expr.dummy_index
 
         if d == {}:
@@ -254,9 +261,6 @@ class ReprPrinter(Printer):
 
     def _print_Predicate(self, expr):
         return "Q.%s" % expr.name
-
-    def _print_Prefix(self, expr):
-        return str(expr.name)
 
     def _print_AppliedPredicate(self, expr):
         # will be changed to just expr.args when args overriding is removed
@@ -319,9 +323,13 @@ class ReprPrinter(Printer):
 
     def _print_DMP(self, p):
         cls = p.__class__.__name__
-        rep = self._print(p.to_list())
+        rep = self._print(p.rep)
         dom = self._print(p.dom)
-        return "%s(%s, %s)" % (cls, rep, dom)
+        if p.ring is not None:
+            ringstr = ", ring=" + self._print(p.ring)
+        else:
+            ringstr = ""
+        return "%s(%s, %s%s)" % (cls, rep, dom, ringstr)
 
     def _print_MonogenicFiniteExtension(self, ext):
         # The expanded tree shown by srepr(ext.modulus)

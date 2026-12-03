@@ -1,8 +1,5 @@
-from __future__ import annotations
-from sympy import MatAdd, MatMul, Array
 from sympy.algebras.quaternion import Quaternion
 from sympy.calculus.accumulationbounds import AccumBounds
-from sympy.combinatorics.free_groups import free_group
 from sympy.combinatorics.permutations import Cycle, Permutation, AppliedPermutation
 from sympy.concrete.products import Product
 from sympy.concrete.summations import Sum
@@ -12,16 +9,12 @@ from sympy.core.function import (Derivative, Function, Lambda, Subs, diff)
 from sympy.core.mod import Mod
 from sympy.core.mul import Mul
 from sympy.core.numbers import (AlgebraicNumber, Float, I, Integer, Rational, oo, pi)
-from sympy.core.parameters import evaluate
 from sympy.core.power import Pow
 from sympy.core.relational import Eq, Ne
 from sympy.core.singleton import S
 from sympy.core.symbol import (Symbol, Wild, symbols)
 from sympy.functions.combinatorial.factorials import (FallingFactorial, RisingFactorial, binomial, factorial, factorial2, subfactorial)
-from sympy.functions.combinatorial.numbers import (bernoulli, bell, catalan, euler, genocchi,
-                                                   lucas, fibonacci, tribonacci, divisor_sigma, udivisor_sigma,
-                                                   mobius, primenu, primeomega,
-                                                   totient, reduced_totient)
+from sympy.functions.combinatorial.numbers import bernoulli, bell, catalan, euler, lucas, fibonacci, tribonacci
 from sympy.functions.elementary.complexes import (Abs, arg, conjugate, im, polar_lift, re)
 from sympy.functions.elementary.exponential import (LambertW, exp, log)
 from sympy.functions.elementary.hyperbolic import (asinh, coth)
@@ -32,7 +25,6 @@ from sympy.functions.elementary.trigonometric import (acsc, asin, cos, cot, sin,
 from sympy.functions.special.beta_functions import beta
 from sympy.functions.special.delta_functions import (DiracDelta, Heaviside)
 from sympy.functions.special.elliptic_integrals import (elliptic_e, elliptic_f, elliptic_k, elliptic_pi)
-from sympy.functions.special.elliptic_functions import jtheta
 from sympy.functions.special.error_functions import (Chi, Ci, Ei, Shi, Si, expint)
 from sympy.functions.special.gamma_functions import (gamma, uppergamma)
 from sympy.functions.special.hyper import (hyper, meijerg)
@@ -51,16 +43,12 @@ from sympy.matrices.expressions.kronecker import KroneckerProduct
 from sympy.matrices.expressions.matexpr import MatrixSymbol
 from sympy.matrices.expressions.permutation import PermutationMatrix
 from sympy.matrices.expressions.slice import MatrixSlice
-from sympy.matrices.expressions.dotproduct import DotProduct
-from sympy.physics.control.lti import (
-    TransferFunction, DiscreteTransferFunction, Series, Parallel, Feedback,
-    TransferFunctionMatrix, MIMOSeries, MIMOParallel, MIMOFeedback,
-)
+from sympy.physics.control.lti import TransferFunction, Series, Parallel, Feedback, TransferFunctionMatrix, MIMOSeries, MIMOParallel, MIMOFeedback
+from sympy.ntheory.factor_ import (divisor_sigma, primenu, primeomega, reduced_totient, totient, udivisor_sigma)
 from sympy.physics.quantum import Commutator, Operator
 from sympy.physics.quantum.trace import Tr
-from sympy.physics.units import meter, gibibyte, gram, microgram, second, milli, micro
+from sympy.physics.units import meter, gibibyte, microgram, second
 from sympy.polys.domains.integerring import ZZ
-from sympy.polys.domains.rationalfield import QQ
 from sympy.polys.fields import field
 from sympy.polys.polytools import Poly
 from sympy.polys.rings import ring
@@ -73,7 +61,7 @@ from sympy.series.sequences import (SeqAdd, SeqFormula, SeqMul, SeqPer)
 from sympy.sets.conditionset import ConditionSet
 from sympy.sets.contains import Contains
 from sympy.sets.fancysets import (ComplexRegion, ImageSet, Range)
-from sympy.sets.ordinals import Ordinal, OrdinalOmega, OmegaPower, OrdinalZero
+from sympy.sets.ordinals import Ordinal, OrdinalOmega, OmegaPower
 from sympy.sets.powerset import PowerSet
 from sympy.sets.sets import (FiniteSet, Interval, Union, Intersection, Complement, SymmetricDifference, ProductSet)
 from sympy.sets.setexpr import SetExpr
@@ -122,17 +110,6 @@ def test_printmethod():
     assert latex(R(x)) == r"foo"
 
 
-def test_unevaluated_numeric_ratio():
-    def ratio(p, q):
-        return Mul(p, Pow(q, -1, evaluate=False), evaluate=False)
-
-    assert latex(Pow(1, -1, evaluate=False)) == r'\frac{1}{1}'
-    assert latex(ratio(1, 1)) == r'1 \cdot \frac{1}{1}'
-    assert latex(ratio(2, 4)) == r'\frac{2}{4}'
-    assert latex(Mul(1, Rational(1, 2), evaluate=False)) == r'1 \cdot \frac{1}{2}'
-    assert latex(Mul(1, Symbol('x'), evaluate=False)) == '1 x'
-
-
 def test_latex_basic():
     assert latex(1 + x) == r"x + 1"
     assert latex(x**2) == r"x^{2}"
@@ -152,9 +129,6 @@ def test_latex_basic():
     assert latex(Mul(S.Half, -5, S.Half, evaluate=False)) == r"\frac{1}{2} \left(-5\right) \frac{1}{2}"
     assert latex(Mul(5, I, 5, evaluate=False)) == r"5 i 5"
     assert latex(Mul(5, I, -5, evaluate=False)) == r"5 i \left(-5\right)"
-    assert latex(Mul(Pow(x, 2), S.Half*x + 1)) == r"x^{2} \left(\frac{x}{2} + 1\right)"
-    assert latex(Mul(Pow(x, 3), Rational(2, 3)*x + 1)) == r"x^{3} \left(\frac{2 x}{3} + 1\right)"
-    assert latex(Mul(Pow(x, 11), 2*x + 1)) == r"x^{11} \left(2 x + 1\right)"
 
     assert latex(Mul(0, 1, evaluate=False)) == r'0 \cdot 1'
     assert latex(Mul(1, 0, evaluate=False)) == r'1 \cdot 0'
@@ -177,7 +151,6 @@ def test_latex_basic():
 
     assert latex(1/x) == r"\frac{1}{x}"
     assert latex(1/x, fold_short_frac=True) == r"1 / x"
-    assert latex((x + y)**-1, fold_short_frac=True) == r"1 / \left(x + y\right)"
     assert latex(-S(3)/2) == r"- \frac{3}{2}"
     assert latex(-S(3)/2, fold_short_frac=True) == r"- 3 / 2"
     assert latex(1/x**2) == r"\frac{1}{x^{2}}"
@@ -202,9 +175,6 @@ def test_latex_basic():
     assert latex(x_star**2, parenthesize_super=False) == r"{x^{*}}^{2}"
     assert latex(Derivative(f(x_star), x_star,2)) == r"\frac{d^{2}}{d \left(x^{*}\right)^{2}} f{\left(x^{*} \right)}"
     assert latex(Derivative(f(x_star), x_star,2), parenthesize_super=False) == r"\frac{d^{2}}{d {x^{*}}^{2}} f{\left(x^{*} \right)}"
-    assert latex(x**(x**x)) == r"x^{\left(x^{x}\right)}"
-    assert latex((x**x)**(x**x)) == \
-        r"\left(x^{x}\right)^{\left(x^{x}\right)}"
 
     assert latex(2*Integral(x, x)/3) == r"\frac{2 \int x\, dx}{3}"
     assert latex(2*Integral(x, x)/3, fold_short_frac=True) == \
@@ -224,7 +194,7 @@ def test_latex_basic():
     assert latex((x + 1)**Rational(3, 4), fold_frac_powers=True) == \
         r"\left(x + 1\right)^{3/4}"
     assert latex(AlgebraicNumber(sqrt(2))) == r"\sqrt{2}"
-    assert latex(AlgebraicNumber(sqrt(2), [3, -7])) == r"3 \sqrt{2} - 7"
+    assert latex(AlgebraicNumber(sqrt(2), [3, -7])) == r"-7 + 3 \sqrt{2}"
     assert latex(AlgebraicNumber(sqrt(2), alias='alpha')) == r"\alpha"
     assert latex(AlgebraicNumber(sqrt(2), [3, -7], alias='alpha')) == \
         r"3 \alpha - 7"
@@ -233,13 +203,13 @@ def test_latex_basic():
 
     k = ZZ.cyclotomic_field(5)
     assert latex(k.ext.field_element([1, 2, 3, 4])) == \
-        r"\zeta_{5}^{3} + 2 \zeta_{5}^{2} + 3 \zeta_{5} + 4"
+        r"\zeta^{3} + 2 \zeta^{2} + 3 \zeta + 4"
     assert latex(k.ext.field_element([1, 2, 3, 4]), order='old') == \
-        r"4 + 3 \zeta_{5} + 2 \zeta_{5}^{2} + \zeta_{5}^{3}"
+        r"4 + 3 \zeta + 2 \zeta^{2} + \zeta^{3}"
     assert latex(k.primes_above(19)[0]) == \
-        r"\left(19, \zeta_{5}^{2} + 5 \zeta_{5} + 1\right)"
+        r"\left(19, \zeta^{2} + 5 \zeta + 1\right)"
     assert latex(k.primes_above(19)[0], order='old') == \
-           r"\left(19, 1 + 5 \zeta_{5} + \zeta_{5}^{2}\right)"
+           r"\left(19, 1 + 5 \zeta + \zeta^{2}\right)"
     assert latex(k.primes_above(7)[0]) == r"\left(7\right)"
 
     assert latex(1.5e20*x) == r"1.5 \cdot 10^{20} x"
@@ -281,17 +251,10 @@ def test_latex_basic():
     assert latex(Pow(Rational(1, 3), -1, evaluate=False)) == r"\frac{1}{\frac{1}{3}}"
     assert latex(Pow(Rational(1, 3), -2, evaluate=False)) == r"\frac{1}{(\frac{1}{3})^{2}}"
     assert latex(Pow(Integer(1)/100, -1, evaluate=False)) == r"\frac{1}{\frac{1}{100}}"
-    assert latex(Pow(I, -4, evaluate=False)) == r"\frac{1}{i^{4}}"
+
 
     p = Symbol('p', positive=True)
     assert latex(exp(-p)*log(p)) == r"e^{- p} \log{\left(p \right)}"
-
-    assert latex(Pow(Rational(2, 3), -1, evaluate=False)) == r'\frac{1}{\frac{2}{3}}'
-    assert latex(Pow(Rational(4, 3), -1, evaluate=False)) == r'\frac{1}{\frac{4}{3}}'
-    assert latex(Pow(Rational(-3, 4), -1, evaluate=False)) == r'\frac{1}{- \frac{3}{4}}'
-    assert latex(Pow(Rational(-4, 4), -1, evaluate=False)) == r'\frac{1}{-1}'
-    assert latex(Pow(Rational(1, 3), -1, evaluate=False)) == r'\frac{1}{\frac{1}{3}}'
-    assert latex(Pow(Rational(-1, 3), -1, evaluate=False)) == r'\frac{1}{- \frac{1}{3}}'
 
 
 def test_latex_builtins():
@@ -310,7 +273,7 @@ def test_latex_SingularityFunction():
     assert latex(SingularityFunction(x, 0, 4)) == \
         r"{\left\langle x \right\rangle}^{4}"
     assert latex(SingularityFunction(x, a, n)) == \
-        '{\\left\\langle x - a \\right\\rangle}^{n}'
+        r"{\left\langle - a + x \right\rangle}^{n}"
     assert latex(SingularityFunction(x, 4, -2)) == \
         r"{\left\langle x - 4 \right\rangle}^{-2}"
     assert latex(SingularityFunction(x, 4, -1)) == \
@@ -323,7 +286,7 @@ def test_latex_SingularityFunction():
     assert latex(SingularityFunction(x, 0, 4)**3) == \
         r"{\left({\langle x \rangle}^{4}\right)}^{3}"
     assert latex(SingularityFunction(x, a, n)**3) == \
-        '{\\left({\\langle x - a \\rangle}^{n}\\right)}^{3}'
+        r"{\left({\langle - a + x \rangle}^{n}\right)}^{3}"
     assert latex(SingularityFunction(x, 4, -2)**3) == \
         r"{\left({\langle x - 4 \rangle}^{-2}\right)}^{3}"
     assert latex((SingularityFunction(x, 4, -1)**3)**3) == \
@@ -379,7 +342,7 @@ def test_latex_vector_expressions():
     A = CoordSys3D('A')
 
     assert latex(Cross(A.i, A.j*A.x*3+A.k)) == \
-        r"\mathbf{\hat{i}_{A}} \times \left(\left(3 \boldsymbol{x}_{\textbf{A}}\right)\mathbf{\hat{j}_{A}} + \mathbf{\hat{k}_{A}}\right)"
+        r"\mathbf{\hat{i}_{A}} \times \left(\left(3 \mathbf{{x}_{A}}\right)\mathbf{\hat{j}_{A}} + \mathbf{\hat{k}_{A}}\right)"
     assert latex(Cross(A.i, A.j)) == \
         r"\mathbf{\hat{i}_{A}} \times \mathbf{\hat{j}_{A}}"
     assert latex(x*Cross(A.i, A.j)) == \
@@ -388,23 +351,23 @@ def test_latex_vector_expressions():
         r'- \mathbf{\hat{j}_{A}} \times \left(\left(x\right)\mathbf{\hat{i}_{A}}\right)'
 
     assert latex(Curl(3*A.x*A.j)) == \
-        r"\nabla\times \left(\left(3 \boldsymbol{x}_{\textbf{A}}\right)\mathbf{\hat{j}_{A}}\right)"
+        r"\nabla\times \left(\left(3 \mathbf{{x}_{A}}\right)\mathbf{\hat{j}_{A}}\right)"
     assert latex(Curl(3*A.x*A.j+A.i)) == \
-        r"\nabla\times \left(\mathbf{\hat{i}_{A}} + \left(3 \boldsymbol{x}_{\textbf{A}}\right)\mathbf{\hat{j}_{A}}\right)"
+        r"\nabla\times \left(\mathbf{\hat{i}_{A}} + \left(3 \mathbf{{x}_{A}}\right)\mathbf{\hat{j}_{A}}\right)"
     assert latex(Curl(3*x*A.x*A.j)) == \
-        r"\nabla\times \left(\left(3 \boldsymbol{x}_{\textbf{A}} x\right)\mathbf{\hat{j}_{A}}\right)"
+        r"\nabla\times \left(\left(3 \mathbf{{x}_{A}} x\right)\mathbf{\hat{j}_{A}}\right)"
     assert latex(x*Curl(3*A.x*A.j)) == \
-        r"x \left(\nabla\times \left(\left(3 \boldsymbol{x}_{\textbf{A}}\right)\mathbf{\hat{j}_{A}}\right)\right)"
+        r"x \left(\nabla\times \left(\left(3 \mathbf{{x}_{A}}\right)\mathbf{\hat{j}_{A}}\right)\right)"
 
     assert latex(Divergence(3*A.x*A.j+A.i)) == \
-        r"\nabla\cdot \left(\mathbf{\hat{i}_{A}} + \left(3 \boldsymbol{x}_{\textbf{A}}\right)\mathbf{\hat{j}_{A}}\right)"
+        r"\nabla\cdot \left(\mathbf{\hat{i}_{A}} + \left(3 \mathbf{{x}_{A}}\right)\mathbf{\hat{j}_{A}}\right)"
     assert latex(Divergence(3*A.x*A.j)) == \
-        r"\nabla\cdot \left(\left(3 \boldsymbol{x}_{\textbf{A}}\right)\mathbf{\hat{j}_{A}}\right)"
+        r"\nabla\cdot \left(\left(3 \mathbf{{x}_{A}}\right)\mathbf{\hat{j}_{A}}\right)"
     assert latex(x*Divergence(3*A.x*A.j)) == \
-        r"x \left(\nabla\cdot \left(\left(3 \boldsymbol{x}_{\textbf{A}}\right)\mathbf{\hat{j}_{A}}\right)\right)"
+        r"x \left(\nabla\cdot \left(\left(3 \mathbf{{x}_{A}}\right)\mathbf{\hat{j}_{A}}\right)\right)"
 
     assert latex(Dot(A.i, A.j*A.x*3+A.k)) == \
-        r"\mathbf{\hat{i}_{A}} \cdot \left(\left(3 \boldsymbol{x}_{\textbf{A}}\right)\mathbf{\hat{j}_{A}} + \mathbf{\hat{k}_{A}}\right)"
+        r"\mathbf{\hat{i}_{A}} \cdot \left(\left(3 \mathbf{{x}_{A}}\right)\mathbf{\hat{j}_{A}} + \mathbf{\hat{k}_{A}}\right)"
     assert latex(Dot(A.i, A.j)) == \
         r"\mathbf{\hat{i}_{A}} \cdot \mathbf{\hat{j}_{A}}"
     assert latex(Dot(x*A.i, A.j)) == \
@@ -412,23 +375,23 @@ def test_latex_vector_expressions():
     assert latex(x*Dot(A.i, A.j)) == \
         r"x \left(\mathbf{\hat{i}_{A}} \cdot \mathbf{\hat{j}_{A}}\right)"
 
-    assert latex(Gradient(A.x)) == r"\nabla \boldsymbol{x}_{\textbf{A}}"
+    assert latex(Gradient(A.x)) == r"\nabla \mathbf{{x}_{A}}"
     assert latex(Gradient(A.x + 3*A.y)) == \
-        r"\nabla \left(\boldsymbol{x}_{\textbf{A}} + 3 \boldsymbol{y}_{\textbf{A}}\right)"
-    assert latex(x*Gradient(A.x)) == r"x \left(\nabla \boldsymbol{x}_{\textbf{A}}\right)"
-    assert latex(Gradient(x*A.x)) == r"\nabla \left(\boldsymbol{x}_{\textbf{A}} x\right)"
+        r"\nabla \left(\mathbf{{x}_{A}} + 3 \mathbf{{y}_{A}}\right)"
+    assert latex(x*Gradient(A.x)) == r"x \left(\nabla \mathbf{{x}_{A}}\right)"
+    assert latex(Gradient(x*A.x)) == r"\nabla \left(\mathbf{{x}_{A}} x\right)"
 
-    assert latex(Laplacian(A.x)) == r"\Delta \boldsymbol{x}_{\textbf{A}}"
+    assert latex(Laplacian(A.x)) == r"\Delta \mathbf{{x}_{A}}"
     assert latex(Laplacian(A.x + 3*A.y)) == \
-        r"\Delta \left(\boldsymbol{x}_{\textbf{A}} + 3 \boldsymbol{y}_{\textbf{A}}\right)"
-    assert latex(x*Laplacian(A.x)) == r"x \left(\Delta \boldsymbol{x}_{\textbf{A}}\right)"
-    assert latex(Laplacian(x*A.x)) == r"\Delta \left(\boldsymbol{x}_{\textbf{A}} x\right)"
+        r"\Delta \left(\mathbf{{x}_{A}} + 3 \mathbf{{y}_{A}}\right)"
+    assert latex(x*Laplacian(A.x)) == r"x \left(\Delta \mathbf{{x}_{A}}\right)"
+    assert latex(Laplacian(x*A.x)) == r"\Delta \left(\mathbf{{x}_{A}} x\right)"
 
 def test_latex_symbols():
     Gamma, lmbda, rho = symbols('Gamma, lambda, rho')
     tau, Tau, TAU, taU = symbols('tau, Tau, TAU, taU')
     assert latex(tau) == r"\tau"
-    assert latex(Tau) == r"\mathrm{T}"
+    assert latex(Tau) == r"T"
     assert latex(TAU) == r"\tau"
     assert latex(taU) == r"\tau"
     # Check that all capitalized greek letters are handled explicitly
@@ -445,7 +408,7 @@ def test_latex_symbols():
     assert latex(Symbol('C^orig')) == r"C^{orig}"
     assert latex(Symbol('x^alpha')) == r"x^{\alpha}"
     assert latex(Symbol('beta^alpha')) == r"\beta^{\alpha}"
-    assert latex(Symbol('e^Alpha')) == r"e^{\mathrm{A}}"
+    assert latex(Symbol('e^Alpha')) == r"e^{A}"
     assert latex(Symbol('omega_alpha^beta')) == r"\omega^{\beta}_{\alpha}"
     assert latex(Symbol('omega') ** Symbol('beta')) == r"\omega^{\beta}"
 
@@ -464,7 +427,7 @@ def test_latex_symbols_failing():
 @_both_exp_pow
 def test_latex_functions():
     assert latex(exp(x)) == r"e^{x}"
-    assert latex(exp(1) + exp(2)) == r"e^{2} + e"
+    assert latex(exp(1) + exp(2)) == r"e + e^{2}"
 
     f = Function('f')
     assert latex(f(x)) == r'f{\left(x \right)}'
@@ -486,7 +449,6 @@ def test_latex_functions():
     # not to be confused with the beta function
     assert latex(mybeta(x, y, z)) == r"\beta{\left(x,y,z \right)}"
     assert latex(beta(x, y)) == r'\operatorname{B}\left(x, y\right)'
-    assert latex(beta(x, evaluate=False)) == r'\operatorname{B}\left(x, x\right)'
     assert latex(beta(x, y)**2) == r'\operatorname{B}^{2}\left(x, y\right)'
     assert latex(mybeta(x)) == r"\beta{\left(x \right)}"
     assert latex(mybeta) == r"\beta"
@@ -497,114 +459,10 @@ def test_latex_functions():
     assert latex(g(x)) == r"\gamma{\left(x \right)}"
     assert latex(g) == r"\gamma"
 
-    a_1 = Function('a_1')
-    assert latex(a_1) == r"a_{1}"
-    assert latex(a_1(x)) == r"a_{1}{\left(x \right)}"
-    assert latex(Function('a_1')) == r"a_{1}"
+    a1 = Function('a_1')
 
-    # Issue #16925
-    # multi letter function names
-    # > simple
-    assert latex(Function('ab')) == r"\operatorname{ab}"
-    assert latex(Function('ab1')) == r"\operatorname{ab}_{1}"
-    assert latex(Function('ab12')) == r"\operatorname{ab}_{12}"
-    assert latex(Function('ab_1')) == r"\operatorname{ab}_{1}"
-    assert latex(Function('ab_12')) == r"\operatorname{ab}_{12}"
-    assert latex(Function('ab_c')) == r"\operatorname{ab}_{c}"
-    assert latex(Function('ab_cd')) == r"\operatorname{ab}_{cd}"
-    # > with argument
-    assert latex(Function('ab')(Symbol('x'))) == r"\operatorname{ab}{\left(x \right)}"
-    assert latex(Function('ab1')(Symbol('x'))) == r"\operatorname{ab}_{1}{\left(x \right)}"
-    assert latex(Function('ab12')(Symbol('x'))) == r"\operatorname{ab}_{12}{\left(x \right)}"
-    assert latex(Function('ab_1')(Symbol('x'))) == r"\operatorname{ab}_{1}{\left(x \right)}"
-    assert latex(Function('ab_c')(Symbol('x'))) == r"\operatorname{ab}_{c}{\left(x \right)}"
-    assert latex(Function('ab_cd')(Symbol('x'))) == r"\operatorname{ab}_{cd}{\left(x \right)}"
-
-    # > with power
-    #   does not work on functions without brackets
-
-    # > with argument and power combined
-    assert latex(Function('ab')()**2) == r"\operatorname{ab}^{2}{\left( \right)}"
-    assert latex(Function('ab1')()**2) == r"\operatorname{ab}_{1}^{2}{\left( \right)}"
-    assert latex(Function('ab12')()**2) == r"\operatorname{ab}_{12}^{2}{\left( \right)}"
-    assert latex(Function('ab_1')()**2) == r"\operatorname{ab}_{1}^{2}{\left( \right)}"
-    assert latex(Function('ab_12')()**2) == r"\operatorname{ab}_{12}^{2}{\left( \right)}"
-    assert latex(Function('ab')(Symbol('x'))**2) == r"\operatorname{ab}^{2}{\left(x \right)}"
-    assert latex(Function('ab1')(Symbol('x'))**2) == r"\operatorname{ab}_{1}^{2}{\left(x \right)}"
-    assert latex(Function('ab12')(Symbol('x'))**2) == r"\operatorname{ab}_{12}^{2}{\left(x \right)}"
-    assert latex(Function('ab_1')(Symbol('x'))**2) == r"\operatorname{ab}_{1}^{2}{\left(x \right)}"
-    assert latex(Function('ab_12')(Symbol('x'))**2) == \
-        r"\operatorname{ab}_{12}^{2}{\left(x \right)}"
-
-    # single letter function names
-    # > simple
-    assert latex(Function('a')) == r"a"
-    assert latex(Function('a1')) == r"a_{1}"
-    assert latex(Function('a12')) == r"a_{12}"
-    assert latex(Function('a_1')) == r"a_{1}"
-    assert latex(Function('a_12')) == r"a_{12}"
-
-    # > with argument
-    assert latex(Function('a')()) == r"a{\left( \right)}"
-    assert latex(Function('a1')()) == r"a_{1}{\left( \right)}"
-    assert latex(Function('a12')()) == r"a_{12}{\left( \right)}"
-    assert latex(Function('a_1')()) == r"a_{1}{\left( \right)}"
-    assert latex(Function('a_12')()) == r"a_{12}{\left( \right)}"
-
-    # > with power
-    #   does not work on functions without brackets
-
-    # > with argument and power combined
-    assert latex(Function('a')()**2) == r"a^{2}{\left( \right)}"
-    assert latex(Function('a1')()**2) == r"a_{1}^{2}{\left( \right)}"
-    assert latex(Function('a12')()**2) == r"a_{12}^{2}{\left( \right)}"
-    assert latex(Function('a_1')()**2) == r"a_{1}^{2}{\left( \right)}"
-    assert latex(Function('a_12')()**2) == r"a_{12}^{2}{\left( \right)}"
-    assert latex(Function('a')(Symbol('x'))**2) == r"a^{2}{\left(x \right)}"
-    assert latex(Function('a1')(Symbol('x'))**2) == r"a_{1}^{2}{\left(x \right)}"
-    assert latex(Function('a12')(Symbol('x'))**2) == r"a_{12}^{2}{\left(x \right)}"
-    assert latex(Function('a_1')(Symbol('x'))**2) == r"a_{1}^{2}{\left(x \right)}"
-    assert latex(Function('a_12')(Symbol('x'))**2) == r"a_{12}^{2}{\left(x \right)}"
-
-    assert latex(Function('a')()**32) == r"a^{32}{\left( \right)}"
-    assert latex(Function('a1')()**32) == r"a_{1}^{32}{\left( \right)}"
-    assert latex(Function('a12')()**32) == r"a_{12}^{32}{\left( \right)}"
-    assert latex(Function('a_1')()**32) == r"a_{1}^{32}{\left( \right)}"
-    assert latex(Function('a_12')()**32) == r"a_{12}^{32}{\left( \right)}"
-    assert latex(Function('a')(Symbol('x'))**32) == r"a^{32}{\left(x \right)}"
-    assert latex(Function('a1')(Symbol('x'))**32) == r"a_{1}^{32}{\left(x \right)}"
-    assert latex(Function('a12')(Symbol('x'))**32) == r"a_{12}^{32}{\left(x \right)}"
-    assert latex(Function('a_1')(Symbol('x'))**32) == r"a_{1}^{32}{\left(x \right)}"
-    assert latex(Function('a_12')(Symbol('x'))**32) == r"a_{12}^{32}{\left(x \right)}"
-
-    assert latex(Function('a')()**a) == r"a^{a}{\left( \right)}"
-    assert latex(Function('a1')()**a) == r"a_{1}^{a}{\left( \right)}"
-    assert latex(Function('a12')()**a) == r"a_{12}^{a}{\left( \right)}"
-    assert latex(Function('a_1')()**a) == r"a_{1}^{a}{\left( \right)}"
-    assert latex(Function('a_12')()**a) == r"a_{12}^{a}{\left( \right)}"
-    assert latex(Function('a')(Symbol('x'))**a) == r"a^{a}{\left(x \right)}"
-    assert latex(Function('a1')(Symbol('x'))**a) == r"a_{1}^{a}{\left(x \right)}"
-    assert latex(Function('a12')(Symbol('x'))**a) == r"a_{12}^{a}{\left(x \right)}"
-    assert latex(Function('a_1')(Symbol('x'))**a) == r"a_{1}^{a}{\left(x \right)}"
-    assert latex(Function('a_12')(Symbol('x'))**a) == r"a_{12}^{a}{\left(x \right)}"
-
-    ab = Symbol('ab')
-    assert latex(Function('a')()**ab) == r"a^{ab}{\left( \right)}"
-    assert latex(Function('a1')()**ab) == r"a_{1}^{ab}{\left( \right)}"
-    assert latex(Function('a12')()**ab) == r"a_{12}^{ab}{\left( \right)}"
-    assert latex(Function('a_1')()**ab) == r"a_{1}^{ab}{\left( \right)}"
-    assert latex(Function('a_12')()**ab) == r"a_{12}^{ab}{\left( \right)}"
-    assert latex(Function('a')(Symbol('x'))**ab) == r"a^{ab}{\left(x \right)}"
-    assert latex(Function('a1')(Symbol('x'))**ab) == r"a_{1}^{ab}{\left(x \right)}"
-    assert latex(Function('a12')(Symbol('x'))**ab) == r"a_{12}^{ab}{\left(x \right)}"
-    assert latex(Function('a_1')(Symbol('x'))**ab) == r"a_{1}^{ab}{\left(x \right)}"
-    assert latex(Function('a_12')(Symbol('x'))**ab) == r"a_{12}^{ab}{\left(x \right)}"
-
-    assert latex(Function('a^12')(x)) == R"a^{12}{\left(x \right)}"
-    assert latex(Function('a^12')(x) ** ab) == R"\left(a^{12}\right)^{ab}{\left(x \right)}"
-    assert latex(Function('a__12')(x)) == R"a^{12}{\left(x \right)}"
-    assert latex(Function('a__12')(x) ** ab) == R"\left(a^{12}\right)^{ab}{\left(x \right)}"
-    assert latex(Function('a_1__1_2')(x)) == R"a^{1}_{1 2}{\left(x \right)}"
+    assert latex(a1) == r"\operatorname{a_{1}}"
+    assert latex(a1(x)) == r"\operatorname{a_{1}}{\left(x \right)}"
 
     # issue 5868
     omega1 = Function('omega1')
@@ -725,12 +583,6 @@ def test_latex_functions():
         r"\Pi^{2}\left(x; y\middle| z\right)"
     assert latex(elliptic_pi(x, y)) == r"\Pi\left(x\middle| y\right)"
     assert latex(elliptic_pi(x, y)**2) == r"\Pi^{2}\left(x\middle| y\right)"
-    assert latex(jtheta(n, x, y)) == \
-        r"\vartheta_{n}\left(x, y\right)"
-    assert latex(jtheta(n, x, y, 2)) == \
-        r"\vartheta_{n}^{(2)}\left(x, y\right)"
-    assert latex(jtheta(n, x, y, 2)**3) == \
-        r"\left(\vartheta_{n}^{(2)}\left(x, y\right)\right)^{3}"
 
     assert latex(Ei(x)) == r'\operatorname{Ei}{\left(x \right)}'
     assert latex(Ei(x)**2) == r'\operatorname{Ei}^{2}{\left(x \right)}'
@@ -825,10 +677,6 @@ def test_latex_functions():
     assert latex(Mod(x, 7) + 1) == r'\left(x \bmod 7\right) + 1'
     assert latex(2 * Mod(x, 7)) == r'2 \left(x \bmod 7\right)'
     assert latex(Mod(7, 2 * x)**n) == r'\left(7 \bmod 2 x\right)^{n}'
-    assert latex(Mod(-x, 7)) == r'\left(- x\right) \bmod 7'
-    e = Mul(-1, UnevaluatedExpr(x + y), evaluate=False)
-    assert latex(Mod(e, 7, evaluate=False)) == (
-        r'\left(- \left(x + y\right)\right) \bmod 7')
 
     # some unknown function name should get rendered with \operatorname
     fjlkd = Function('fjlkd')
@@ -855,7 +703,7 @@ def test_hyper_printing():
     assert latex(meijerg(Tuple(), Tuple(1), (0,), Tuple(), z)) == \
         r'{G_{1, 1}^{1, 0}\left(\begin{matrix}  & 1 \\0 &  \end{matrix} \middle| {z} \right)}'
     assert latex(hyper((x, 2), (3,), z)) == \
-        r'{{}_{2}F_{1}\left(\begin{matrix} 2, x ' \
+        r'{{}_{2}F_{1}\left(\begin{matrix} x, 2 ' \
         r'\\ 3 \end{matrix}\middle| {z} \right)}'
     assert latex(hyper(Tuple(), Tuple(1), z)) == \
         r'{{}_{0}F_{1}\left(\begin{matrix}  ' \
@@ -889,13 +737,6 @@ def test_latex_fresnel():
     assert latex(fresnelc(z)**2) == r'C^{2}\left(z\right)'
 
 
-def test_latex_owens_t():
-    from sympy.functions.special.error_functions import owens_t
-    from sympy.abc import h, a
-    assert latex(owens_t(h, a)) == r'T\left(h, a\right)'
-    assert latex(owens_t(h, a)**2) == r'T^{2}\left(h, a\right)'
-
-
 def test_latex_brackets():
     assert latex((-1)**x) == r"\left(-1\right)^{x}"
 
@@ -910,7 +751,7 @@ def test_latex_indexed():
     assert indexed_latex == r'\overline{{\Psi}_{0}} {\Psi}_{0}'
 
     # Symbol('gamma') gives r'\gamma'
-    interval = r'\mathrel{..}'
+    interval = '\\mathrel{..}\\nobreak'
     assert latex(Indexed('x1', Symbol('i'))) == r'{x_{1}}_{i}'
     assert latex(Indexed('x2', Idx('i'))) == r'{x_{2}}_{i}'
     assert latex(Indexed('x3', Idx('i', Symbol('N')))) == r'{x_{3}}_{{i}_{0'+interval+'N - 1}}'
@@ -919,12 +760,6 @@ def test_latex_indexed():
     assert latex(IndexedBase('gamma')) == r'\gamma'
     assert latex(IndexedBase('a b')) == r'a b'
     assert latex(IndexedBase('a_b')) == r'a_{b}'
-
-
-def test_latex_Idx():
-    assert latex(Idx('j', 5)) == r'{j}_{0\mathrel{..}4}'
-    assert latex(Idx('j', (-2, 2))) == r'{j}_{-2\mathrel{..}2}'
-    assert latex(Idx('j')) == 'j'
 
 
 def test_latex_derivatives():
@@ -964,7 +799,7 @@ def test_latex_derivatives():
 
     # use ordinary d when one of the variables has been integrated out
     assert latex(diff(Integral(exp(-x*y), (x, 0, oo)), y, evaluate=False)) == \
-        r"\frac{d}{d y} \left(\int\limits_{0}^{\infty} e^{- x y}\, dx\right)"
+        r"\frac{d}{d y} \int\limits_{0}^{\infty} e^{- x y}\, dx"
 
     # Derivative wrapped in power:
     assert latex(diff(x, x, evaluate=False)**2) == \
@@ -987,35 +822,8 @@ def test_latex_derivatives():
     assert latex(diff(f(x), (x, Max(n1, n2)))) == \
         r'\frac{d^{\max\left(n_{1}, n_{2}\right)}}{d x^{\max\left(n_{1}, n_{2}\right)}} f{\left(x \right)}'
 
-    # parenthesizing of the argument
-    g = Function("g")
-    # addition always parenthesized
-    for mul_symbol in (None, 'dot'):
-        assert latex(Derivative(f(x) + g(x), x), mul_symbol=mul_symbol) == \
-            r"\frac{d}{d x} \left(f{\left(x \right)} + g{\left(x \right)}\right)"
-    assert latex(Derivative(f(x) * g(x), x)) == \
-        r"\frac{d}{d x} \left(f{\left(x \right)} g{\left(x \right)}\right)"
-    assert latex(Derivative(f(x) * g(x), x), mul_symbol='dot') == \
-        r"\frac{d}{d x} \left(f{\left(x \right)} \cdot g{\left(x \right)}\right)"
-
     # set diff operator
     assert latex(diff(f(x), x), diff_operator="rd") == r'\frac{\mathrm{d}}{\mathrm{d} x} f{\left(x \right)}'
-
-
-def test_latex_derivative_product_scope():
-    f = Function('f')
-    g = Function('g', commutative=False)
-    a = Derivative(UnevaluatedExpr(f(x)*g(x)), x)
-    b = Derivative(f(x), x)*g(x)
-    assert latex(a) != latex(b)
-    assert latex(a) == \
-        r"\frac{d}{d x} \left(f{\left(x \right)} g{\left(x \right)}\right)"
-    assert latex(Derivative(f(x)*g(x), x)) == \
-        r"\frac{d}{d x} \left(f{\left(x \right)} g{\left(x \right)}\right)"
-    assert latex(Derivative(f(x), x)*g(x)) == \
-        r"\frac{d}{d x} f{\left(x \right)} g{\left(x \right)}"
-    assert latex(Derivative(f(x, y)*g(x, y), x, y)) == \
-        r"\frac{\partial^{2}}{\partial y\partial x} \left(f{\left(x,y \right)} g{\left(x,y \right)}\right)"
 
 
 def test_latex_subs():
@@ -1190,17 +998,6 @@ def test_latex_intervals():
     assert latex(Interval(0, a, False, True)) == r"\left[0, a\right)"
     assert latex(Interval(0, a, True, True)) == r"\left(0, a\right)"
 
-    # default interval delimiters
-    assert latex(Interval(0, a)) == r"\left[0, a\right]"
-    assert latex(Interval.Ropen(0, a)) == r"\left[0, a\right)"
-    assert latex(Interval.Lopen(0, a)) == r"\left(0, a\right]"
-    assert latex(Interval.open(0, a)) == r"\left(0, a\right)"
-
-    # french interval delimiters
-    assert latex(Interval.Ropen(0, a), open_delim=("]","[")) == r"\left[0, a\right["
-    assert latex(Interval.Lopen(0, a), open_delim=("]","[")) == r"\left]0, a\right]"
-    assert latex(Interval.open(0, a), open_delim=("]","[")) == r"\left]0, a\right["
-
 
 def test_latex_AccumuBounds():
     a = Symbol('a', real=True)
@@ -1222,7 +1019,7 @@ def test_latex_commutator():
     A = Operator('A')
     B = Operator('B')
     comm = Commutator(B, A)
-    assert latex(comm.doit()) == r"- \left(A B - B A\right)"
+    assert latex(comm.doit()) == r"- (A B - B A)"
 
 
 def test_latex_union():
@@ -1265,15 +1062,11 @@ def test_latex_powerset():
 
 def test_latex_ordinals():
     w = OrdinalOmega()
-    assert latex(OrdinalZero()) == "0"
-    assert latex(Ordinal()) == "0"
     assert latex(w) == r"\omega"
     wp = OmegaPower(2, 3)
-    assert latex(wp) == r'\omega^{2} 3'
-    assert latex(Ordinal(wp, OmegaPower(1, 1))) == r'\omega^{2} 3 + \omega'
-    assert latex(Ordinal(OmegaPower(2, 1), OmegaPower(1, 2))) == r'\omega^{2} + \omega 2'
-    assert latex(w**(w + 1) + 1) == r'\omega^{\omega + 1} + 1'
-    assert latex(OmegaPower(0,1)) == '1'
+    assert latex(wp) == r'3 \omega^{2}'
+    assert latex(Ordinal(wp, OmegaPower(1, 1))) == r'3 \omega^{2} + \omega'
+    assert latex(Ordinal(OmegaPower(2, 1), OmegaPower(1, 2))) == r'\omega^{2} + 2 \omega'
 
 
 def test_set_operators_parenthesis():
@@ -1436,9 +1229,10 @@ def test_latex_ConditionSet():
 
 def test_latex_ComplexRegion():
     assert latex(ComplexRegion(Interval(3, 5)*Interval(4, 6))) == \
-        '\\left\\{x + y i\\; \\middle|\\; x, y \\in \\left[3, 5\\right] \\times \\left[4, 6\\right] \\right\\}'
+        r"\left\{x + y i\; \middle|\; x, y \in \left[3, 5\right] \times \left[4, 6\right] \right\}"
     assert latex(ComplexRegion(Interval(0, 1)*Interval(0, 2*pi), polar=True)) == \
-        '\\left\\{r \\left(\\cos{\\left(\\theta \\right)} + i \\sin{\\left(\\theta \\right)}\\right)\\; \\middle|\\; r, \\theta \\in \\left[0, 1\\right] \\times \\left[0, 2 \\pi\\right) \\right\\}'
+        r"\left\{r \left(i \sin{\left(\theta \right)} + \cos{\left(\theta "\
+        r"\right)}\right)\; \middle|\; r, \theta \in \left[0, 1\right] \times \left[0, 2 \pi\right) \right\}"
 
 
 def test_latex_Contains():
@@ -1496,10 +1290,6 @@ def test_latex_log():
     assert latex(pow(log(x), x)) == r"\log{\left(x \right)}^{x}"
     assert latex(pow(log(x), x), ln_notation=True) == \
         r"\ln{\left(x \right)}^{x}"
-    assert latex(log(x, y, evaluate=False)) == r"\log_y{\left(x \right)}"
-    assert latex(log(x, 10, evaluate=False)) == r"\log_{10}{\left(x \right)}"
-    assert latex(log(x, y, evaluate=False), ln_notation=True) == r"\log_y{\left(x \right)}"
-    assert latex(log(x, 10, evaluate=False), ln_notation=True) == r"\log_{10}{\left(x \right)}"
 
 
 def test_issue_3568():
@@ -1685,10 +1475,6 @@ def test_latex_NDimArray():
 
         assert latex(M) == r"x"
 
-        assert latex(ArrayType([])) == r"\left[\begin{matrix}\end{matrix}\right]"
-        assert latex(ArrayType([], (0, 2))) == r"\left[\begin{matrix}\end{matrix}\right]"
-        assert latex(ArrayType([], (2, 0))) == r"\left[\begin{matrix}\end{matrix}\right]"
-
         M = ArrayType([[1 / x, y], [z, w]])
         M1 = ArrayType([1 / x, y, z])
 
@@ -1733,13 +1519,6 @@ def test_latex_mul_symbol():
     assert latex(4*x, mul_symbol='times') == r"4 \times x"
     assert latex(4*x, mul_symbol='dot') == r"4 \cdot x"
     assert latex(4*x, mul_symbol='ldot') == r"4 \,.\, x"
-
-
-def test_latex_issue_24112():
-    from sympy.parsing.sympy_parser import parse_expr
-    assert latex(parse_expr('-sqrt(7)/2 + 1/3 - 1/2',
-        evaluate=False)) == (
-        r'- \frac{\sqrt{7}}{2} - \frac{1}{2} + \frac{1}{3}')
 
 
 def test_latex_issue_4381():
@@ -1806,23 +1585,7 @@ def test_latex_Lambda():
     assert latex(Lambda((x, y), x + 1)) == r"\left( \left( x, \  y\right) \mapsto x + 1 \right)"
     assert latex(Lambda(x, x)) == r"\left( x \mapsto x \right)"
 
-
-def test_latex_FreeGroupElement():
-    F, a, b = free_group("a,b")
-
-    assert latex(a**0) == "1"
-    assert latex(a) == "a"
-    assert latex(a**-1) == "a^{-1}"
-    assert latex(a**3*b**2*a*b**(-1)) == "a^{3} b^{2} a b^{-1}"
-    assert latex(b**(-2)*a*b**3, mul_symbol='dot') == \
-        r"b^{-2} \cdot a \cdot b^{3}"
-
-
 def test_latex_PolyElement():
-    R, t = ring("t", QQ)
-    assert latex(R(-2)) == "-2"
-    assert latex(t - QQ(2, 3)) == "t - 2/3"
-
     Ruv, u, v = ring("u,v", ZZ)
     Rxyz, x, y, z = ring("x,y,z", Ruv)
 
@@ -1900,8 +1663,8 @@ def test_latex_ComplexRootOf():
 
 
 def test_latex_RootSum():
-    assert latex(RootSum(w**5 + w + 3, sin)) == \
-        r"\operatorname{RootSum} {\left(w^{5} + w + 3, \left( w \mapsto \sin{\left(w \right)} \right)\right)}"
+    assert latex(RootSum(x**5 + x + 3, sin)) == \
+        r"\operatorname{RootSum} {\left(x^{5} + x + 3, \left( x \mapsto \sin{\left(x \right)} \right)\right)}"
 
 
 def test_settings():
@@ -1915,10 +1678,6 @@ def test_latex_numbers():
     assert latex(bernoulli(n, x)) == r"B_{n}\left(x\right)"
     assert latex(bernoulli(n)**2) == r"B_{n}^{2}"
     assert latex(bernoulli(n, x)**2) == r"B_{n}^{2}\left(x\right)"
-    assert latex(genocchi(n)) == r"G_{n}"
-    assert latex(genocchi(n, x)) == r"G_{n}\left(x\right)"
-    assert latex(genocchi(n)**2) == r"G_{n}^{2}"
-    assert latex(genocchi(n, x)**2) == r"G_{n}^{2}\left(x\right)"
     assert latex(bell(n)) == r"B_{n}"
     assert latex(bell(n, x)) == r"B_{n}\left(x\right)"
     assert latex(bell(n, m, (x, y))) == r"B_{n, m}\left(x, y\right)"
@@ -1935,8 +1694,6 @@ def test_latex_numbers():
     assert latex(tribonacci(n, x)) == r"T_{n}\left(x\right)"
     assert latex(tribonacci(n)**2) == r"T_{n}^{2}"
     assert latex(tribonacci(n, x)**2) == r"T_{n}^{2}\left(x\right)"
-    assert latex(mobius(n)) == r"\mu\left(n\right)"
-    assert latex(mobius(n)**2) == r"\mu^{2}\left(n\right)"
 
 
 def test_latex_euler():
@@ -1963,38 +1720,32 @@ def test_custom_symbol_names():
 def test_matAdd():
     C = MatrixSymbol('C', 5, 5)
     B = MatrixSymbol('B', 5, 5)
-
-    n = symbols("n")
-    h = MatrixSymbol("h", 1, 1)
-
-    assert latex(C - 2*B) in [r'- 2 B + C', r'C - 2 B']
-    assert latex(C + 2*B) in [r'2 B + C', r'C + 2 B']
-    assert latex(B - 2*C) in [r'B - 2 C', r'- 2 C + B']
-    assert latex(B + 2*C) in [r'B + 2 C', r'2 C + B']
-
-    assert latex(n * h - (-h + h.T) * (h + h.T)) == 'n h - \\left(h^{T} - h\\right) \\left(h + h^{T}\\right)'
-    assert latex(MatAdd(MatAdd(h, h), MatAdd(h, h))) == '\\left(h + h\\right) + \\left(h + h\\right)'
-    assert latex(MatMul(MatMul(h, h), MatMul(h, h))) == '\\left(h h\\right) \\left(h h\\right)'
+    l = LatexPrinter()
+    assert l._print(C - 2*B) in [r'- 2 B + C', r'C -2 B']
+    assert l._print(C + 2*B) in [r'2 B + C', r'C + 2 B']
+    assert l._print(B - 2*C) in [r'B - 2 C', r'- 2 C + B']
+    assert l._print(B + 2*C) in [r'B + 2 C', r'2 C + B']
 
 
 def test_matMul():
     A = MatrixSymbol('A', 5, 5)
     B = MatrixSymbol('B', 5, 5)
     x = Symbol('x')
-    assert latex(2*A) == r'2 A'
-    assert latex(2*x*A) == r'2 x A'
-    assert latex(-2*A) == r'- 2 A'
-    assert latex(1.5*A) == r'1.5 A'
-    assert latex(sqrt(2)*A) == r'\sqrt{2} A'
-    assert latex(-sqrt(2)*A) == r'- \sqrt{2} A'
-    assert latex(2*sqrt(2)*x*A) == r'2 \sqrt{2} x A'
-    assert latex(-2*A*(A + 2*B)) in [r'- 2 A \left(A + 2 B\right)',
-                                        r'- 2 A \left(2 B + A\right)']
+    lp = LatexPrinter()
+    assert lp._print_MatMul(2*A) == r'2 A'
+    assert lp._print_MatMul(2*x*A) == r'2 x A'
+    assert lp._print_MatMul(-2*A) == r'- 2 A'
+    assert lp._print_MatMul(1.5*A) == r'1.5 A'
+    assert lp._print_MatMul(sqrt(2)*A) == r'\sqrt{2} A'
+    assert lp._print_MatMul(-sqrt(2)*A) == r'- \sqrt{2} A'
+    assert lp._print_MatMul(2*sqrt(2)*x*A) == r'2 \sqrt{2} x A'
+    assert lp._print_MatMul(-2*A*(A + 2*B)) in [r'- 2 A \left(A + 2 B\right)',
+                                                r'- 2 A \left(2 B + A\right)']
 
 
 def test_latex_MatrixSlice():
     n = Symbol('n', integer=True)
-    x, y, z, w, t = symbols('x y z w t', positive=True)
+    x, y, z, w, t, = symbols('x y z w t')
     X = MatrixSymbol('X', n, n)
     Y = MatrixSymbol('Y', 10, 10)
     Z = MatrixSymbol('Z', 10, 10)
@@ -2002,6 +1753,7 @@ def test_latex_MatrixSlice():
     assert latex(MatrixSlice(X, (None, None, None), (None, None, None))) == r'X\left[:, :\right]'
     assert latex(X[x:x + 1, y:y + 1]) == r'X\left[x:x + 1, y:y + 1\right]'
     assert latex(X[x:x + 1:2, y:y + 1:2]) == r'X\left[x:x + 1:2, y:y + 1:2\right]'
+    assert latex(X[:x, y:]) == r'X\left[:x, y:\right]'
     assert latex(X[:x, y:]) == r'X\left[:x, y:\right]'
     assert latex(X[x:, :y]) == r'X\left[x:, :y\right]'
     assert latex(X[x:y, z:w]) == r'X\left[x:y, z:w\right]'
@@ -2199,21 +1951,6 @@ def test_Tr():
     assert latex(t) == r'\operatorname{tr}\left(A B\right)'
 
 
-def test_Determinant():
-    from sympy.matrices import Determinant, Inverse, BlockMatrix, OneMatrix, ZeroMatrix
-    m = Matrix(((1, 2), (3, 4)))
-    assert latex(Determinant(m)) == '\\left|{\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}}\\right|'
-    assert latex(Determinant(Inverse(m))) == \
-        '\\left|{\\left[\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}\\right]^{-1}}\\right|'
-    X = MatrixSymbol('X', 2, 2)
-    assert latex(Determinant(X)) == '\\left|{X}\\right|'
-    assert latex(Determinant(X + m)) == \
-        '\\left|{\\left[\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}\\right] + X}\\right|'
-    assert latex(Determinant(BlockMatrix(((OneMatrix(2, 2), X),
-                                          (m, ZeroMatrix(2, 2)))))) == \
-        '\\left|{\\begin{matrix}1 & X\\\\\\left[\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}\\right] & 0\\end{matrix}}\\right|'
-
-
 def test_Adjoint():
     from sympy.matrices import Adjoint, Inverse, Transpose
     X = MatrixSymbol('X', 2, 2)
@@ -2234,21 +1971,10 @@ def test_Adjoint():
     assert latex(Adjoint(m)) == '\\left[\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}\\right]^{\\dagger}'
     assert latex(Adjoint(m+X)) == \
         '\\left(\\left[\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}\\right] + X\\right)^{\\dagger}'
-    from sympy.matrices import BlockMatrix, OneMatrix, ZeroMatrix
-    assert latex(Adjoint(BlockMatrix(((OneMatrix(2, 2), X),
-                                      (m, ZeroMatrix(2, 2)))))) == \
-        '\\left[\\begin{matrix}1 & X\\\\\\left[\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}\\right] & 0\\end{matrix}\\right]^{\\dagger}'
     # Issue 20959
     Mx = MatrixSymbol('M^x', 2, 2)
     assert latex(Adjoint(Mx)) == r'\left(M^{x}\right)^{\dagger}'
 
-    # adjoint style
-    assert latex(Adjoint(X), adjoint_style="star") == r'X^{\ast}'
-    assert latex(Adjoint(X + Y), adjoint_style="hermitian") == r'\left(X + Y\right)^{\mathsf{H}}'
-    assert latex(Adjoint(X) + Adjoint(Y), adjoint_style="dagger") == r'X^{\dagger} + Y^{\dagger}'
-    assert latex(Adjoint(Y)*Adjoint(X)) == r'Y^{\dagger} X^{\dagger}'
-    assert latex(Adjoint(X**2), adjoint_style="star") == r'\left(X^{2}\right)^{\ast}'
-    assert latex(Adjoint(X)**2, adjoint_style="hermitian") == r'\left(X^{\mathsf{H}}\right)^{2}'
 
 def test_Transpose():
     from sympy.matrices import Transpose, MatPow, HadamardPower
@@ -2265,10 +1991,6 @@ def test_Transpose():
     assert latex(Transpose(m)) == '\\left[\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}\\right]^{T}'
     assert latex(Transpose(m+X)) == \
         '\\left(\\left[\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}\\right] + X\\right)^{T}'
-    from sympy.matrices import BlockMatrix, OneMatrix, ZeroMatrix
-    assert latex(Transpose(BlockMatrix(((OneMatrix(2, 2), X),
-                                        (m, ZeroMatrix(2, 2)))))) == \
-        '\\left[\\begin{matrix}1 & X\\\\\\left[\\begin{matrix}1 & 2\\\\3 & 4\\end{matrix}\\right] & 0\\end{matrix}\\right]^{T}'
     # Issue 20959
     Mx = MatrixSymbol('M^x', 2, 2)
     assert latex(Transpose(Mx)) == r'\left(M^{x}\right)^{T}'
@@ -2315,18 +2037,9 @@ def test_MatPow():
 def test_ElementwiseApplyFunction():
     X = MatrixSymbol('X', 2, 2)
     expr = (X.T*X).applyfunc(sin)
-    assert latex(expr) == r"{\sin}_{\circ}\left({X^{T} X}\right)"
-    assert latex(X.applyfunc(exp)) == r"{\exp}_{\circ}\left({X}\right)"
+    assert latex(expr) == r"{\left( d \mapsto \sin{\left(d \right)} \right)}_{\circ}\left({X^{T} X}\right)"
     expr = X.applyfunc(Lambda(x, 1/x))
     assert latex(expr) == r'{\left( x \mapsto \frac{1}{x} \right)}_{\circ}\left({X}\right)'
-    expr = X.applyfunc(Lambda(x, Function("g")(x, 1)))
-    assert latex(expr) == r'{\left( x \mapsto g{\left(x,1 \right)} \right)}_{\circ}\left({X}\right)'
-
-
-def test_MatrixUnit():
-    from sympy.matrices.expressions.special import MatrixUnit
-    assert latex(MatrixUnit(3, 3, 1, 2), mat_symbol_style='plain') == 'E_{1,2}'
-    assert latex(MatrixUnit(3, 3, 1, 2), mat_symbol_style='bold') == r'\mathcal{E}_{1,2}'
 
 
 def test_ZeroMatrix():
@@ -2389,13 +2102,13 @@ def test_latex_greek_functions():
     # bug because capital greeks that have roman equivalents should not use
     # \Alpha, \Beta, \Eta, etc.
     s = Function('Alpha')
-    assert latex(s) == r'\mathrm{A}'
-    assert latex(s(x)) == r'\mathrm{A}{\left(x \right)}'
+    assert latex(s) == r'A'
+    assert latex(s(x)) == r'A{\left(x \right)}'
     s = Function('Beta')
-    assert latex(s) == r'\mathrm{B}'
+    assert latex(s) == r'B'
     s = Function('Eta')
-    assert latex(s) == r'\mathrm{H}'
-    assert latex(s(x)) == r'\mathrm{H}{\left(x \right)}'
+    assert latex(s) == r'H'
+    assert latex(s(x)) == r'H{\left(x \right)}'
 
     # bug because sympy.core.numbers.Pi is special
     p = Function('Pi')
@@ -2407,18 +2120,14 @@ def test_latex_greek_functions():
     assert latex(c(x)) == r'\chi{\left(x \right)}'
     assert latex(c) == r'\chi'
 
-    # make sure arguments to beta function are rendered as latex
-    alpha_, beta_ = symbols("alpha beta")
-    assert r'\operatorname{B}\left(\alpha, \beta\right)' == latex(beta(alpha_, beta_))
-
 
 def test_translate():
     s = 'Alpha'
-    assert translate(s) == r'\mathrm{A}'
+    assert translate(s) == r'A'
     s = 'Beta'
-    assert translate(s) == r'\mathrm{B}'
+    assert translate(s) == r'B'
     s = 'Eta'
-    assert translate(s) == r'\mathrm{H}'
+    assert translate(s) == r'H'
     s = 'omicron'
     assert translate(s) == r'o'
     s = 'Pi'
@@ -2517,28 +2226,28 @@ def test_greek_symbols():
     assert latex(Symbol('psi'))     == r'\psi'
     assert latex(Symbol('omega'))   == r'\omega'
 
-    assert latex(Symbol('Alpha'))   == r'\mathrm{A}'
-    assert latex(Symbol('Beta'))    == r'\mathrm{B}'
+    assert latex(Symbol('Alpha'))   == r'A'
+    assert latex(Symbol('Beta'))    == r'B'
     assert latex(Symbol('Gamma'))   == r'\Gamma'
     assert latex(Symbol('Delta'))   == r'\Delta'
-    assert latex(Symbol('Epsilon')) == r'\mathrm{E}'
-    assert latex(Symbol('Zeta'))    == r'\mathrm{Z}'
-    assert latex(Symbol('Eta'))     == r'\mathrm{H}'
+    assert latex(Symbol('Epsilon')) == r'E'
+    assert latex(Symbol('Zeta'))    == r'Z'
+    assert latex(Symbol('Eta'))     == r'H'
     assert latex(Symbol('Theta'))   == r'\Theta'
-    assert latex(Symbol('Iota'))    == r'\mathrm{I}'
-    assert latex(Symbol('Kappa'))   == r'\mathrm{K}'
+    assert latex(Symbol('Iota'))    == r'I'
+    assert latex(Symbol('Kappa'))   == r'K'
     assert latex(Symbol('Lambda'))  == r'\Lambda'
-    assert latex(Symbol('Mu'))      == r'\mathrm{M}'
-    assert latex(Symbol('Nu'))      == r'\mathrm{N}'
+    assert latex(Symbol('Mu'))      == r'M'
+    assert latex(Symbol('Nu'))      == r'N'
     assert latex(Symbol('Xi'))      == r'\Xi'
-    assert latex(Symbol('Omicron')) == r'\mathrm{O}'
+    assert latex(Symbol('Omicron')) == r'O'
     assert latex(Symbol('Pi'))      == r'\Pi'
-    assert latex(Symbol('Rho'))     == r'\mathrm{P}'
+    assert latex(Symbol('Rho'))     == r'P'
     assert latex(Symbol('Sigma'))   == r'\Sigma'
-    assert latex(Symbol('Tau'))     == r'\mathrm{T}'
+    assert latex(Symbol('Tau'))     == r'T'
     assert latex(Symbol('Upsilon')) == r'\Upsilon'
     assert latex(Symbol('Phi'))     == r'\Phi'
-    assert latex(Symbol('Chi'))     == r'\mathrm{X}'
+    assert latex(Symbol('Chi'))     == r'X'
     assert latex(Symbol('Psi'))     == r'\Psi'
     assert latex(Symbol('Omega'))   == r'\Omega'
 
@@ -2602,32 +2311,6 @@ def test_Pow():
     assert latex(x**(Rational(-1, 3))) == r'\frac{1}{\sqrt[3]{x}}'
     x2 = Symbol(r'x^2')
     assert latex(x2**2) == r'\left(x^{2}\right)^{2}'
-    # Issue 11011
-    assert latex(S('1.453e4500')**x) == r'{1.453 \cdot 10^{4500}}^{x}'
-
-
-def test_latex_folded_scientific_float_powers():
-    for base, printed in [
-        (Float('2.5e20'), r'2.5 \cdot 10^{20}'),
-        (Float('5e-14'), r'5.0 \cdot 10^{-14}'),
-    ]:
-        for exponent in [Rational(2, 3), Rational(-2, 3)]:
-            expr = Pow(base, exponent, evaluate=False)
-            power = '%s/%s' % (exponent.p, exponent.q)
-            assert latex(expr, fold_frac_powers=True) == \
-                r'\left(%s\right)^{%s}' % (printed, power)
-            assert latex(expr, fold_frac_powers=True, parenthesize_super=False) == \
-                r'{%s}^{%s}' % (printed, power)
-    assert latex(Pow(Float('-2.5e20'), Rational(2, 3), evaluate=False),
-        fold_frac_powers=True) == r'\left(-2.5 \cdot 10^{20}\right)^{2/3}'
-    assert latex(Pow(Float('2.5'), Rational(2, 3), evaluate=False),
-        fold_frac_powers=True) == r'2.5^{2/3}'
-    assert latex(Pow(Float('2.5e20'), S.Half, evaluate=False),
-        fold_frac_powers=True, root_notation=False) == \
-        r'\left(2.5 \cdot 10^{20}\right)^{1/2}'
-    assert latex(Pow(Float('2.5e20'), Rational(2, 3), evaluate=False),
-        fold_frac_powers=True, mul_symbol='times', decimal_separator='comma') == \
-        r'\left(2{,}5 \times 10^{20}\right)^{2/3}'
 
 
 def test_issue_7180():
@@ -2650,7 +2333,7 @@ def test_issue_15439():
     y = MatrixSymbol('y', 2, 2)
     assert latex((x * y).subs(y, -y)) == r"x \left(- y\right)"
     assert latex((x * y).subs(y, -2*y)) == r"x \left(- 2 y\right)"
-    assert latex((x * y).subs(x, -x)) == r"\left(- x\right) y"
+    assert latex((x * y).subs(x, -x)) == r"- x y"
 
 
 def test_issue_2934():
@@ -2686,93 +2369,8 @@ def test_latex_UnevaluatedExpr():
     he = UnevaluatedExpr(1/x)
     assert latex(he) == latex(1/x) == r"\frac{1}{x}"
     assert latex(he**2) == r"\left(\frac{1}{x}\right)^{2}"
-    assert latex(he + 1) == '1 + \\frac{1}{x}'
-    assert latex(he - 1) == '\\frac{1}{x} - 1'
-    assert latex(-he + 1) == r"1 - \frac{1}{x}"
+    assert latex(he + 1) == r"1 + \frac{1}{x}"
     assert latex(x*he) == r"x \frac{1}{x}"
-
-    ue1 = UnevaluatedExpr(-2*x**2 - 9*x + 5)
-    assert latex(1 + ue1) == r'1 + \left(- 2 x^{2} - 9 x + 5\right)'
-    assert latex(1 - ue1) == r"1 - \left(- 2 x^{2} - 9 x + 5\right)"
-
-    ue2 = UnevaluatedExpr(-2*x**2 + 3*x + 2)
-    ue3 = UnevaluatedExpr(-5*x**2 + 6*x - 7)
-    assert latex(ue2 + ue3) == \
-        r"\left(- 5 x^{2} + 6 x - 7\right) + \left(- 2 x^{2} + 3 x + 2\right)"
-    assert latex(ue2 - ue3) == \
-        '\\left(- 2 x^{2} + 3 x + 2\\right) - \\left(- 5 x^{2} + 6 x - 7\\right)'
-
-    u = UnevaluatedExpr(2)
-    assert latex(u) == "2"
-    assert latex(-u) == "- 2"
-    assert latex(2 * u) == r"2 \cdot 2"
-    assert latex(-2 * u) == r"- 2 \cdot 2"
-    assert latex(x**2 * u) == r"x^{2} \cdot 2"
-    assert latex(-x**2 * u) == r"- x^{2} \cdot 2"
-
-    u = UnevaluatedExpr(-2)
-    assert latex(u) == "-2"
-    assert latex(-u) == r"- \left(-2\right)"
-    assert latex(2 * u) == r"2 \left(-2\right)"
-    assert latex(-2 * u) == r"- 2 \left(-2\right)"
-    assert latex(x**2 * u) == r"x^{2} \left(-2\right)"
-    assert latex(-x**2 * u) == r"- x^{2} \left(-2\right)"
-
-    u = UnevaluatedExpr(x)
-    assert latex(u) == r"x"
-    assert latex(-u) == r"- x"
-    assert latex(2 * u) == r"2 x"
-    assert latex(-2 * u) == r"- 2 x"
-    assert latex(x**2 * u) == r"x^{2} x"
-    assert latex(-x**2 * u) == r"- x^{2} x"
-
-    u = UnevaluatedExpr(-x)
-    assert latex(u) == "- x"
-    assert latex(-u) == r"- \left(- x\right)"
-    assert latex(2 * u) == r"2 \left(- x\right)"
-    assert latex(-2 * u) == r"- 2 \left(- x\right)"
-    assert latex(x**2 * u) == r"x^{2} \left(- x\right)"
-    assert latex(-x**2 * u) == r"- x^{2} \left(- x\right)"
-
-    u = UnevaluatedExpr(x**2)
-    assert latex(u) == r"x^{2}"
-    assert latex(-u) == r"- x^{2}"
-    assert latex(2 * u) == r"2 x^{2}"
-    assert latex(-2 * u) == r"- 2 x^{2}"
-    assert latex(x**2 * u) == r"x^{2} x^{2}"
-    assert latex(-x**2 * u) == r"- x^{2} x^{2}"
-
-    u = UnevaluatedExpr(-x**2)
-    assert latex(u) == r"- x^{2}"
-    assert latex(-u) == r"- \left(- x^{2}\right)"
-    assert latex(2 * u) == r"2 \left(- x^{2}\right)"
-    assert latex(-2 * u) == r"- 2 \left(- x^{2}\right)"
-    assert latex(x**2 * u) == r"x^{2} \left(- x^{2}\right)"
-    assert latex(-x**2 * u) == r"- x^{2} \left(- x^{2}\right)"
-
-    u = UnevaluatedExpr(x * (x + 2))
-    assert latex(u) == r"x \left(x + 2\right)"
-    assert latex(-u) == r"- x \left(x + 2\right)"
-    assert latex(2 * u) == r"2 x \left(x + 2\right)"
-    assert latex(-2 * u) == r"- 2 x \left(x + 2\right)"
-    assert latex(x**2 * u) == r"x^{2} x \left(x + 2\right)"
-    assert latex(-x**2 * u) == r"- x^{2} x \left(x + 2\right)"
-
-    u = UnevaluatedExpr(-x * (x + 2))
-    assert latex(u) == r"- x \left(x + 2\right)"
-    assert latex(-u) == r"- \left(- x \left(x + 2\right)\right)"
-    assert latex(2 * u) == r"2 \left(- x \left(x + 2\right)\right)"
-    assert latex(-2 * u) == r"- 2 \left(- x \left(x + 2\right)\right)"
-    assert latex(x**2 * u) == r"x^{2} \left(- x \left(x + 2\right)\right)"
-    assert latex(-x**2 * u) == r"- x^{2} \left(- x \left(x + 2\right)\right)"
-
-    u = UnevaluatedExpr(x + 2)
-    assert latex(u) == "x + 2"
-    assert latex(-1 * u) == r"- \left(x + 2\right)"
-    assert latex(3 * u) == r"3 \left(x + 2\right)"
-    assert latex(-3 * u) == r"- 3 \left(x + 2\right)"
-    assert latex(x**2 * u) == r"x^{2} \left(x + 2\right)"
-    assert latex(-x**2 * u) == r"- x^{2} \left(x + 2\right)"
 
 
 def test_MatrixElement_printing():
@@ -2781,20 +2379,17 @@ def test_MatrixElement_printing():
     B = MatrixSymbol("B", 1, 3)
     C = MatrixSymbol("C", 1, 3)
 
-    assert latex(A[0, 0]) == r"{A}_{0,0}"
-    assert latex(3 * A[0, 0]) == r"3 {A}_{0,0}"
+    assert latex(A[0, 0]) == r"A_{0, 0}"
+    assert latex(3 * A[0, 0]) == r"3 A_{0, 0}"
 
     F = C[0, 0].subs(C, A - B)
-    assert latex(F) == r"{\left(A - B\right)}_{0,0}"
+    assert latex(F) == r"\left(A - B\right)_{0, 0}"
 
     i, j, k = symbols("i j k")
     M = MatrixSymbol("M", k, k)
     N = MatrixSymbol("N", k, k)
     assert latex((M*N)[i, j]) == \
-        r'\sum_{i_{1}=0}^{k - 1} {M}_{i,i_{1}} {N}_{i_{1},j}'
-
-    X_a = MatrixSymbol('X_a', 3, 3)
-    assert latex(X_a[0, 0]) == r"{X_{a}}_{0,0}"
+        r'\sum_{i_{1}=0}^{k - 1} M_{i, i_{1}} N_{i_{1}, j}'
 
 
 def test_MatrixSymbol_printing():
@@ -2804,17 +2399,8 @@ def test_MatrixSymbol_printing():
     C = MatrixSymbol("C", 3, 3)
 
     assert latex(-A) == r"- A"
-    assert latex(A - A*B - B) == 'A - A B - B'
+    assert latex(A - A*B - B) == r"A - A B - B"
     assert latex(-A*B - A*B*C - B) == r"- A B - A B C - B"
-
-
-def test_DotProduct_printing():
-    X = MatrixSymbol('X', 3, 1)
-    Y = MatrixSymbol('Y', 3, 1)
-    a = Symbol('a')
-    assert latex(DotProduct(X, Y)) == r"X \cdot Y"
-    assert latex(DotProduct(a * X, Y)) == r"a X \cdot Y"
-    assert latex(a * DotProduct(X, Y)) == r"a \left(X \cdot Y\right)"
 
 
 def test_KroneckerProduct_printing():
@@ -2828,11 +2414,11 @@ def test_Series_printing():
     tf2 = TransferFunction(x - y, x + y, y)
     tf3 = TransferFunction(t*x**2 - t**w*x + w, t - y, y)
     assert latex(Series(tf1, tf2)) == \
-        '\\left(\\frac{x y^{2} - z}{y^{3} - t^{3}}\\right) \\left(\\frac{x - y}{x + y}\\right)'
+        r'\left(\frac{x y^{2} - z}{- t^{3} + y^{3}}\right) \left(\frac{x - y}{x + y}\right)'
     assert latex(Series(tf1, tf2, tf3)) == \
-        '\\left(\\frac{x y^{2} - z}{y^{3} - t^{3}}\\right) \\left(\\frac{x - y}{x + y}\\right) \\left(\\frac{t x^{2} + w - t^{w} x}{t - y}\\right)'
+        r'\left(\frac{x y^{2} - z}{- t^{3} + y^{3}}\right) \left(\frac{x - y}{x + y}\right) \left(\frac{t x^{2} - t^{w} x + w}{t - y}\right)'
     assert latex(Series(-tf2, tf1)) == \
-        '\\left(\\frac{y - x}{x + y}\\right) \\left(\\frac{x y^{2} - z}{y^{3} - t^{3}}\\right)'
+        r'\left(\frac{- x + y}{x + y}\right) \left(\frac{x y^{2} - z}{- t^{3} + y^{3}}\right)'
 
     M_1 = Matrix([[5/s], [5/(2*s)]])
     T_1 = TransferFunctionMatrix.from_Matrix(M_1, s)
@@ -2860,23 +2446,13 @@ def test_TransferFunction_printing():
     assert latex(tf3) == r"\frac{y}{y^{2} + 2 y + 3}"
 
 
-def test_DiscreteTransferFunction_printing():
-    tf1 = DiscreteTransferFunction(x - 1, x + 1, x)
-    assert latex(tf1) == r"\frac{x - 1}{x + 1} \text{ [st: } {1} \text{]}"
-    tf2 = DiscreteTransferFunction(x + 1, 2 - y, x, Symbol('T'))
-    assert latex(tf2) == r"\frac{x + 1}{2 - y} \text{ [st: } {T} \text{]}"
-    tf3 = DiscreteTransferFunction(y, y**2 + 2*y + 3, y, 0.1)
-    assert latex(tf3) == \
-        r"\frac{y}{y^{2} + 2 y + 3} \text{ [st: } {0.1} \text{]}"
-
-
 def test_Parallel_printing():
     tf1 = TransferFunction(x*y**2 - z, y**3 - t**3, y)
     tf2 = TransferFunction(x - y, x + y, y)
     assert latex(Parallel(tf1, tf2)) == \
-        '\\frac{x y^{2} - z}{y^{3} - t^{3}} + \\frac{x - y}{x + y}'
+        r'\frac{x y^{2} - z}{- t^{3} + y^{3}} + \frac{x - y}{x + y}'
     assert latex(Parallel(-tf2, tf1)) == \
-        '\\frac{y - x}{x + y} + \\frac{x y^{2} - z}{y^{3} - t^{3}}'
+        r'\frac{- x + y}{x + y} + \frac{x y^{2} - z}{- t^{3} + y^{3}}'
 
     M_1 = Matrix([[5, 6], [6, 5/s]])
     T_1 = TransferFunctionMatrix.from_Matrix(M_1, s)
@@ -2899,12 +2475,6 @@ def test_TransferFunctionMatrix_printing():
     assert latex(TransferFunctionMatrix([[tf1, tf2], [tf3, -tf1]])) == \
         r'\left[\begin{matrix}\frac{p}{p + x} & \frac{p - s}{p + s}\\\frac{p}{y^{2} + 2 y + 3} & \frac{\left(-1\right) p}{p + x}\end{matrix}\right]_\tau'
 
-    dtf1 = DiscreteTransferFunction(p, p + x, p, 0.1)
-    dtf2 = DiscreteTransferFunction(-s + p, p + s, p, 0.1)
-
-    assert latex(TransferFunctionMatrix([[dtf1], [dtf2]])) == \
-        r'\underset{[st:\ {0.100000000000000}]}{\left[\begin{matrix}\frac{p}{p + x}\\\frac{p - s}{p + s}\end{matrix}\right]_k}'
-
 
 def test_Feedback_printing():
     tf1 = TransferFunction(p, p + x, p)
@@ -2919,9 +2489,6 @@ def test_Feedback_printing():
         r'\frac{\frac{p}{p + x}}{\frac{1}{1} - \left(\frac{p}{p + x}\right) \left(\frac{p - s}{p + s}\right)}'
     assert latex(Feedback(tf1*tf2, sign=1)) == \
         r'\frac{\left(\frac{p}{p + x}\right) \left(\frac{p - s}{p + s}\right)}{\frac{1}{1} - \left(\frac{p}{p + x}\right) \left(\frac{p - s}{p + s}\right)}'
-    tf3 = TransferFunction(1, p + 2, p)
-    assert latex(Feedback(tf1*tf2, tf3)) == \
-        r'\frac{\left(\frac{p}{p + x}\right) \left(\frac{p - s}{p + s}\right)}{\frac{1}{1} + \left(\frac{p}{p + x}\right) \left(\frac{p - s}{p + s}\right) \left(\frac{1}{p + 2}\right)}'
 
 
 def test_MIMOFeedback_printing():
@@ -2955,10 +2522,6 @@ def test_Quaternion_latex_printing():
     assert latex(q) == r"x + y i + z j + t x k"
     q = Quaternion(x, y, z, x + t)
     assert latex(q) == r"x + y i + z j + \left(t + x\right) k"
-    q = Quaternion(x, -y, z, t)
-    assert latex(q) == r"x - y i + z j + t k"
-    q = Quaternion(-x, -2*y, z, -x - t)
-    assert latex(q) == r"- x - 2 y i + z j - \left(t + x\right) k"
 
 
 def test_TensorProduct_printing():
@@ -2966,31 +2529,6 @@ def test_TensorProduct_printing():
     A = MatrixSymbol("A", 3, 3)
     B = MatrixSymbol("B", 3, 3)
     assert latex(TensorProduct(A, B)) == r"A \otimes B"
-
-
-def test_ArrayTensorProduct_printing():
-    from sympy.tensor.array.expressions import ArrayAdd, ArrayTensorProduct
-    A = MatrixSymbol("A", 3, 4)
-    B = MatrixSymbol("B", 4, 5)
-    C = MatrixSymbol("C", 3, 4)
-    assert latex(ArrayTensorProduct(A, B)) == r"A \boxtimes B"
-    assert latex(ArrayAdd(ArrayTensorProduct(A, B), ArrayTensorProduct(C, B))) == \
-        r"A \boxtimes B + C \boxtimes B"
-    assert latex(ArrayTensorProduct(ArrayAdd(A, C), B)) == \
-        r"\left(A + C\right) \boxtimes B"
-    assert latex(ArrayTensorProduct(A + C, B)) == \
-        r"\left(A + C\right) \boxtimes B"
-
-
-def test_ArrayElementwiseApplyFunc_printing():
-    from sympy.tensor.array.expressions import ArraySymbol, ArrayTensorProduct
-    from sympy.tensor.array.expressions.array_expressions import ArrayElementwiseApplyFunc
-    A = ArraySymbol("A", (2, 3))
-    assert latex(ArrayElementwiseApplyFunc(exp, A)) == r"{\exp}_{\circ}\left({A}\right)"
-    assert latex(ArrayElementwiseApplyFunc(sin, ArrayTensorProduct(A, A))) == \
-        r"{\sin}_{\circ}\left({A \boxtimes A}\right)"
-    assert latex(ArrayElementwiseApplyFunc(Lambda(x, x**2), A)) == \
-        r"{\left( x \mapsto x^{2} \right)}_{\circ}\left({A}\right)"
 
 
 def test_WedgeProduct_printing():
@@ -3002,13 +2540,13 @@ def test_WedgeProduct_printing():
 
 def test_issue_9216():
     expr_1 = Pow(1, -1, evaluate=False)
-    assert latex(expr_1) == r"\frac{1}{1}"
+    assert latex(expr_1) == r"1^{-1}"
 
     expr_2 = Pow(1, Pow(1, -1, evaluate=False), evaluate=False)
-    assert latex(expr_2) == r"1^{\frac{1}{1}}"
+    assert latex(expr_2) == r"1^{1^{-1}}"
 
     expr_3 = Pow(3, -2, evaluate=False)
-    assert latex(expr_3) == r"\frac{1}{3^{2}}"
+    assert latex(expr_3) == r"\frac{1}{9}"
 
     expr_4 = Pow(1, -2, evaluate=False)
     assert latex(expr_4) == r"1^{-2}"
@@ -3230,7 +2768,7 @@ def test_MatrixSymbol_bold():
 
     assert latex(-A, mat_symbol_style='bold') == r"- \mathbf{A}"
     assert latex(A - A*B - B, mat_symbol_style='bold') == \
-        '\\mathbf{A} - \\mathbf{A} \\mathbf{B} - \\mathbf{B}'
+        r"\mathbf{A} - \mathbf{A} \mathbf{B} - \mathbf{B}"
     assert latex(-A*B - A*B*C - B, mat_symbol_style='bold') == \
         r"- \mathbf{A} \mathbf{B} - \mathbf{A} \mathbf{B} \mathbf{C} - \mathbf{B}"
 
@@ -3254,13 +2792,6 @@ def test_PermutationMatrix():
     assert latex(PermutationMatrix(p)) == \
         r'P_{\left( 0\; 3\right)\left( 1\; 2\right)}'
 
-
-def test_CharacterTable():
-    from sympy.combinatorics.named_groups import SymmetricGroup
-    tbl = SymmetricGroup(1).character_table()
-    assert latex(tbl) == '\\left[\\begin{matrix}1\\end{matrix}\\right]'
-    tbl = SymmetricGroup(2).character_table()
-    assert latex(tbl) == '\\left[\\begin{matrix}1 & 1\\\\1 & -1\\end{matrix}\\right]'
 
 
 def test_issue_21758():
@@ -3318,9 +2849,6 @@ def test_unit_printing():
     assert latex(5*meter) == r'5 \text{m}'
     assert latex(3*gibibyte) == r'3 \text{gibibyte}'
     assert latex(4*microgram/second) == r'\frac{4 \mu\text{g}}{\text{s}}'
-    assert latex(4*micro*gram/second) == r'\frac{4 \mu \text{g}}{\text{s}}'
-    assert latex(5*milli*meter) == r'5 \text{m} \text{m}'
-    assert latex(milli) == r'\text{m}'
 
 
 def test_issue_17092():
@@ -3357,7 +2885,7 @@ def test_latex_decimal_separator():
     x = symbols('x')
     y = symbols('y')
     z = symbols('z')
-    assert(latex(x*5.3 + 2**y**3.4 + 4.5 + z, decimal_separator = 'comma') == '5{,}3 x + z + 2^{\\left(y^{3{,}4}\\right)} + 4{,}5')
+    assert(latex(x*5.3 + 2**y**3.4 + 4.5 + z, decimal_separator = 'comma') == r'2^{y^{3{,}4}} + 5{,}3 x + z + 4{,}5')
 
     assert(latex(0.987, decimal_separator='comma') == r'0{,}987')
     assert(latex(S(0.987), decimal_separator='comma') == r'0{,}987')
@@ -3439,46 +2967,3 @@ def test_printing_latex_array_expressions():
     M = MatrixSymbol("M", 3, 3)
     N = MatrixSymbol("N", 3, 3)
     assert latex(ArrayElement(M*N, [x, 0])) == "{{\\left(M N\\right)}_{x, 0}}"
-
-def test_Array():
-    arr = Array(range(10))
-    assert latex(arr) == r'\left[\begin{matrix}0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9\end{matrix}\right]'
-
-    arr = Array(range(11))
-    # fill the empty argument with a bunch of 'c' to avoid latex errors
-    assert latex(arr) == r'\left[\begin{array}{ccccccccccc}0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\end{array}\right]'
-
-    arr = Array(range(22), (2, 11))
-    assert latex(arr) == r'\left[\begin{array}{ccccccccccc}' \
-        r'0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\' \
-        r'11 & 12 & 13 & 14 & 15 & 16 & 17 & 18 & 19 & 20 & 21\end{array}\right]'
-
-    arr = Array(range(6), (3, 2))
-    assert latex(arr, mat_str='array') == \
-        r'\left[\begin{array}{cc}0 & 1\\2 & 3\\4 & 5\end{array}\right]'
-
-    arr = Array(range(12), (2, 2, 3))
-    assert latex(arr, mat_str='array') == \
-        r'\left[\begin{array}{cc}' \
-        r'\left[\begin{array}{ccc}0 & 1 & 2\\3 & 4 & 5\end{array}\right] & ' \
-        r'\left[\begin{array}{ccc}6 & 7 & 8\\9 & 10 & 11\end{array}\right]' \
-        r'\end{array}\right]'
-
-def test_latex_with_unevaluated():
-    with evaluate(False):
-        assert latex(a * a) == r"a a"
-
-
-def test_latex_disable_split_super_sub():
-    assert latex(Symbol('u^a_b')) == 'u^{a}_{b}'
-    assert latex(Symbol('u^a_b'), disable_split_super_sub=False) == 'u^{a}_{b}'
-    assert latex(Symbol('u^a_b'), disable_split_super_sub=True) == 'u\\^a\\_b'
-
-
-def test_issue_30844():
-    from sympy.sets.contains import Contains
-    from sympy.sets.sets import Interval
-    assert latex(Not(x > y, evaluate=False)) == r"\neg \left(x > y\right)"
-    assert latex(Not(Eq(x, y), evaluate=False)) == r"\neg \left(x = y\right)"
-    assert latex(Not(Contains(x, Interval(0, 1)), evaluate=False)) == r"\neg \left(x \in \left[0, 1\right]\right)"
-    assert latex(Not(Not(x, evaluate=False), evaluate=False)) == r"\neg \neg x"

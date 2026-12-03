@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.utilities.exceptions import sympy_deprecation_warning
 
 sympy_deprecation_warning(

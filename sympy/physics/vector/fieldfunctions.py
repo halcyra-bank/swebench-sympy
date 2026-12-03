@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.function import diff
 from sympy.core.singleton import S
 from sympy.integrals.integrals import integrate
@@ -132,7 +131,7 @@ def gradient(scalar, frame):
     outvec = Vector(0)
     scalar = express(scalar, frame, variables=True)
     for i, x in enumerate(frame):
-        outvec += diff(scalar, frame[i]) * x  # noqa: PLR1736
+        outvec += diff(scalar, frame[i]) * x
     return outvec
 
 
@@ -238,7 +237,7 @@ def scalar_potential(field, frame):
     _check_frame(frame)
     field = express(field, frame, variables=True)
     # Make a list of dimensions of the frame
-    dimensions = list(frame)
+    dimensions = [x for x in frame]
     # Calculate scalar potential function
     temp_function = integrate(field.dot(dimensions[0]), frame[0])
     for i, dim in enumerate(dimensions[1:]):
@@ -291,7 +290,7 @@ def scalar_potential_difference(field, frame, point1, point2, origin):
     2*R_x**2*R_y
     >>> Q = O.locatenew('O', 3*R.x + R.y + 2*R.z)
     >>> scalar_potential_difference(vectfield, R, P, Q, O)
-    18 - 2*R_x**2*R_y
+    -2*R_x**2*R_y + 18
 
     """
 

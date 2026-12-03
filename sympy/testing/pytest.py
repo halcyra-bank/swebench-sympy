@@ -1,8 +1,5 @@
 """py.test hacks to support XFAIL/XPASS"""
 
-from __future__ import annotations
-
-import platform
 import sys
 import re
 import functools
@@ -11,7 +8,7 @@ import contextlib
 import warnings
 import inspect
 import pathlib
-from typing import Any, Callable, TYPE_CHECKING, Protocol, overload
+from typing import Any, Callable
 
 from sympy.utilities.exceptions import SymPyDeprecationWarning
 # Imported here for backwards compatibility. Note: do not import this from
@@ -19,24 +16,7 @@ from sympy.utilities.exceptions import SymPyDeprecationWarning
 # pytest integration).
 from sympy.utilities.exceptions import ignore_warnings # noqa:F401
 
-
-if TYPE_CHECKING:
-    from contextlib import AbstractContextManager
-
-    class _RaisesType(Protocol):
-        @overload
-        def __call__(self, exc: type[Exception], /) -> AbstractContextManager: ...
-        @overload
-        def __call__(
-            self, exc: type[Exception], func: Callable[[], object], /
-        ) -> object: ...
-
-        def __call__(
-            self, exc: type[Exception], func: Callable[[], object] | None = None, /
-        ) -> AbstractContextManager | object: ...
-
-
-ON_CI = os.getenv('CI', None) == "true"
+ON_TRAVIS = os.getenv('TRAVIS_BUILD_NUMBER', None)
 
 try:
     import pytest
@@ -44,14 +24,12 @@ try:
 except ImportError:
     USE_PYTEST = False
 
-IS_WASM: bool = sys.platform == 'emscripten' or platform.machine() in ["wasm32", "wasm64"]
 
-raises: _RaisesType
+raises: Callable[[Any, Any], Any]
 XFAIL: Callable[[Any], Any]
 skip: Callable[[Any], Any]
 SKIP: Callable[[Any], Any]
 slow: Callable[[Any], Any]
-tooslow: Callable[[Any], Any]
 nocache_fail: Callable[[Any], Any]
 
 
@@ -61,7 +39,6 @@ if USE_PYTEST:
     XFAIL = pytest.mark.xfail
     SKIP = pytest.mark.skip
     slow = pytest.mark.slow
-    tooslow = pytest.mark.tooslow
     nocache_fail = pytest.mark.nocache_fail
     from _pytest.outcomes import Failed
 
@@ -77,28 +54,8 @@ else:
         def __repr__(self):
             return "<ExceptionInfo {!r}>".format(self.value)
 
-    class RaisesContext:
-        def __init__(self, expectedException):
-            self.expectedException = expectedException
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc_value, traceback):
-            if exc_type is None:
-                raise Failed("DID NOT RAISE")
-            return issubclass(exc_type, self.expectedException)
-
-    @overload
-    def _raises(exc: type[Exception], /) -> RaisesContext:
-        ...
-    @overload
-    def _raises(exc: type[Exception], func: Callable[[], object], /) -> ExceptionInfo:
-        ...
-
-    def _raises(expectedException: type[Exception],
-                code: Callable[[], Any] | None = None, /
-                ) -> RaisesContext | ExceptionInfo:
+    def raises(expectedException, code=None):
         """
         Tests that ``code`` raises the exception ``expectedException``.
 
@@ -171,7 +128,17 @@ else:
             raise TypeError(
                 'raises() expects a callable for the 2nd argument.')
 
-    raises = _raises
+    class RaisesContext:
+        def __init__(self, expectedException):
+            self.expectedException = expectedException
+
+        def __enter__(self):
+            return None
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            if exc_type is None:
+                raise Failed("DID NOT RAISE")
+            return issubclass(exc_type, self.expectedException)
 
     class XFail(Exception):
         pass
@@ -189,7 +156,7 @@ else:
         def wrapper():
             try:
                 func()
-            except Exception as e: # noqa: BLE001
+            except Exception as e:
                 message = str(e)
                 if message != "Timeout":
                     raise XFail(func.__name__)
@@ -219,17 +186,6 @@ else:
 
         def func_wrapper():
             func()
-
-        func_wrapper = functools.update_wrapper(func_wrapper, func)
-        func_wrapper.__wrapped__ = func
-        return func_wrapper
-
-    def tooslow(func):
-        func._slow = True
-        func._tooslow = True
-
-        def func_wrapper():
-            skip("Too slow")
 
         func_wrapper = functools.update_wrapper(func_wrapper, func)
         func_wrapper.__wrapped__ = func
@@ -290,7 +246,7 @@ def warns(warningcls, *, match='', test_stacklevel=True):
     for w in warnrec:
         # Should always be true due to the filters above
         assert issubclass(w.category, warningcls)
-        if not re.compile(match, re.IGNORECASE).match(str(w.message)):
+        if not re.compile(match, re.I).match(str(w.message)):
             raise Failed(f"Failed: WRONG MESSAGE. A warning with of the correct category ({warningcls.__name__}) was issued, but it did not match the given match regex ({match!r})")
 
     if test_stacklevel:
@@ -326,7 +282,8 @@ calls the deprecated code (the current stacklevel is showing code from
         targets = []
         for w in warnrec:
             targets.append(w.message.active_deprecations_target)
-        text = pathlib.Path(active_deprecations_file).read_text(encoding="utf-8")
+        with open(active_deprecations_file, encoding="utf-8") as f:
+            text = f.read()
         for target in targets:
             if f'({target})=' not in text:
                 raise Failed(f"The active deprecations target {target!r} does not appear to be a valid target in the active-deprecations.md file ({active_deprecations_file}).")
@@ -407,15 +364,3 @@ def warns_deprecated_sympy():
     '''
     with warns(SymPyDeprecationWarning):
         yield
-
-
-def skip_under_pyodide(message):
-    """Decorator to skip a test if running under Pyodide/WASM."""
-    def decorator(test_func):
-        @functools.wraps(test_func)
-        def test_wrapper():
-            if IS_WASM:
-                skip(message)
-            return test_func()
-        return test_wrapper
-    return decorator

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.function import (Derivative, Function)
 from sympy.core.numbers import (I, Rational, oo, pi)
 from sympy.core.relational import (Eq, Ge, Gt, Le, Lt, Ne)
@@ -13,7 +12,13 @@ from sympy.series.limits import limit
 
 from sympy.printing.python import python
 
-from sympy.testing.pytest import raises, XFAIL
+from sympy.testing.pytest import raises, XFAIL, skip
+
+from sympy.parsing.latex import parse_latex
+from sympy.external import import_module
+
+# To test latex to Python printing
+antlr4 = import_module("antlr4")
 
 x, y = symbols('x,y')
 th = Symbol('theta')
@@ -102,8 +107,8 @@ def test_python_functions():
     assert python(2*x + exp(x)) in "x = Symbol('x')\ne = 2*x + exp(x)"
     assert python(sqrt(2)) == 'e = sqrt(2)'
     assert python(2**Rational(1, 3)) == 'e = 2**Rational(1, 3)'
-    assert python(sqrt(2 + pi)) == 'e = sqrt(pi + 2)'
-    assert python((2 + pi)**Rational(1, 3)) == 'e = (pi + 2)**Rational(1, 3)'
+    assert python(sqrt(2 + pi)) == 'e = sqrt(2 + pi)'
+    assert python((2 + pi)**Rational(1, 3)) == 'e = (2 + pi)**Rational(1, 3)'
     assert python(2**Rational(1, 4)) == 'e = 2**Rational(1, 4)'
     assert python(Abs(x)) == "x = Symbol('x')\ne = Abs(x)"
     assert python(
@@ -193,10 +198,10 @@ def test_python_limits():
     assert python(limit(x**2, x, 0)) == 'e = 0'
 
 def test_issue_20762():
+    if not antlr4:
+        skip('antlr not installed')
     # Make sure Python removes curly braces from subscripted variables
-    a_b = Symbol('a_{b}')
-    b = Symbol('b')
-    expr = a_b*b
+    expr = parse_latex(r'a_b \cdot b')
     assert python(expr) == "a_b = Symbol('a_{b}')\nb = Symbol('b')\ne = a_b*b"
 
 

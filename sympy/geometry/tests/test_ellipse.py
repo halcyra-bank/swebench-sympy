@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core import expand
 from sympy.core.numbers import (Rational, oo, pi)
 from sympy.core.relational import Eq
@@ -117,6 +116,8 @@ def test_ellipse_geom():
     assert hash(c1) == hash(Circle(Point(1, 0), Point(0, 1), Point(0, -1)))
     assert c1 in e1
     assert (Line(p1, p2) in e1) is False
+    assert e1.__cmp__(e1) == 0
+    assert e1.__cmp__(Point(0, 0)) > 0
 
     # Encloses
     assert e1.encloses(Segment(Point(-0.5, -0.5), Point(0.5, 0.5))) is True
@@ -154,7 +155,7 @@ def test_ellipse_geom():
     assert c1.is_tangent(e1) is True
     assert c1.is_tangent(Ellipse(Point(2, 0), 1, 1)) is True
     assert c1.is_tangent(
-        Polygon(Point(1, 1), Point(1, -1), Point(2, 0))) is False
+        Polygon(Point(1, 1), Point(1, -1), Point(2, 0))) is True
     assert c1.is_tangent(
         Polygon(Point(1, 1), Point(1, 0), Point(2, 0))) is False
     assert Circle(Point(5, 5), 3).is_tangent(Circle(Point(0, 5), 1)) is False
@@ -253,8 +254,7 @@ def test_ellipse_geom():
     assert intersection(Ellipse(Point(0, 0), 2, 1), Ellipse(Point(3, 0), 1, 2)) == [Point(2, 0)]
     assert intersection(Circle(Point(0, 0), 2), Circle(Point(3, 0), 1)) == [Point(2, 0)]
     assert intersection(Circle(Point(0, 0), 2), Circle(Point(7, 0), 1)) == []
-    assert intersection(Ellipse(Point(0, 0), 5, 17), Ellipse(Point(4, 0), 1, 0.2)
-        ) == [Point(5.0, 0, evaluate=False)]
+    assert intersection(Ellipse(Point(0, 0), 5, 17), Ellipse(Point(4, 0), 1, 0.2)) == [Point(5, 0)]
     assert intersection(Ellipse(Point(0, 0), 5, 17), Ellipse(Point(4, 0), 0.999, 0.2)) == []
     assert Circle((0, 0), S.Half).intersection(
         Triangle((-1, 0), (1, 0), (0, 1))) == [
@@ -451,8 +451,6 @@ def test_is_tangent():
     assert c1.is_tangent(Ray((-3, -2), (-15, -20))) is False
     assert c1.is_tangent(Ray((-3, -22), (15, 20))) is False
     assert c1.is_tangent(Ray((9, 20), (9, -20))) is True
-    assert c1.is_tangent(Ray((2, 5), (9, 5))) is True
-    assert c1.is_tangent(Segment((2, 5), (9, 5))) is True
     assert e1.is_tangent(Segment((2, 2), (-7, 7))) is False
     assert e1.is_tangent(Segment((0, 0), (1, 2))) is False
     assert c1.is_tangent(Segment((0, 0), (-5, -2))) is False
@@ -472,16 +470,7 @@ def test_is_tangent():
     assert e1.is_tangent(Polygon((-3, -5), (-3, 5), (3, 5), (3, -5))) is True
     assert c1.is_tangent(Polygon((-3, -5), (-3, 5), (3, 5), (3, -5))) is False
     assert e1.is_tangent(Polygon((0, 0), (3, 0), (7, 7), (0, 5))) is False
-    assert e1.is_tangent(Polygon((3, 12), (3, -12), (6, 5))) is False
-    assert e1.is_tangent(Polygon((3, 12), (3, -12), (0, -5), (0, 5))) is False
-    assert e1.is_tangent(Polygon((3, 0), (5, 7), (6, -5))) is False
-    assert c1.is_tangent(Segment((0, 0), (-5, -2))) is False
-    assert e1.is_tangent(Segment((-3, 0), (3, 0))) is False
-    assert e1.is_tangent(Segment((-3, 5), (3, 5))) is True
-    assert e1.is_tangent(Polygon((0, 0), (5, 5), (5, -5))) is False
-    assert e1.is_tangent(Polygon((-100, -50), (-40, -334), (-70, -52))) is False
-    assert e1.is_tangent(Polygon((-3, -5), (-3, 5), (3, 5), (3, -5))) is True
-    assert c1.is_tangent(Polygon((-3, -5), (-3, 5), (3, 5), (3, -5))) is False
+    assert e1.is_tangent(Polygon((3, 12), (3, -12), (6, 5))) is True
     assert e1.is_tangent(Polygon((3, 12), (3, -12), (0, -5), (0, 5))) is False
     assert e1.is_tangent(Polygon((3, 0), (5, 7), (6, -5))) is False
     raises(TypeError, lambda: e1.is_tangent(Point(0, 0, 0)))
@@ -595,32 +584,16 @@ def test_evolute():
     x, y, h, k = symbols('x y h k',real = True)
     a, b = symbols('a b')
     e = Ellipse(Point(h, k), a, b)
-    t1 = Abs(e.hradius*(x - e.center.x))**Rational(2, 3)
-    t2 = Abs(e.vradius*(y - e.center.y))**Rational(2, 3)
-    E = t1 + t2 - Abs(e.hradius**2 - e.vradius**2)**Rational(2, 3)
+    t1 = (e.hradius*(x - e.center.x))**Rational(2, 3)
+    t2 = (e.vradius*(y - e.center.y))**Rational(2, 3)
+    E = t1 + t2 - (e.hradius**2 - e.vradius**2)**Rational(2, 3)
     assert e.evolute() == E
     #Numerical Example
     e = Ellipse(Point(1, 1), 6, 3)
-    t1 = Abs(6*(x - 1))**Rational(2, 3)
-    t2 = Abs(3*(y - 1))**Rational(2, 3)
-    E = t1 + t2 - 27**Rational(2, 3)
+    t1 = (6*(x - 1))**Rational(2, 3)
+    t2 = (3*(y - 1))**Rational(2, 3)
+    E = t1 + t2 - (27)**Rational(2, 3)
     assert e.evolute() == E
-
-    # centers of curvature in all four quadrants (issue 31258)
-    e = Ellipse((0, 0), 3, 1)
-    f = e.evolute(x, y)
-    assert f.subs({x: 0, y: -8}) == 0
-    assert f.subs({x: 0, y: 8}) == 0
-    assert f.subs({x: -Rational(8, 3), y: 0}) == 0
-    assert f.subs({x: Rational(8, 3), y: 0}) == 0
-
-    # vertical ellipse
-    e_vert = Ellipse((0, 0), 1, 3)
-    f_vert = e_vert.evolute(x, y)
-    assert f_vert.subs({x: -8, y: 0}) == 0
-    assert f_vert.subs({x: 8, y: 0}) == 0
-    assert f_vert.subs({x: 0, y: -Rational(8, 3)}) == 0
-    assert f_vert.subs({x: 0, y: Rational(8, 3)}) == 0
 
 
 def test_svg():

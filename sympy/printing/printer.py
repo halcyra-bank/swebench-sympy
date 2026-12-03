@@ -166,7 +166,7 @@ an expression when customizing a printer. Mistakes include:
     ...         a, b = [printer.doprint(i) for i in self.args]
     ...         return r"\\operatorname{Mod}{\\left(%s, %s\\right)}" % (a, b)
 
-    This fails when the ``mode`` argument is passed to the printer:
+    This fails when the `mode` argument is passed to the printer:
 
     >>> print_latex(ModOp(x, m), mode='inline')  # ok
     $\\operatorname{Mod}{\\left(x, m\\right)}$
@@ -208,17 +208,16 @@ an expression when customizing a printer. Mistakes include:
 
 """
 
-from __future__ import annotations
 import sys
-from typing import Any
+from typing import Any, Dict as tDict, Type
 import inspect
 from contextlib import contextmanager
 from functools import cmp_to_key, update_wrapper
 
 from sympy.core.add import Add
 from sympy.core.basic import Basic
-from sympy.core.singleton import S
 
+from sympy.core.core import BasicMeta
 from sympy.core.function import AppliedUndef, UndefinedFunction, Function
 
 
@@ -242,12 +241,11 @@ class Printer:
     for your custom class then see the example above: printer_example_ .
     """
 
-    _global_settings: dict[str, Any] = {}
+    _global_settings = {}  # type: tDict[str, Any]
 
-    _default_settings: dict[str, Any] = {}
+    _default_settings = {}  # type: tDict[str, Any]
 
-    # must be initialized to pass tests and cannot be set to '| None' to pass mypy
-    printmethod: str = None # type: ignore
+    printmethod = None  # type: str
 
     @classmethod
     def _get_initial_settings(cls):
@@ -261,7 +259,7 @@ class Printer:
         self._str = str
 
         self._settings = self._get_initial_settings()
-        self._context = {}  # mutable during printing
+        self._context = dict()  # mutable during printing
 
         if settings is not None:
             self._settings.update(settings)
@@ -274,18 +272,6 @@ class Printer:
         # _print_level is the number of times self._print() was recursively
         # called. See StrPrinter._print_Float() for an example of usage
         self._print_level = 0
-
-    def __eq__(self, other):
-        # Two printers are equal if they are of the same type and configured
-        # with the same settings. ``_context`` and ``_print_level`` are
-        # transient printing state and are deliberately not compared, so that
-        # an idle printer compares equal to itself after a pickle round-trip.
-        if type(self) is not type(other):
-            return NotImplemented
-        return self._settings == other._settings
-
-    def __hash__(self):
-        return hash((type(self), frozenset(self._settings)))
 
     @classmethod
     def set_global_settings(cls, **settings):
@@ -305,7 +291,7 @@ class Printer:
         """Returns printer's representation for expr (as a string)"""
         return self._str(self._print(expr))
 
-    def _print(self, expr, **kwargs) -> str:
+    def _print(self, expr, **kwargs):
         """Internal dispatcher
 
         Tries the following concepts to print an expression:
@@ -318,9 +304,9 @@ class Printer:
             # If the printer defines a name for a printing method
             # (Printer.printmethod) and the object knows for itself how it
             # should be printed, use that method.
-            if self.printmethod and hasattr(expr, self.printmethod):
-                if not (isinstance(expr, type) and issubclass(expr, Basic)):
-                    return getattr(expr, self.printmethod)(self, **kwargs)
+            if (self.printmethod and hasattr(expr, self.printmethod)
+                    and not isinstance(expr, BasicMeta)):
+                return getattr(expr, self.printmethod)(self, **kwargs)
 
             # See if the class of expr is known, or if one of its super
             # classes is known, and use that print function
@@ -356,82 +342,18 @@ class Printer:
         order = order or self.order
 
         if order == 'old':
-            return sorted(Add.make_args(expr), key=cmp_to_key(self._compare_pretty))
+            return sorted(Add.make_args(expr), key=cmp_to_key(Basic._compare_pretty))
         elif order == 'none':
             return list(expr.args)
         else:
-            terms = expr.as_ordered_terms(order=order)
-            if (order is None and len(terms) == 2
-                    and not any(term.is_Order for term in terms)):
-                a, b = terms
-
-                def explicit_i(term):
-                    return (term is S.ImaginaryUnit or
-                            term.is_Mul and S.ImaginaryUnit in term.args)
-
-                def negative_coeff(term):
-                    c = term.args[0] if term.is_Mul else term
-                    if c.is_Rational:
-                        return c.p < 0
-                    if c.is_Float:
-                        return bool(c._mpf_[0])
-                    return c is S.NegativeInfinity
-
-                ia, ib = explicit_i(a), explicit_i(b)
-                na, nb = negative_coeff(a), negative_coeff(b)
-                if (ia and not ib or
-                    ia == ib and (
-                        na and not nb or
-                        na and nb and a.is_Number and not b.is_Number
-                    )):
-                    terms.reverse()
-            if order is None:
-                # NaN is unordered numerically; position it by identity
-                # and keep Order terms last without examining other values.
-                terms.sort(key=lambda term: (term.is_Order, term is not S.NaN))
-            return terms
-
-    def _compare_pretty(self, a, b):
-        """return -1, 0, 1 if a is canonically less, equal or
-        greater than b. This is used when 'order=old' is selected
-        for printing. This puts Order last, orders Rationals
-        according to value, puts terms in order wrt the power of
-        the last power appearing in a term. Ties are broken using
-        Basic.compare.
-        """
-        from sympy.core.numbers import Rational
-        from sympy.core.symbol import Wild
-        from sympy.series.order import Order
-        if isinstance(a, Order) and not isinstance(b, Order):
-            return 1
-        if not isinstance(a, Order) and isinstance(b, Order):
-            return -1
-
-        if isinstance(a, Rational) and isinstance(b, Rational):
-            l = a.p * b.q
-            r = b.p * a.q
-            return (l > r) - (l < r)
-        else:
-            p1, p2, p3 = Wild("p1"), Wild("p2"), Wild("p3")
-            r_a = a.match(p1 * p2**p3)
-            if r_a and p3 in r_a:
-                a3 = r_a[p3]
-                r_b = b.match(p1 * p2**p3)
-                if r_b and p3 in r_b:
-                    b3 = r_b[p3]
-                    c = Basic.compare(a3, b3)
-                    if c != 0:
-                        return c
-
-        # break ties
-        return Basic.compare(a, b)
+            return expr.as_ordered_terms(order=order)
 
 
 class _PrintFunction:
     """
     Function wrapper to replace ``**settings`` in the signature with printer defaults
     """
-    def __init__(self, f, print_cls: type[Printer]):
+    def __init__(self, f, print_cls: Type[Printer]):
         # find all the non-setting arguments
         params = list(inspect.signature(f).parameters.values())
         assert params.pop(-1).kind == inspect.Parameter.VAR_KEYWORD
@@ -467,7 +389,7 @@ def print_function(print_cls):
         if sys.version_info < (3, 9):
             # We have to create a subclass so that `help` actually shows the docstring in older Python versions.
             # IPython and Sphinx do not need this, only a raw Python console.
-            cls = type(f'{f.__qualname__}_PrintFunction', (_PrintFunction,), {"__doc__": f.__doc__})
+            cls = type(f'{f.__qualname__}_PrintFunction', (_PrintFunction,), dict(__doc__=f.__doc__))
         else:
             cls = _PrintFunction
         return cls(f, print_cls)

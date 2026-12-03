@@ -1,5 +1,3 @@
-from __future__ import annotations
-from itertools import product
 from sympy.core.function import (Subs, count_ops, diff, expand)
 from sympy.core.numbers import (E, I, Rational, pi)
 from sympy.core.singleton import S
@@ -9,9 +7,6 @@ from sympy.functions.elementary.hyperbolic import (cosh, coth, sinh, tanh)
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.piecewise import Piecewise
 from sympy.functions.elementary.trigonometric import (cos, cot, sin, tan)
-from sympy.functions.elementary.trigonometric import (acos, asin, atan2)
-from sympy.functions.elementary.trigonometric import (asec, acsc)
-from sympy.functions.elementary.trigonometric import (acot, atan)
 from sympy.integrals.integrals import integrate
 from sympy.matrices.dense import Matrix
 from sympy.simplify.simplify import simplify
@@ -59,7 +54,7 @@ def test_trigsimp1():
     assert trigsimp(tanh(x + y) - tanh(x)/(1 + tanh(x)*tanh(y))) == \
         sinh(y)/(sinh(y)*tanh(x) + cosh(y))
 
-    assert trigsimp(cos(0.12345)**2 + sin(0.12345)**2) == 1.0
+    assert trigsimp(cos(0.12345)**2 + sin(0.12345)**2) == 1
     e = 2*sin(x)**2 + 2*cos(x)**2
     assert trigsimp(log(e)) == log(2)
 
@@ -210,13 +205,6 @@ def test_trigsimp_issues():
 
     assert trigsimp(-sin(x)**4 - 2*sin(x)**2*cos(x)**2 - cos(x)**4) == -1
 
-    # issue 29056: the expressions below previously manipulated Dummy variables
-    # in a way that prevented restoring them, leaving them in the final output
-    z = (-sinh((x - 2*I*atan(sinh(x/2)))/4))*sinh((x + 2*I*atan(sinh(x/2)))/4)
-    assert trigsimp(z) == -cosh(x/2)/2 + 1/(2*sqrt(sinh(x/2)**2 + 1))
-    z = cosh(x/4 + I/2*atan(sinh(x/2))) * cosh(-x/4 + I/2*atan(sinh(x/2)))
-    z1 = -I*sinh(x/4 + I/2*atan(sinh(x/2))) * -I*sinh(-x/4 + I/2*atan(sinh(x/2)))
-    assert trigsimp(cosh(x/2) * (z - z1)) == cosh(x/2)/sqrt(sinh(x/2)**2 + 1)
 
 def test_trigsimp_issue_2515():
     x = Symbol('x')
@@ -228,42 +216,10 @@ def test_trigsimp_issue_3826():
     assert trigsimp(tan(2*x).expand(trig=True)) == tan(2*x)
 
 
-def test_trigsimp_issue_7131():
+def test_trigsimp_issue_4032():
     n = Symbol('n', integer=True, positive=True)
-    expr = 2**(n/2)*cos(pi*n/4)/2 + 2**(n - 1)/2
-    trigsimp(expr)  # does not raise
-
-
-def test_trigsimp_issue_23983():
-    x = Symbol('x', nonzero=True)
-    expr = (-sin(x - 3)/cos(x - 3) + 3*cos(3*x + 1)/sin(3*x + 1)
-            - 2/x + 2/(x*log(-x**2)))
-    expected = (-tan(x - 3) + 3/tan(3*x + 1)
-                - 2/x + 2/(x*log(-x**2)))
-    assert trigsimp(trigsimp(expr)) == expected
-
-
-def test_trigsimp_add_split():
-    a = Symbol('a')
-
-    # Trig and hyperbolic simplification should not alter unrelated algebra.
-    expr = (x*(x - 1/x) - x**2 + cos(x)**2 + sin(x)**2 +
-            cosh(x)**2 - sinh(x)**2)
-    assert trigsimp(expr) == -x**2 + x*(x - 1/x) + 2
-
-    # Algebraic terms that are coefficients of trig/hyperbolic terms must
-    # remain available for identities, while unrelated terms stay untouched.
-    expr = a - 2*a*cos(x)**2 + a*y*(y - 1/y)
-    assert trigsimp(expr) == a*y*(y - 1/y) - a*cos(2*x)
-    expr = a + a*sinh(x)**2 + a*y*(y - 1/y)
-    assert trigsimp(expr) == a*y*(y - 1/y) + a*cosh(x)**2
-
-    # Nonalgebraic terms can be related to trig functions even when they do
-    # not contain a TrigonometricFunction explicitly.
-    expr = exp(x*(1 - I)) + exp(x*(1 + I)) - 2*exp(x)*cos(x)
-    assert trigsimp(expr).equals(0) is True
-    expr = exp(x*(1 - I)) - exp(x*(1 + I)) + 2*I*exp(x)*sin(x)
-    assert trigsimp(expr).equals(0) is True
+    assert trigsimp(2**(n/2)*cos(pi*n/4)/2 + 2**(n - 1)/2) == \
+        2**(n/2)*cos(pi*n/4)/2 + 2**n/4
 
 
 def test_trigsimp_issue_7761():
@@ -311,8 +267,6 @@ def test_hyperbolic_simp():
     assert trigsimp(sinh(x)**2 + 1) == cosh(x)**2
     assert trigsimp(cosh(x)**2 - 1) == sinh(x)**2
     assert trigsimp(cosh(x)**2 - sinh(x)**2) == 1
-    expr = x*(x - 1/x) - x**2 + cosh(x)**2 - sinh(x)**2
-    assert trigsimp(expr) == -x**2 + x*(x - 1/x) + 1
     assert trigsimp(1 - tanh(x)**2) == 1/cosh(x)**2
     assert trigsimp(1 - 1/cosh(x)**2) == tanh(x)**2
     assert trigsimp(tanh(x)**2 + 1/cosh(x)**2) == 1
@@ -383,17 +337,6 @@ def test_trigsimp_groebner():
                     method='groebner') == 2/c
     assert trigsimp((-s + 1)/c + c/(-s + 1),
                     method='groebner', polynomial=True) == 2/c
-
-    assert trigsimp(y + s**2 + c**2, method='groebner') == y + 1
-    assert trigsimp(2*y + 3 + s**2 + c**2,
-                    method='groebner') == 2*y + 4
-    assert trigsimp(y + tan(x)*c, method='groebner') == y + s
-    assert trigsimp(y*s**2 + y*c**2, method='groebner') == y
-
-    assert trigsimp(y + s**2 + c**2, method='combined') == y + 1
-    assert trigsimp(2*y + 3 + s**2 + c**2,
-                    method='combined') == 2*y + 4
-    assert trigsimp(y + tan(x)*c, method='combined') == y + s
 
     # Test quick=False works
     assert trigsimp_groebner(ex, hints=[2]) in results
@@ -477,19 +420,12 @@ def test_exptrigsimp():
         assert s == exptrigsimp(e)
         assert valid(s, 2*sinh(a))
 
-    # issue 22134
-    e = sin(x)**2 - sin(2*x)*tan(x)/2
-    assert e.simplify() == 0
-    assert exptrigsimp(e) == 0
-
-
 def test_exptrigsimp_noncommutative():
     a,b = symbols('a b', commutative=False)
     x = Symbol('x', commutative=True)
     assert exp(a + x) == exptrigsimp(exp(a)*exp(x))
     p = exp(a)*exp(b) - exp(b)*exp(a)
     assert p == exptrigsimp(p) != 0
-
 
 def test_powsimp_on_numbers():
     assert 2**(Rational(1, 3) - 2) == 2**Rational(1, 3)/4
@@ -553,28 +489,10 @@ def test_trigsimp_old():
     assert trigsimp(cosh(x + y) + cosh(x - y), old=True) == 2*cosh(x)*cosh(y)
     assert trigsimp(cosh(x + y) - cosh(x - y), old=True) == 2*sinh(x)*sinh(y)
 
-    assert trigsimp(cos(0.12345)**2 + sin(0.12345)**2, old=True) == 1.0
+    assert trigsimp(cos(0.12345)**2 + sin(0.12345)**2, old=True) == 1
 
     assert trigsimp(sin(x)/cos(x), old=True, method='combined') == tan(x)
     assert trigsimp(sin(x)/cos(x), old=True, method='groebner') == sin(x)/cos(x)
     assert trigsimp(sin(x)/cos(x), old=True, method='groebner', hints=[tan]) == tan(x)
 
     assert trigsimp(1-sin(sin(x)**2+cos(x)**2)**2, old=True, deep=True) == cos(1)**2
-
-
-def test_trigsimp_inverse():
-    alpha = symbols('alpha')
-    s, c = sin(alpha), cos(alpha)
-
-    for finv in [asin, acos, asec, acsc, atan, acot]:
-        f = finv.inverse(None)
-        assert alpha == trigsimp(finv(f(alpha)), inverse=True)
-
-    # test atan2(cos, sin), atan2(sin, cos), etc...
-    for a, b in [[c, s], [s, c]]:
-        for i, j in product([-1, 1], repeat=2):
-            angle = atan2(i*b, j*a)
-            angle_inverted = trigsimp(angle, inverse=True)
-            assert angle_inverted != angle  # assures simplification happened
-            assert sin(angle_inverted) == trigsimp(sin(angle))
-            assert cos(angle_inverted) == trigsimp(cos(angle))

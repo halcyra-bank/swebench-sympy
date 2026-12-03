@@ -6,9 +6,7 @@
   :ref:`theanocode-deprecated` for more information.
 
 """
-from __future__ import annotations
-import math
-from typing import Any
+from typing import Any, Dict as tDict
 
 from sympy.external import import_module
 from sympy.printing.printer import Printer
@@ -19,12 +17,7 @@ from functools import partial
 from sympy.utilities.decorator import doctest_depends_on
 from sympy.utilities.exceptions import sympy_deprecation_warning
 
-
-__doctest_requires__ = {('theano_function',): ['theano']}
-
-
 theano = import_module('theano')
-
 
 if theano:
     ts = theano.scalar
@@ -112,7 +105,7 @@ class TheanoPrinter(Printer):
     printmethod = "_theano"
 
     def __init__(self, *args, **kwargs):
-        self.cache = kwargs.pop('cache', {})
+        self.cache = kwargs.pop('cache', dict())
         super().__init__(*args, **kwargs)
 
     def _get_key(self, s, name=None, dtype=None, broadcastable=None):
@@ -230,7 +223,7 @@ class TheanoPrinter(Printer):
                         for i in (expr.start, expr.stop, expr.step)])
 
     def _print_Pi(self, expr, **kwargs):
-        return math.pi
+        return 3.141592653589793
 
     def _print_Exp1(self, expr, **kwargs):
         return ts.exp(1)
@@ -320,7 +313,7 @@ class TheanoPrinter(Printer):
         return self._print(expr, dtypes=dtypes, broadcastables=broadcastables)
 
 
-global_cache: dict[Any, Any] = {}
+global_cache = {}  # type: tDict[Any, Any]
 
 
 def theano_code(expr, cache=None, **kwargs):
@@ -405,7 +398,7 @@ def dim_handling(inputs, dim=None, dims=None, broadcastables=None):
         values (tuple of ``bool``\ s).
     """
     if dim is not None:
-        return dict.fromkeys(inputs, (False,) * dim)
+        return {s: (False,) * dim for s in inputs}
 
     if dims is not None:
         maxdim = max(dims.values())

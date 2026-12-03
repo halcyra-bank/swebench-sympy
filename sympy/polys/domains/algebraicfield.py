@@ -1,39 +1,18 @@
 """Implementation of :class:`AlgebraicField` class. """
 
-from __future__ import annotations
 
-from functools import cached_property
 from sympy.core.add import Add
 from sympy.core.mul import Mul
 from sympy.core.singleton import S
-from sympy.core.symbol import Dummy, symbols
-from sympy.external.gmpy import MPQ
 from sympy.polys.domains.characteristiczero import CharacteristicZero
 from sympy.polys.domains.field import Field
 from sympy.polys.domains.simpledomain import SimpleDomain
-from sympy.polys.domains.conjugatedomain import ConjugateDomain
-from sympy.polys.domains.ringextension import RingExtension
-from sympy.polys.polyclasses import ANP, DMP
+from sympy.polys.polyclasses import ANP
 from sympy.polys.polyerrors import CoercionFailed, DomainError, NotAlgebraic, IsomorphismFailed
 from sympy.utilities import public
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from sympy.polys.domains.domain import Domain
-    from sympy.core.expr import Expr
-
-
-Alg = ANP[MPQ]
-
 
 @public
-class AlgebraicField(
-    Field[Alg],
-    CharacteristicZero,
-    SimpleDomain[Alg],
-    ConjugateDomain[Alg],
-    RingExtension[Alg, MPQ]
-):
+class AlgebraicField(Field, CharacteristicZero, SimpleDomain):
     r"""Algebraic number field :ref:`QQ(a)`
 
     A :ref:`QQ(a)` domain represents an `algebraic number field`_
@@ -139,7 +118,7 @@ class AlgebraicField(
     >>> K.to_sympy(xk * yk)
     17*sqrt(2) + 30
     >>> K.to_sympy(xk + yk)
-    7*sqrt(2) + 5
+    5 + 7*sqrt(2)
     >>> K.to_sympy(xk ** 2)
     24*sqrt(2) + 41
     >>> K.to_sympy(xk / yk)
@@ -158,7 +137,7 @@ class AlgebraicField(
     >>> minpoly(g, x)
     x**2 + x + 1
     >>> factor(x**3 - 1, extension=g)
-    (x - 1)*(x - exp(2*I*pi/3))*(x + exp(2*I*pi/3) + 1)
+    (x - 1)*(x - exp(2*I*pi/3))*(x + 1 + exp(2*I*pi/3))
 
     It is also possible to make an algebraic field from multiple extension
     elements.
@@ -199,8 +178,8 @@ class AlgebraicField(
     sqrt(2) + sqrt(3)
     >>> K.orig_ext
     (sqrt(2), sqrt(3))
-    >>> K.mod  # doctest: +SKIP
-    DMP_Python([1, 0, -10, 0, 1], QQ)
+    >>> K.mod
+    DMP([1, 0, -10, 0, 1], QQ, None)
 
     The `discriminant`_ of the field can be obtained from the
     :py:meth:`~.discriminant` method, and an `integral basis`_ from the
@@ -221,7 +200,7 @@ class AlgebraicField(
     >>> K
     QQ<sqrt(5)>
     >>> K.integral_basis(fmt='sympy')
-    [1, sqrt(5)/2 + 1/2]
+    [1, 1/2 + sqrt(5)/2]
     >>> K.maximal_order()
     Submodule[[2, 0], [1, 1]]/2
 
@@ -234,13 +213,7 @@ class AlgebraicField(
     >>> K
     QQ<exp(2*I*pi/7)>
     >>> K.primes_above(11)
-    [(11, _0**3 + 5*_0**2 + 4*_0 - 1), (11, _0**3 - 4*_0**2 - 5*_0 - 1)]
-
-    The Galois group of the Galois closure of the field can be computed (when
-    the minimal polynomial of the field is of sufficiently small degree).
-
-    >>> K.galois_group(by_name=True)[0]
-    S6TransitiveSubgroups.C6
+    [(11, _x**3 + 5*_x**2 + 4*_x - 1), (11, _x**3 - 4*_x**2 - 5*_x - 1)]
 
     Notes
     =====
@@ -262,7 +235,7 @@ class AlgebraicField(
     .. _primitive element: https://en.wikipedia.org/wiki/Primitive_element_theorem
     """
 
-    dtype: type[Alg] = ANP
+    dtype = ANP
 
     is_AlgebraicField = is_Algebraic = True
     is_Numerical = True
@@ -270,10 +243,7 @@ class AlgebraicField(
     has_assoc_Ring = False
     has_assoc_Field = True
 
-    dom: Domain[MPQ]
-    mod: DMP[MPQ]
-
-    def __init__(self, dom: Domain[MPQ], *ext: Expr, alias: str | None = None) -> None:
+    def __init__(self, dom, *ext, alias=None):
         r"""
         Parameters
         ==========
@@ -331,7 +301,7 @@ class AlgebraicField(
         >>> from sympy import QQ, sqrt
         >>> K = QQ.algebraic_field(sqrt(2))
         >>> K.mod
-        DMP([1, 0, -2], QQ)
+        DMP([1, 0, -2], QQ, None)
         """
 
         self.domain = self.dom = dom
@@ -340,15 +310,15 @@ class AlgebraicField(
         self.symbols = self.gens = (self.ext,)
         self.unit = self([dom(1), dom(0)])
 
-        self.zero = self.dtype.zero(self.mod.to_list(), dom)
-        self.one = self.dtype.one(self.mod.to_list(), dom)
+        self.zero = self.dtype.zero(self.mod.rep, dom)
+        self.one = self.dtype.one(self.mod.rep, dom)
 
         self._maximal_order = None
         self._discriminant = None
-        self._nilradicals_mod_p: dict = {}
+        self._nilradicals_mod_p = {}
 
     def new(self, element):
-        return self.dtype(element, self.mod.to_list(), self.dom)
+        return self.dtype(element, self.mod.rep, self.dom)
 
     def __str__(self):
         return str(self.dom) + '<' + str(self.ext) + '>'
@@ -358,17 +328,12 @@ class AlgebraicField(
 
     def __eq__(self, other):
         """Returns ``True`` if two domains are equivalent. """
-        if isinstance(other, AlgebraicField):
-            return self.dtype == other.dtype and self.ext == other.ext
-        else:
-            return NotImplemented
+        return isinstance(other, AlgebraicField) and \
+            self.dtype == other.dtype and self.ext == other.ext
 
     def algebraic_field(self, *extension, alias=None):
         r"""Returns an algebraic field, i.e. `\mathbb{Q}(\alpha, \ldots)`. """
         return AlgebraicField(self.dom, *((self.ext,) + extension), alias=alias)
-
-    def to_dict(self, element: Alg) -> dict[tuple[int, ...], MPQ]:
-        return element.to_dict()
 
     def to_alg_num(self, a):
         """Convert ``a`` of ``dtype`` to an :py:class:`~.AlgebraicNumber`. """
@@ -483,7 +448,7 @@ class AlgebraicField(
         See Also
         ========
 
-        integral_basis
+        integral_basis()
 
         """
         if self._maximal_order is None:
@@ -516,7 +481,7 @@ class AlgebraicField(
         >>> print(B0[1])  # doctest: +SKIP
         ANP([mpq(1,2), mpq(1,2)], [mpq(1,1), mpq(0,1), mpq(-5,1)], QQ)
         >>> print(B1[1])
-        alpha/2 + 1/2
+        1/2 + alpha/2
         >>> print(B2[1])
         alpha/2 + 1/2
 
@@ -531,9 +496,10 @@ class AlgebraicField(
         See Also
         ========
 
-        to_sympy
-        to_alg_num
-        maximal_order
+        to_sympy()
+        to_alg_num()
+        maximal_order()
+
         """
         ZK = self.maximal_order()
         M = ZK.QQ_matrix
@@ -559,71 +525,6 @@ class AlgebraicField(
         rad = self._nilradicals_mod_p.get(p)
         return prime_decomp(p, ZK=ZK, dK=dK, radical=rad)
 
-    @cached_property
-    def is_ConjugateDomain(self):
-        try:
-            _ = self.conjugate
-        except DomainError:
-            return False
-        return True
-
-    @cached_property
-    def conjugate(self):
-        """Returns the complex conjugate of ``a``. """
-        try:
-            # the conjugate of ext has the same minpoly as ext
-            z = self.ext.func((self.ext.minpoly, self.ext.conjugate()))
-            conj = self.from_sympy(z)
-        except CoercionFailed:
-            raise DomainError("the algebraic field is not closed under conjugation")
-
-        if conj.rep == [1, 0]:
-            # conj == ext implies ext is real
-            return lambda a: a
-
-        def conjugate(a):
-            v = self.zero
-            for c in a.rep:
-                v = v * conj + c
-            return v
-
-        return conjugate
-
-    def galois_group(self, by_name=False, max_tries=30, randomize=False):
-        """
-        Compute the Galois group of the Galois closure of this field.
-
-        Examples
-        ========
-
-        If the field is Galois, the order of the group will equal the degree
-        of the field:
-
-        >>> from sympy import QQ
-        >>> from sympy.abc import x
-        >>> k = QQ.alg_field_from_poly(x**4 + 1)
-        >>> G, _ = k.galois_group()
-        >>> G.order()
-        4
-
-        If the field is not Galois, then its Galois closure is a proper
-        extension, and the order of the Galois group will be greater than the
-        degree of the field:
-
-        >>> k = QQ.alg_field_from_poly(x**4 - 2)
-        >>> G, _ = k.galois_group()
-        >>> G.order()
-        8
-
-        See Also
-        ========
-
-        sympy.polys.numberfields.galoisgroups.galois_group
-
-        """
-        return self.ext.minpoly_of_element().galois_group(
-            by_name=by_name, max_tries=max_tries, randomize=randomize)
-
 
 def _make_converter(K):
     """Construct the converter to convert back to Expr"""
@@ -633,47 +534,16 @@ def _make_converter(K):
     # each power of the generator and collect together the resulting algebraic
     # terms and the rational coefficients into a matrix.
 
-    ext = K.ext.as_expr()
+    gen = K.ext.as_expr()
     todom = K.dom.from_sympy
-    toexpr = K.dom.to_sympy
 
-    if not ext.is_Add:
-        powers = [ext**n for n in range(K.mod.degree())]
-    else:
-        # primitive_element generates a QQ-linear combination of lower degree
-        # algebraic numbers to generate the higher degree extension e.g.
-        # QQ<sqrt(2)+sqrt(3)> That means that we end up having high powers of low
-        # degree algebraic numbers that can be reduced. Here we will use the
-        # minimal polynomials of the algebraic numbers to reduce those powers
-        # before converting to Expr.
-        from sympy.polys.numberfields.minpoly import minpoly
-
-        # Decompose ext as a linear combination of gens and make a symbol for
-        # each gen.
-        gens, coeffs = zip(*ext.as_coefficients_dict().items())
-        syms = symbols(f'a:{len(gens)}', cls=Dummy)
-        sym2gen = dict(zip(syms, gens))
-
-        # Make a polynomial ring that can express ext and minpolys of all gens
-        # in terms of syms.
-        R = K.dom[syms]
-        monoms = [R.ring.monomial_basis(i) for i in range(R.ngens)]
-        ext_dict = {m: todom(c) for m, c in zip(monoms, coeffs)}
-        ext_poly = R.ring.from_dict(ext_dict)
-        minpolys = [R.from_sympy(minpoly(g, s)) for s, g in sym2gen.items()]
-
-        # Compute all powers of ext_poly reduced modulo minpolys
-        powers = [R.one, ext_poly]
-        for n in range(2, K.mod.degree()):
-            ext_poly_n = (powers[-1] * ext_poly).rem(minpolys)
-            powers.append(ext_poly_n)
-
-        # Convert the powers back to Expr. This will recombine some things like
-        # sqrt(2)*sqrt(3) -> sqrt(6).
-        powers = [p.as_expr().xreplace(sym2gen) for p in powers]
-
-    # This also expands some rational powers
-    powers = [p.expand() for p in powers]
+    # We'll let Expr compute the expansions. We won't make any presumptions
+    # about what this results in except that it is QQ-linear in some terms
+    # that we will call algebraics. The final result will be expressed in
+    # terms of those.
+    powers = [S.One, gen]
+    for n in range(2, K.mod.degree()):
+        powers.append((gen * powers[-1]).expand())
 
     # Collect the rational coefficients and algebraic Expr that can
     # map the ANP coefficients into an expanded SymPy expression
@@ -685,9 +555,10 @@ def _make_converter(K):
 
     def converter(a):
         """Convert a to Expr using converter"""
-        ai = a.to_list()[::-1]
+        ai = a.rep[::-1]
+        tosympy = K.dom.to_sympy
         coeffs_dom = [sum(mij*aj for mij, aj in zip(mi, ai)) for mi in matrix]
-        coeffs_sympy = [toexpr(c) for c in coeffs_dom]
+        coeffs_sympy = [tosympy(c) for c in coeffs_dom]
         res = Add(*(Mul(c, a) for c, a in zip(coeffs_sympy, algebraics)))
         return res
 

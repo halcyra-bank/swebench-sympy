@@ -2,7 +2,6 @@
 Contains the base class for series
 Made using sequences in mind
 """
-from __future__ import annotations
 
 from sympy.core.expr import Expr
 from sympy.core.singleton import S
@@ -60,6 +59,16 @@ class SeriesBase(Expr):
                                   % self.func)
 
     def _ith_point(self, i):
+        """
+        Returns the i'th point of a series
+        If start point is negative infinity, point is returned from the end.
+        Assumes the first point to be indexed zero.
+
+        Examples
+        ========
+
+        TODO
+        """
         if self.start is S.NegativeInfinity:
             initial = self.stop
             step = -1

@@ -4,7 +4,6 @@ Contains
 * Parabola
 
 """
-from __future__ import annotations
 
 from sympy.core import S
 from sympy.core.sorting import ordered
@@ -14,7 +13,7 @@ from sympy.geometry.point import Point, Point2D
 from sympy.geometry.line import Line, Line2D, Ray2D, Segment2D, LinearEntity3D
 from sympy.geometry.ellipse import Ellipse
 from sympy.functions import sign
-from sympy.simplify.simplify import simplify
+from sympy.simplify import simplify
 from sympy.solvers.solvers import solve
 
 
@@ -324,21 +323,17 @@ class Parabola(GeometrySet):
             if o in self:
                 return [o]
             else:
-                return list(ordered([Point(i) for i in solve(
-                    [parabola_eq, o.equation()], [x, y], set=True)[1]]))
+                return list(ordered([Point(i) for i in solve([parabola_eq, o.equation()], [x, y])]))
         elif isinstance(o, Point2D):
             if simplify(parabola_eq.subs([(x, o._args[0]), (y, o._args[1])])) == 0:
                 return [o]
             else:
                 return []
         elif isinstance(o, (Segment2D, Ray2D)):
-            result = solve([parabola_eq,
-                Line2D(o.points[0], o.points[1]).equation()],
-                [x, y], set=True)[1]
+            result = solve([parabola_eq, Line2D(o.points[0], o.points[1]).equation()], [x, y])
             return list(ordered([Point2D(i) for i in result if i in o]))
         elif isinstance(o, (Line2D, Ellipse)):
-            return list(ordered([Point2D(i) for i in solve(
-                [parabola_eq, o.equation()], [x, y], set=True)[1]]))
+            return list(ordered([Point2D(i) for i in solve([parabola_eq, o.equation()], [x, y])]))
         elif isinstance(o, LinearEntity3D):
             raise TypeError('Entity must be two dimensional, not three dimensional')
         else:
@@ -366,7 +361,7 @@ class Parabola(GeometrySet):
         See Also
         ========
 
-        https://www.sparknotes.com/math/precalc/conicsections/section2/
+        http://www.sparknotes.com/math/precalc/conicsections/section2.rhtml
 
         Examples
         ========

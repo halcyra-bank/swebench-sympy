@@ -1,4 +1,3 @@
-from __future__ import annotations
 from collections.abc import Callable
 
 from sympy.core.containers import Dict
@@ -6,7 +5,7 @@ from sympy.utilities.exceptions import sympy_deprecation_warning
 from sympy.utilities.iterables import is_sequence
 from sympy.utilities.misc import as_int
 
-from .matrixbase import MatrixBase
+from .matrices import MatrixBase
 from .repmatrix import MutableRepMatrix, RepMatrix
 
 from .utilities import _iszero
@@ -119,7 +118,7 @@ class SparseRepMatrix(RepMatrix):
             args = [None, None, args[1]]
 
         if len(args) == 3:
-            r, c, arg3 = args
+            r, c = args[:2]
             if r is c is None:
                 rows = cols = None
             elif None in (r, c):
@@ -128,10 +127,10 @@ class SparseRepMatrix(RepMatrix):
             else:
                 rows, cols = as_int(args[0]), as_int(args[1])
 
-            if isinstance(arg3, Callable):
-                op = arg3
+            if isinstance(args[2], Callable):
+                op = args[2]
 
-                if rows is None or cols is None:
+                if None in (rows, cols):
                     raise ValueError(
                         "{} and {} must be integers for this "
                         "specification.".format(rows, cols))
@@ -147,7 +146,7 @@ class SparseRepMatrix(RepMatrix):
 
                 return rows, cols, smat
 
-            elif isinstance(arg3, (dict, Dict)):
+            elif isinstance(args[2], (dict, Dict)):
                 def update(i, j, v):
                     # update smat and make sure there are no collisions
                     if v:
@@ -159,7 +158,7 @@ class SparseRepMatrix(RepMatrix):
                         smat[i, j] = v
 
                 # manual copy, copy.deepcopy() doesn't work
-                for (r, c), v in arg3.items(): # type: ignore
+                for (r, c), v in args[2].items():
                     if isinstance(v, MatrixBase):
                         for (i, j), vv in v.todok().items():
                             update(r + i, c + j, vv)
@@ -168,34 +167,34 @@ class SparseRepMatrix(RepMatrix):
                         for i, j in smat:
                             update(r + i, c + j, smat[i, j])
                     else:
-                        v = cls._sympify(v) # type: ignore
+                        v = cls._sympify(v)
                         update(r, c, cls._sympify(v))
 
-            elif is_sequence(arg3):
-                flat = not any(is_sequence(i) for i in arg3)
+            elif is_sequence(args[2]):
+                flat = not any(is_sequence(i) for i in args[2])
                 if not flat:
                     _, _, smat = \
-                        cls._handle_creation_inputs(arg3, **kwargs)
+                        cls._handle_creation_inputs(args[2], **kwargs)
                 else:
-                    flat_list = arg3
-                    if len(flat_list) != rows * cols: # type: ignore
+                    flat_list = args[2]
+                    if len(flat_list) != rows * cols:
                         raise ValueError(
                             "The length of the flat list ({}) does not "
                             "match the specified size ({} * {})."
                             .format(len(flat_list), rows, cols)
                         )
 
-                    for i in range(rows): # type: ignore
-                        for j in range(cols): # type: ignore
-                            value = flat_list[i*cols + j] # type: ignore
+                    for i in range(rows):
+                        for j in range(cols):
+                            value = flat_list[i*cols + j]
                             value = cls._sympify(value)
                             if value != cls.zero:
                                 smat[i, j] = value
 
             if rows is None:  # autosizing
                 keys = smat.keys()
-                rows = max(r for r, _ in keys) + 1 if keys else 0
-                cols = max(c for _, c in keys) + 1 if keys else 0
+                rows = max([r for r, _ in keys]) + 1 if keys else 0
+                cols = max([c for _, c in keys]) + 1 if keys else 0
 
             else:
                 for i, j in smat.keys():
@@ -203,7 +202,7 @@ class SparseRepMatrix(RepMatrix):
                         raise ValueError(
                             "The location {} is out of the designated range"
                             "[{}, {}]x[{}, {}]"
-                            .format((i, j), 0, rows - 1, 0, cols - 1) # type: ignore
+                            .format((i, j), 0, rows - 1, 0, cols - 1)
                         )
 
             return rows, cols, smat
@@ -253,6 +252,38 @@ class SparseRepMatrix(RepMatrix):
                         iszerofunc=kwargs.get('iszerofunc', _iszero),
                         try_block_diag=kwargs.get('try_block_diag', False))
 
+    def applyfunc(self, f):
+        """Apply a function to each element of the matrix.
+
+        Examples
+        ========
+
+        >>> from sympy import SparseMatrix
+        >>> m = SparseMatrix(2, 2, lambda i, j: i*2+j)
+        >>> m
+        Matrix([
+        [0, 1],
+        [2, 3]])
+        >>> m.applyfunc(lambda i: 2*i)
+        Matrix([
+        [0, 2],
+        [4, 6]])
+
+        """
+        if not callable(f):
+            raise TypeError("`f` must be callable.")
+
+        # XXX: This only applies the function to the nonzero elements of the
+        # matrix so is inconsistent with DenseMatrix.applyfunc e.g.
+        #   zeros(2, 2).applyfunc(lambda x: x + 1)
+        dok = {}
+        for k, v in self.todok().items():
+            fv = f(v)
+            if fv != 0:
+                dok[k] = fv
+
+        return self._new(self.rows, self.cols, dok)
+
     def as_immutable(self):
         """Returns an Immutable version of this Matrix."""
         from .immutable import ImmutableSparseMatrix
@@ -295,7 +326,7 @@ class SparseRepMatrix(RepMatrix):
 
         sympy.matrices.sparse.SparseMatrix.row_list
         """
-        return [tuple(k + (self[k],)) for k in sorted(self.todok().keys(), key=lambda k: list(reversed(k)))]
+        return [tuple(k + (self[k],)) for k in sorted(list(self.todok().keys()), key=lambda k: list(reversed(k)))]
 
     def nnz(self):
         """Returns the number of non-zero elements in Matrix."""
@@ -382,7 +413,7 @@ class SparseRepMatrix(RepMatrix):
         1.5
 
         """
-        t = self.H
+        t = self.T
         return (t*self).inv(method=method)*t*rhs
 
     def solve(self, rhs, method='LDL'):
@@ -396,7 +427,8 @@ class SparseRepMatrix(RepMatrix):
             elif self.rows > self.cols:
                 raise ValueError('For over-determined system, M, having '
                     'more rows than columns, try M.solve_least_squares(rhs).')
-        return self.inv(method=method).multiply(rhs)
+        else:
+            return self.inv(method=method).multiply(rhs)
 
     RL = property(row_list, None, None, "Alternate faster representation")
     CL = property(col_list, None, None, "Alternate faster representation")

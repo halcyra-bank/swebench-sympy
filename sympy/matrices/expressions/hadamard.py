@@ -1,22 +1,16 @@
-from __future__ import annotations
 from collections import Counter
-from typing import TYPE_CHECKING
 
-from sympy.core import Mul, sympify, S
+from sympy.core import Mul, sympify
 from sympy.core.add import Add
+from sympy.core.expr import ExprBuilder
 from sympy.core.sorting import default_sort_key
 from sympy.functions.elementary.exponential import log
+from sympy.matrices.common import ShapeError
 from sympy.matrices.expressions.matexpr import MatrixExpr
-from sympy.matrices.expressions._shape import validate_matadd_integer as validate
 from sympy.matrices.expressions.special import ZeroMatrix, OneMatrix
 from sympy.strategies import (
     unpack, flatten, condition, exhaust, rm_id, sort
 )
-from sympy.utilities.exceptions import sympy_deprecation_warning
-
-
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
 
 
 def hadamard_product(*matrices):
@@ -38,9 +32,12 @@ def hadamard_product(*matrices):
     """
     if not matrices:
         raise TypeError("Empty Hadamard product is undefined")
+    validate(*matrices)
     if len(matrices) == 1:
         return matrices[0]
-    return HadamardProduct(*matrices).doit()
+    else:
+        matrices = [i for i in matrices if not i.is_Identity]
+        return HadamardProduct(*matrices).doit()
 
 
 class HadamardProduct(MatrixExpr):
@@ -67,22 +64,9 @@ class HadamardProduct(MatrixExpr):
     """
     is_HadamardProduct = True
 
-    def __new__(cls, *args, evaluate=False, check=None):
+    def __new__(cls, *args, evaluate=False, check=True):
         args = list(map(sympify, args))
-        if len(args) == 0:
-            # We currently don't have a way to support one-matrices of generic dimensions:
-            raise ValueError("HadamardProduct needs at least one argument")
-
-        if not all(isinstance(arg, MatrixExpr) for arg in args):
-            raise TypeError("Mix of Matrix and Scalar symbols")
-
-        if check is not None:
-            sympy_deprecation_warning(
-                "Passing check to HadamardProduct is deprecated and the check argument will be removed in a future version.",
-                deprecated_since_version="1.11",
-                active_deprecations_target='remove-check-argument-from-matrix-operations')
-
-        if check is not False:
+        if check:
             validate(*args)
 
         obj = super().__new__(cls, *args)
@@ -101,18 +85,17 @@ class HadamardProduct(MatrixExpr):
         from sympy.matrices.expressions.transpose import transpose
         return HadamardProduct(*list(map(transpose, self.args)))
 
-    def doit(self, **hints):
-        expr = self.func(*(i.doit(**hints) for i in self.args))
+    def doit(self, **ignored):
+        expr = self.func(*[i.doit(**ignored) for i in self.args])
         # Check for explicit matrices:
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         from sympy.matrices.immutable import ImmutableMatrix
-
         explicit = [i for i in expr.args if isinstance(i, MatrixBase)]
         if explicit:
             remainder = [i for i in expr.args if i not in explicit]
             expl_mat = ImmutableMatrix([
                 Mul.fromiter(i) for i in zip(*explicit)
-            ]).reshape(*explicit[0].shape)
+            ]).reshape(*self.shape)
             expr = HadamardProduct(*([expl_mat] + remainder))
 
         return canonicalize(expr)
@@ -124,6 +107,56 @@ class HadamardProduct(MatrixExpr):
             factors = args[:i] + [args[i].diff(x)] + args[i+1:]
             terms.append(hadamard_product(*factors))
         return Add.fromiter(terms)
+
+    def _eval_derivative_matrix_lines(self, x):
+        from sympy.tensor.array.expressions.array_expressions import ArrayDiagonal
+        from sympy.tensor.array.expressions.array_expressions import ArrayTensorProduct
+        from sympy.matrices.expressions.matexpr import _make_matrix
+
+        with_x_ind = [i for i, arg in enumerate(self.args) if arg.has(x)]
+        lines = []
+        for ind in with_x_ind:
+            left_args = self.args[:ind]
+            right_args = self.args[ind+1:]
+
+            d = self.args[ind]._eval_derivative_matrix_lines(x)
+            hadam = hadamard_product(*(right_args + left_args))
+            diagonal = [(0, 2), (3, 4)]
+            diagonal = [e for j, e in enumerate(diagonal) if self.shape[j] != 1]
+            for i in d:
+                l1 = i._lines[i._first_line_index]
+                l2 = i._lines[i._second_line_index]
+                subexpr = ExprBuilder(
+                    ArrayDiagonal,
+                    [
+                        ExprBuilder(
+                            ArrayTensorProduct,
+                            [
+                                ExprBuilder(_make_matrix, [l1]),
+                                hadam,
+                                ExprBuilder(_make_matrix, [l2]),
+                            ]
+                        ),
+                    *diagonal],
+
+                )
+                i._first_pointer_parent = subexpr.args[0].args[0].args
+                i._first_pointer_index = 0
+                i._second_pointer_parent = subexpr.args[0].args[2].args
+                i._second_pointer_index = 0
+                i._lines = [subexpr]
+                lines.append(i)
+
+        return lines
+
+
+def validate(*args):
+    if not all(arg.is_Matrix for arg in args):
+        raise TypeError("Mix of Matrix and Scalar symbols")
+    A = args[0]
+    for B in args[1:]:
+        if A.shape != B.shape:
+            raise ShapeError("Matrices %s and %s are not aligned" % (A, B))
 
 
 # TODO Implement algorithm for rewriting Hadamard product as diagonal matrix
@@ -331,31 +364,29 @@ class HadamardPower(MatrixExpr):
         a^{\circ b} = a^b
     """
 
-    def __new__(cls, base: Expr | complex, exp: Expr | complex) -> Expr: # type: ignore
+    def __new__(cls, base, exp):
         base = sympify(base)
         exp = sympify(exp)
-
         if base.is_scalar and exp.is_scalar:
             return base ** exp
 
-        if isinstance(base, MatrixExpr) and isinstance(exp, MatrixExpr):
-            validate(base, exp)
+        if base.is_Matrix and exp.is_Matrix and base.shape != exp.shape:
+            raise ValueError(
+                'The shape of the base {} and '
+                'the shape of the exponent {} do not match.'
+                .format(base.shape, exp.shape)
+                )
 
         obj = super().__new__(cls, base, exp)
         return obj
 
-    if TYPE_CHECKING:
-        @property
-        def args(self) -> tuple[Expr, Expr]:
-            ...
+    @property
+    def base(self):
+        return self._args[0]
 
     @property
-    def base(self) -> Expr:
-        return self.args[0]
-
-    @property
-    def exp(self) -> Expr:
-        return self.args[1]
+    def exp(self):
+        return self._args[1]
 
     @property
     def shape(self):
@@ -387,9 +418,7 @@ class HadamardPower(MatrixExpr):
 
     def _eval_transpose(self):
         from sympy.matrices.expressions.transpose import transpose
-        from sympy.matrices.expressions.matexpr import MatrixExpr
-        exp = transpose(self.exp) if isinstance(self.exp, MatrixExpr) else self.exp
-        return HadamardPower(transpose(self.base), exp)
+        return HadamardPower(transpose(self.base), self.exp)
 
     def _eval_derivative(self, x):
         dexp = self.exp.diff(x)
@@ -400,23 +429,36 @@ class HadamardPower(MatrixExpr):
             self
         )
 
-    def doit(self, **hints):
-        from sympy.matrices.matrixbase import MatrixBase
-        from sympy.matrices.immutable import ImmutableMatrix
+    def _eval_derivative_matrix_lines(self, x):
+        from sympy.tensor.array.expressions.array_expressions import ArrayTensorProduct
+        from sympy.tensor.array.expressions.array_expressions import ArrayDiagonal
+        from sympy.matrices.expressions.matexpr import _make_matrix
 
-        if hints.get('deep', True):
-            base, exp = (arg.doit(**hints) for arg in self.args)
-        else:
-            base, exp = self.args
-
-        if isinstance(base, MatrixBase) and isinstance(exp, MatrixBase):
-            return ImmutableMatrix([a ** b for a, b in zip(base, exp)]).reshape(*base.shape)
-        if isinstance(base, MatrixBase) and not exp.is_Matrix:
-            return ImmutableMatrix([x ** exp for x in base]).reshape(*base.shape)
-        if isinstance(exp, MatrixBase) and not base.is_Matrix:
-            return ImmutableMatrix([base ** x for x in exp]).reshape(*exp.shape)
-
-        if exp == S.One:
-            return base
-
-        return HadamardPower(base, exp)
+        lr = self.base._eval_derivative_matrix_lines(x)
+        for i in lr:
+            diagonal = [(1, 2), (3, 4)]
+            diagonal = [e for j, e in enumerate(diagonal) if self.base.shape[j] != 1]
+            l1 = i._lines[i._first_line_index]
+            l2 = i._lines[i._second_line_index]
+            subexpr = ExprBuilder(
+                ArrayDiagonal,
+                [
+                    ExprBuilder(
+                        ArrayTensorProduct,
+                        [
+                            ExprBuilder(_make_matrix, [l1]),
+                            self.exp*hadamard_power(self.base, self.exp-1),
+                            ExprBuilder(_make_matrix, [l2]),
+                        ]
+                    ),
+                *diagonal],
+                validator=ArrayDiagonal._validate
+            )
+            i._first_pointer_parent = subexpr.args[0].args[0].args
+            i._first_pointer_index = 0
+            i._first_line_index = 0
+            i._second_pointer_parent = subexpr.args[0].args[2].args
+            i._second_pointer_index = 0
+            i._second_line_index = 0
+            i._lines = [subexpr]
+        return lr

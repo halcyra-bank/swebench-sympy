@@ -241,7 +241,6 @@ res(f, g, x)
 res_q(f, g, x)
 res_z(f, g, x)
 """
-from __future__ import annotations
 
 
 from sympy.concrete.summations import summation
@@ -302,12 +301,16 @@ def sylvester(f, g, x, method = 1):
 
     # C:: m == 0 and n < 0 or m < 0 and n == 0
     # (i.e. one poly is constant and the other is 0)
-    if (m == 0 and n < 0) or (m < 0 and n == 0):
+    if m == 0 and n < 0:
+        return Matrix([])
+    elif m < 0 and n == 0:
         return Matrix([])
 
     # D:: m >= 1 and n < 0 or m < 0 and n >=1
     # (i.e. one poly is of degree >=1 and the other is 0)
-    if (m >= 1 and n < 0) or (m < 0 and n >= 1):
+    if m >= 1 and n < 0:
+        return Matrix([0])
+    elif m < 0 and n >= 1:
         return Matrix([0])
 
     fp = Poly(f, x).all_coeffs()
@@ -316,28 +319,48 @@ def sylvester(f, g, x, method = 1):
     # Sylvester's matrix of 1840 (default; a.k.a. sylvester1)
     if method <= 1:
         M = zeros(m + n)
+        k = 0
         for i in range(n):
-            for j, coeff in enumerate(fp, i):
+            j = k
+            for coeff in fp:
                 M[i, j] = coeff
+                j = j + 1
+            k = k + 1
+        k = 0
         for i in range(n, m + n):
-            for j, coeff in enumerate(gp, i - n):
+            j = k
+            for coeff in gp:
                 M[i, j] = coeff
+                j = j + 1
+            k = k + 1
         return M
 
     # Sylvester's matrix of 1853 (a.k.a sylvester2)
-    else:
+    if method >= 2:
         if len(fp) < len(gp):
-            fp[:0] = [0] * (len(gp) - len(fp))
+            h = []
+            for i in range(len(gp) - len(fp)):
+                h.append(0)
+            fp[ : 0] = h
         else:
-            gp[:0] = [0] * (len(fp) - len(gp))
+            h = []
+            for i in range(len(fp) - len(gp)):
+                h.append(0)
+            gp[ : 0] = h
         mx = max(m, n)
         dim = 2*mx
         M = zeros( dim )
+        k = 0
         for i in range( mx ):
-            for j, coeff in enumerate(fp, i):
+            j = k
+            for coeff in fp:
                 M[2*i, j] = coeff
-            for j, coeff in enumerate(gp, i):
+                j = j + 1
+            j = k
+            for coeff in gp:
                 M[2*i + 1, j] = coeff
+                j = j + 1
+            k = k + 1
         return M
 
 def process_matrix_output(poly_seq, x):
@@ -413,7 +436,9 @@ def subresultants_sylv(f, g, x):
 
     # pick appropriate submatrices of S
     # and form subresultant polys
-    for j in range(m - 1, 0, -1):
+    j = m - 1
+
+    while j > 0:
         Sp = S[:, :]  # copy of S
         # delete last j rows of coeffs of g
         for ind in range(m + n - j, m + n):
@@ -423,13 +448,15 @@ def subresultants_sylv(f, g, x):
             Sp.row_del(m - j)
 
         # evaluate determinants and form coefficients list
-        coeff_L, k = [], Sp.rows
-        for l in range(j + 1):
+        coeff_L, k, l = [], Sp.rows, 0
+        while l <= j:
             coeff_L.append(Sp[:, 0:k].det())
             Sp.col_swap(k - 1, k + l)
+            l += 1
 
         # form poly and append to SP_L
         SR_L.append(Poly(coeff_L, x).as_expr())
+        j -= 1
 
     # j = 0
     SR_L.append(S.det())
@@ -482,18 +509,22 @@ def modified_subresultants_sylv(f, g, x):
 
     # pick appropriate submatrices of S
     # and form modified subresultant polys
-    for j in range(m - 1, 0, -1):
+    j = m - 1
+
+    while j > 0:
         # delete last 2*j rows of pairs of coeffs of f, g
         Sp = S[0:2*n - 2*j, :]  # copy of first 2*n - 2*j rows of S
 
         # evaluate determinants and form coefficients list
-        coeff_L, k = [], Sp.rows
-        for l in range(j + 1):
+        coeff_L, k, l = [], Sp.rows, 0
+        while l <= j:
             coeff_L.append(Sp[:, 0:k].det())
             Sp.col_swap(k - 1, k + l)
+            l += 1
 
         # form poly and append to SP_L
         SR_L.append(Poly(coeff_L, x).as_expr())
+        j -= 1
 
     # j = 0
     SR_L.append(S.det())
@@ -514,7 +545,7 @@ def res(f, g, x):
 
     """
     if f == 0 or g == 0:
-        raise PolynomialError("The resultant of %s and %s is not defined" % (f, g))
+         raise PolynomialError("The resultant of %s and %s is not defined" % (f, g))
     else:
         return sylvester(f, g, x, 1).det()
 
@@ -636,12 +667,16 @@ def bezout(p, q, x, method='bz'):
 
     # C:: m == 0 and n < 0 or m < 0 and n == 0
     # (i.e. one poly is constant and the other is 0)
-    if (m == 0 and n < 0) or (m < 0 and n == 0):
+    if m == 0 and n < 0:
+        return Matrix([])
+    elif m < 0 and n == 0:
         return Matrix([])
 
     # D:: m >= 1 and n < 0 or m < 0 and n >=1
     # (i.e. one poly is of degree >=1 and the other is 0)
-    if (m >= 1 and n < 0) or (m < 0 and n >= 1):
+    if m >= 1 and n < 0:
+        return Matrix([0])
+    elif m < 0 and n >= 1:
         return Matrix([0])
 
     y = var('y')
@@ -806,18 +841,24 @@ def modified_subresultants_bezout(p, q, x):
 
     # pick appropriate submatrices of B
     # and form subresultant polys
-    for j in range(2 if degF > degG else 1, degF + 1):
+    if degF > degG:
+        j = 2
+    if degF == degG:
+        j = 1
+    while j <= degF:
         M = B[0:j, :]
-        coeff_L = []
-        for k in range(j - 1, degF):
+        k, coeff_L = j - 1, []
+        while k <= degF - 1:
             coeff_L.append(M[:, 0:j].det())
             if k < degF - 1:
                 M.col_swap(j - 1, k + 1)
+            k = k + 1
 
         ## Theorem 2.1 in the paper by Toca & Vega 2004 is _not needed_
         ## in this case since
         ## the bezout matrix is equivalent to sylvester2
         SR_L.append(( Poly(coeff_L, x)).as_expr())
+        j = j + 1
 
     return process_matrix_output(SR_L, x)
 
@@ -1425,10 +1466,6 @@ def modified_subresultants_pg(p, q, x):
     # first remainder
     exp_deg = d1 - 1                          # expected degree of a2
     a2 = - rem(a0, a1, domain=QQ)             # first remainder
-
-    if a2 == 0:                               # q | p; sequence terminates
-        return subres_l                       # with the pair (p, q)
-
     rho2 =  LC(a2, x)                         # leading coeff of a2
     d2 =  degree(a2, x)                       # actual degree of a2
     deg_diff_new = exp_deg - d2               # expected - actual degree
@@ -1443,8 +1480,8 @@ def modified_subresultants_pg(p, q, x):
 
     # apply Pell-Gordon formula (7) in second reference
     num = 1                                     # numerator of fraction
-    for u in u_list:
-        num *= (-1)**u
+    for k in range(len(u_list)):
+        num *= (-1)**u_list[k]
     num = num * (-1)**v
 
     # denominator depends on complete / incomplete seq
@@ -1481,10 +1518,6 @@ def modified_subresultants_pg(p, q, x):
         del0 = del1                          # update degree difference
         exp_deg = d1 - 1                     # new expected degree
         a2 = - rem(a0, a1, domain=QQ)        # new remainder
-
-        if a2 == 0:                          # exact division; sequence complete
-            break
-
         rho3 =  LC(a2, x)                    # leading coeff of a2
         d2 =  degree(a2, x)                  # actual degree of a2
         deg_diff_new = exp_deg - d2          # expected - actual degree
@@ -1506,8 +1539,8 @@ def modified_subresultants_pg(p, q, x):
 
         # apply Pell-Gordon formula (7) in second reference
         num = 1                              # numerator
-        for u in u_list:
-            num *= (-1)**u
+        for k in range(len(u_list)):
+            num *= (-1)**u_list[k]
         num = num * (-1)**v
 
         # denominator depends on complete / incomplete seq
@@ -1765,7 +1798,7 @@ def rem_z(p, q, x):
     Obtained in Finding the Greatest Common Divisor of Two Polynomials.''
     Serdica Journal of Computing, 9(2) (2015), 123-138.
 
-    2. https://planetMath.org/sturmstheorem
+    2. http://planetMath.org/sturmstheorem
 
     3. Akritas, A. G., G.I. Malaschonok and P.S. Vigklas: ``A Basic Result on
     the Theory of Subresultants.'' Serdica Journal of Computing 10 (2016), No.1, 31-48.
@@ -2242,7 +2275,7 @@ def find_degree(M, deg_f):
         if M[M.rows - 1, i] == 0:
             j = j - 1
         else:
-            return max(j, 0)
+            return j if j >= 0 else 0
 
 def final_touches(s2, r, deg_g):
     """
@@ -2343,10 +2376,14 @@ def subresultants_vv(p, q, x, method = 0):
 
     # make two rows (row0, row1) of poly coefficients
     row0 = Poly(f, x, domain = QQ).all_coeffs()
-    row0.extend([0] * (col_num - len(row0)))
+    leng0 = len(row0)
+    for i in range(col_num - leng0):
+        row0.append(0)
     row0 = Matrix([row0])
     row1 = Poly(g,x, domain = QQ).all_coeffs()
-    row1.extend([0] * (col_num - len(row1)))
+    leng1 = len(row1)
+    for i in range(col_num - leng1):
+        row1.append(0)
     row1 = Matrix([row1])
 
     # row pointer for deg_f - deg_g == 1; may be reset below
@@ -2477,10 +2514,14 @@ def subresultants_vv_2(p, q, x):
 
     # make two rows (row0, row1) of poly coefficients
     row0 = Poly(f, x, domain = QQ).all_coeffs()
-    row0.extend([0] * (col_num - len(row0)))
+    leng0 = len(row0)
+    for i in range(col_num - leng0):
+        row0.append(0)
     row0 = Matrix([row0])
     row1 = Poly(g,x, domain = QQ).all_coeffs()
-    row1.extend([0] * (col_num - len(row1)))
+    leng1 = len(row1)
+    for i in range(col_num - leng1):
+        row1.append(0)
     row1 = Matrix([row1])
 
     # main loop
@@ -2509,7 +2550,9 @@ def subresultants_vv_2(p, q, x):
         deg_f, deg_g = deg_g, d
         row0 = row1
         row1 = Poly(poly, x, domain = QQ).all_coeffs()
-        row1.extend([0] * (col_num - len(row1)))
+        leng1 = len(row1)
+        for i in range(col_num - leng1):
+            row1.append(0)
         row1 = Matrix([row1])
 
     return sr_list

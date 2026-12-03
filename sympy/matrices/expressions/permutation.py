@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core import S
 from sympy.core.sympify import _sympify
 from sympy.functions import KroneckerDelta
@@ -76,7 +75,7 @@ class PermutationMatrix(MatrixExpr):
     def is_Identity(self):
         return self.args[0].is_Identity
 
-    def doit(self, **hints):
+    def doit(self):
         if self.is_Identity:
             return Identity(self.rows)
         return self
@@ -86,9 +85,7 @@ class PermutationMatrix(MatrixExpr):
         return KroneckerDelta(perm.apply(i), j)
 
     def _eval_power(self, exp):
-        if exp.is_Integer:
-            return PermutationMatrix(self.args[0] ** int(exp)).doit()
-        return super()._eval_power(exp)
+        return PermutationMatrix(self.args[0] ** exp).doit()
 
     def _eval_inverse(self):
         return PermutationMatrix(self.args[0] ** -1)
@@ -187,7 +184,7 @@ class MatrixPermute(MatrixExpr):
     =====
 
     This follows the same notation used in
-    :meth:`sympy.matrices.matrixbase.MatrixBase.permute`.
+    :meth:`sympy.matrices.common.MatrixCommon.permute`.
 
     Examples
     ========
@@ -218,7 +215,7 @@ class MatrixPermute(MatrixExpr):
     See Also
     ========
 
-    sympy.matrices.matrixbase.MatrixBase.permute
+    sympy.matrices.common.MatrixCommon.permute
     """
     def __new__(cls, mat, perm, axis=S.Zero):
         from sympy.combinatorics.permutations import Permutation
@@ -254,12 +251,12 @@ class MatrixPermute(MatrixExpr):
 
         return super().__new__(cls, mat, perm, axis)
 
-    def doit(self, deep=True, **hints):
+    def doit(self, deep=True):
         mat, perm, axis = self.args
 
         if deep:
-            mat = mat.doit(deep=deep, **hints)
-            perm = perm.doit(deep=deep, **hints)
+            mat = mat.doit(deep=deep)
+            perm = perm.doit(deep=deep)
 
         if perm.is_Identity:
             return mat

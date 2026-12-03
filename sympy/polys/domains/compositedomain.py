@@ -1,29 +1,18 @@
 """Implementation of :class:`CompositeDomain` class. """
 
-from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from sympy.polys.domains.domain import Domain, Er
+from sympy.polys.domains.domain import Domain
 from sympy.polys.polyerrors import GeneratorsError
 
 from sympy.utilities import public
 
-
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
-
-
 @public
-class CompositeDomain(Domain[Er]):
+class CompositeDomain(Domain):
     """Base class for composite domains, e.g. ZZ[x], ZZ(X). """
 
     is_Composite = True
 
-    gens: Er
-    ngens: int
-    symbols: tuple[Expr, ...]
-    domain: Domain[Er]
+    gens, ngens, symbols, domain = [None]*4
 
     def inject(self, *symbols):
         """Inject generators into this domain.  """
@@ -41,23 +30,3 @@ class CompositeDomain(Domain[Er]):
             return domain
         else:
             return self.__class__(domain, newsyms, self.order)
-
-    def set_domain(self, domain, /):
-        """Set the ground domain of this domain. """
-        return self.__class__(domain, self.symbols, self.order)
-
-    @property
-    def is_Exact(self):
-        """Returns ``True`` if this domain is exact. """
-        return self.domain.is_Exact
-
-    def get_exact(self):
-        """Returns an exact version of this domain. """
-        return self.set_domain(self.domain.get_exact())
-
-    @property
-    def has_CharacteristicZero(self):
-        return self.domain.has_CharacteristicZero
-
-    def characteristic(self):
-        return self.domain.characteristic()

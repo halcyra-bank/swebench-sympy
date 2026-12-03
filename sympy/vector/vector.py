@@ -1,7 +1,6 @@
-from __future__ import annotations
-from itertools import product
+from typing import Type
 
-from sympy.core import Add, Mul, Basic
+from sympy.core.add import Add
 from sympy.core.assumptions import StdFactKB
 from sympy.core.expr import AtomicExpr, Expr
 from sympy.core.power import Pow
@@ -14,7 +13,6 @@ from sympy.vector.basisdependent import (BasisDependentZero,
     BasisDependent, BasisDependentMul, BasisDependentAdd)
 from sympy.vector.coordsysrect import CoordSys3D
 from sympy.vector.dyadic import Dyadic, BaseDyadic, DyadicAdd
-from sympy.vector.kind import VectorKind
 
 
 class Vector(BasisDependent):
@@ -28,20 +26,12 @@ class Vector(BasisDependent):
     is_Vector = True
     _op_priority = 12.0
 
-    _expr_type: type[Vector]
-    _mul_func: type[Vector]
-    _add_func: type[Vector]
-    _zero_func: type[Vector]
-    _base_func: type[Vector]
-    zero: VectorZero
-
-    kind: VectorKind = VectorKind()
-
-    def __new__(cls, *args, **kwargs):
-        if cls is Vector:
-            raise TypeError("Vector cannot be instantiated directly. "
-                            "Use CoordSys3D basis vectors to construct a vector.")
-        return super().__new__(cls, *args, **kwargs)
+    _expr_type = None  # type: Type[Vector]
+    _mul_func = None  # type: Type[Vector]
+    _add_func = None  # type: Type[Vector]
+    _zero_func = None  # type: Type[Vector]
+    _base_func = None  # type: Type[Vector]
+    zero = None  # type: VectorZero
 
     @property
     def components(self):
@@ -75,73 +65,6 @@ class Vector(BasisDependent):
         Returns the normalized version of this vector.
         """
         return self / self.magnitude()
-
-    def equals(self, other):
-        """
-        Check if ``self`` and ``other`` are identically equal vectors.
-
-        Explanation
-        ===========
-
-        Checks if two vector expressions are equal for all possible values of
-        the symbols present in the expressions.
-
-        Examples
-        ========
-
-        >>> from sympy.vector import CoordSys3D
-        >>> from sympy.abc import x, y
-        >>> from sympy import pi
-        >>> C = CoordSys3D('C')
-
-        Compare vectors that are equal or not:
-
-        >>> C.i.equals(C.j)
-        False
-        >>> C.i.equals(C.i)
-        True
-
-        These two vectors are equal if `x = y` but are not identically equal
-        as expressions since for some values of `x` and `y` they are unequal:
-
-        >>> v1 = x*C.i + C.j
-        >>> v2 = y*C.i + C.j
-        >>> v1.equals(v1)
-        True
-        >>> v1.equals(v2)
-        False
-
-        Vectors from different coordinate systems can be compared:
-
-        >>> D = C.orient_new_axis('D', pi/2, C.i)
-        >>> D.j.equals(C.j)
-        False
-        >>> D.j.equals(C.k)
-        True
-
-        Parameters
-        ==========
-
-        other: Vector
-            The other vector expression to compare with.
-
-        Returns
-        =======
-
-        ``True``, ``False`` or ``None``. A return value of ``True`` indicates
-        that the two vectors are identically equal. A return value of ``False``
-        indicates that they are not. In some cases it is not possible to
-        determine if the two vectors are identically equal and ``None`` is
-        returned.
-
-        See Also
-        ========
-
-        sympy.core.expr.Expr.equals
-        """
-        diff = self - other
-        diff_mag2 = diff.dot(diff)
-        return diff_mag2.equals(0)
 
     def dot(self, other):
         """
@@ -290,8 +213,10 @@ class Vector(BasisDependent):
 
         # Iterate over components of both the vectors to generate
         # the required Dyadic instance
-        args = [(v1 * v2) * BaseDyadic(k1, k2) for (k1, v1), (k2, v2)
-                in product(self.components.items(), other.components.items())]
+        args = []
+        for k1, v1 in self.components.items():
+            for k2, v2 in other.components.items():
+                args.append((v1 * v2) * BaseDyadic(k1, k2))
 
         return DyadicAdd(*args)
 
@@ -420,23 +345,6 @@ class Vector(BasisDependent):
         else:
             raise TypeError("Invalid division involving a vector")
 
-# The following is adapted from the matrices.expressions.matexpr file
-
-def _add_vector_postprocessor(expr: Add) -> Vector:
-    return VectorAdd(*expr.args).doit(deep=False)
-
-def _mul_vector_postprocessor(expr: Mul) -> Vector:
-    return VectorMul(*expr.args).doit(deep=False)
-
-def _pow_vector_postprocessor(expr: Pow):
-    raise TypeError("Power operation is not supported for vectors")
-
-
-Basic._constructor_postprocessor_mapping[Vector] = {
-    "Add": [_add_vector_postprocessor],
-    "Mul": [_mul_vector_postprocessor],
-    "Pow": [_pow_vector_postprocessor],
-}
 
 class BaseVector(Vector, AtomicExpr):
     """
@@ -493,9 +401,6 @@ class BaseVector(Vector, AtomicExpr):
     @property
     def free_symbols(self):
         return {self}
-
-    def _eval_conjugate(self):
-        return self
 
 
 class VectorAdd(BasisDependentAdd, Vector):
@@ -556,7 +461,7 @@ class VectorZero(BasisDependentZero, Vector):
         return obj
 
 
-class Cross(Expr):
+class Cross(Vector):
     """
     Represents unevaluated Cross product.
 
@@ -570,8 +475,7 @@ class Cross(Expr):
     >>> Cross(v1, v2)
     Cross(R.i + R.j + R.k, R.x*R.i + R.y*R.j + R.z*R.k)
     >>> Cross(v1, v2).doit()
-    (R.z - R.y)*R.i + (R.x - R.z)*R.j + (R.y - R.x)*R.k
-
+    (-R.y + R.z)*R.i + (R.x - R.z)*R.j + (-R.x + R.y)*R.k
 
     """
 
@@ -585,7 +489,7 @@ class Cross(Expr):
         obj._expr2 = expr2
         return obj
 
-    def doit(self, **hints):
+    def doit(self, **kwargs):
         return cross(self._expr1, self._expr2)
 
 
@@ -618,7 +522,7 @@ class Dot(Expr):
         obj._expr2 = expr2
         return obj
 
-    def doit(self, **hints):
+    def doit(self, **kwargs):
         return dot(self._expr1, self._expr2)
 
 
@@ -635,7 +539,7 @@ def cross(vect1, vect2):
     >>> v1 = R.i + R.j + R.k
     >>> v2 = R.x * R.i + R.y * R.j + R.z * R.k
     >>> cross(v1, v2)
-    (R.z - R.y)*R.i + (R.x - R.z)*R.j + (R.y - R.x)*R.k
+    (-R.y + R.z)*R.i + (R.x - R.z)*R.j + (-R.x + R.y)*R.k
 
     """
     if isinstance(vect1, Add):

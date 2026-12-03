@@ -1,21 +1,14 @@
 """Tools and arithmetics for monomials of distributed polynomials. """
 
-from __future__ import annotations
-
 
 from itertools import combinations_with_replacement, product
 from textwrap import dedent
 
-from sympy.core.cache import cacheit
 from sympy.core import Mul, S, Tuple, sympify
 from sympy.polys.polyerrors import ExactQuotientFailed
 from sympy.polys.polyutils import PicklableWithSlots, dict_from_expr
 from sympy.utilities import public
 from sympy.utilities.iterables import is_sequence, iterable
-
-
-monom = tuple[int, ...]
-
 
 @public
 def itermonomials(variables, max_degrees, min_degrees=None):
@@ -91,8 +84,8 @@ def itermonomials(variables, max_degrees, min_degrees=None):
         >>> sorted(itermonomials([x, y], [2, 4], [1, 2]), reverse=True, key=monomial_key('lex', [x, y]))
         [x**2*y**4, x**2*y**3, x**2*y**2, x*y**4, x*y**3, x*y**2]
     """
+    n = len(variables)
     if is_sequence(max_degrees):
-        n = len(variables)
         if len(max_degrees) != n:
             raise ValueError('Argument sizes do not match')
         if min_degrees is None:
@@ -104,13 +97,7 @@ def itermonomials(variables, max_degrees, min_degrees=None):
                 raise ValueError('Argument sizes do not match')
             if any(i < 0 for i in min_degrees):
                 raise ValueError("min_degrees cannot contain negative numbers")
-        if any(min_degrees[i] > max_degrees[i] for i in range(n)):
-            raise ValueError('min_degrees[i] must be <= max_degrees[i] for all i')
-        power_lists = []
-        for var, min_d, max_d in zip(variables, min_degrees, max_degrees):
-            power_lists.append([var**i for i in range(min_d, max_d + 1)])
-        for powers in product(*power_lists):
-            yield Mul(*powers)
+        total_degree = False
     else:
         max_degree = max_degrees
         if max_degree < 0:
@@ -121,30 +108,47 @@ def itermonomials(variables, max_degrees, min_degrees=None):
             if min_degrees < 0:
                 raise ValueError("min_degrees cannot be negative")
             min_degree = min_degrees
+        total_degree = True
+    if total_degree:
         if min_degree > max_degree:
             return
         if not variables or max_degree == 0:
-            if min_degree == 0:
-                yield S.One
+            yield S.One
             return
         # Force to list in case of passed tuple or other incompatible collection
         variables = list(variables) + [S.One]
         if all(variable.is_commutative for variable in variables):
-            it = combinations_with_replacement(variables, max_degree)
+            monomials_list_comm = []
+            for item in combinations_with_replacement(variables, max_degree):
+                powers = dict()
+                for variable in variables:
+                    powers[variable] = 0
+                for variable in item:
+                    if variable != 1:
+                        powers[variable] += 1
+                if sum(powers.values()) >= min_degree:
+                    monomials_list_comm.append(Mul(*item))
+            yield from set(monomials_list_comm)
         else:
-            it = product(variables, repeat=max_degree)
-        monomials_set = set()
-        d = max_degree - min_degree
-        for item in it:
-            count = 0
-            for variable in item:
-                if variable == 1:
-                    count += 1
-                    if d < count:
-                        break
-            else:
-                monomials_set.add(Mul(*item))
-        yield from monomials_set
+            monomials_list_non_comm = []
+            for item in product(variables, repeat=max_degree):
+                powers = dict()
+                for variable in variables:
+                    powers[variable] = 0
+                for variable in item:
+                    if variable != 1:
+                        powers[variable] += 1
+                if sum(powers.values()) >= min_degree:
+                    monomials_list_non_comm.append(Mul(*item))
+            yield from set(monomials_list_non_comm)
+    else:
+        if any(min_degrees[i] > max_degrees[i] for i in range(n)):
+            raise ValueError('min_degrees[i] must be <= max_degrees[i] for all i')
+        power_lists = []
+        for var, min_d, max_d in zip(variables, min_degrees, max_degrees):
+            power_lists.append([var**i for i in range(min_d, max_d + 1)])
+        for powers in product(*power_lists):
+            yield Mul(*powers)
 
 def monomial_count(V, N):
     r"""
@@ -198,7 +202,7 @@ def monomial_mul(A, B):
     """
     return tuple([ a + b for a, b in zip(A, B) ])
 
-def monomial_div(A: monom, B: monom) -> monom | None:
+def monomial_div(A, B):
     """
     Division of tuples representing monomials.
 
@@ -227,7 +231,7 @@ def monomial_div(A: monom, B: monom) -> monom | None:
     else:
         return None
 
-def monomial_ldiv(A: monom, B: monom) -> monom:
+def monomial_ldiv(A, B):
     """
     Division of tuples representing monomials.
 
@@ -333,7 +337,7 @@ def monomial_max(*monoms):
 
     return tuple(M)
 
-def monomial_min(*monoms: monom) -> monom:
+def monomial_min(*monoms):
     """
     Returns minimal degree for each variable in a set of monomials.
 
@@ -394,14 +398,8 @@ def term_div(a, b, domain):
 class MonomialOps:
     """Code generator of fast monomial arithmetic functions. """
 
-    @cacheit
-    def __new__(cls, ngens):
-        obj = super().__new__(cls)
-        obj.ngens = ngens
-        return obj
-
-    def __getnewargs__(self):
-        return (self.ngens,)
+    def __init__(self, ngens):
+        self.ngens = ngens
 
     def _build(self, code, name):
         ns = {}
@@ -411,7 +409,6 @@ class MonomialOps:
     def _vars(self, name):
         return [ "%s%s" % (name, i) for i in range(self.ngens) ]
 
-    @cacheit
     def mul(self):
         name = "monomial_mul"
         template = dedent("""\
@@ -423,10 +420,9 @@ class MonomialOps:
         A = self._vars("a")
         B = self._vars("b")
         AB = [ "%s + %s" % (a, b) for a, b in zip(A, B) ]
-        code = template % {"name": name, "A": ", ".join(A), "B": ", ".join(B), "AB": ", ".join(AB)}
+        code = template % dict(name=name, A=", ".join(A), B=", ".join(B), AB=", ".join(AB))
         return self._build(code, name)
 
-    @cacheit
     def pow(self):
         name = "monomial_pow"
         template = dedent("""\
@@ -436,10 +432,9 @@ class MonomialOps:
         """)
         A = self._vars("a")
         Ak = [ "%s*k" % a for a in A ]
-        code = template % {"name": name, "A": ", ".join(A), "Ak": ", ".join(Ak)}
+        code = template % dict(name=name, A=", ".join(A), Ak=", ".join(Ak))
         return self._build(code, name)
 
-    @cacheit
     def mulpow(self):
         name = "monomial_mulpow"
         template = dedent("""\
@@ -451,10 +446,9 @@ class MonomialOps:
         A = self._vars("a")
         B = self._vars("b")
         ABk = [ "%s + %s*k" % (a, b) for a, b in zip(A, B) ]
-        code = template % {"name": name, "A": ", ".join(A), "B": ", ".join(B), "ABk": ", ".join(ABk)}
+        code = template % dict(name=name, A=", ".join(A), B=", ".join(B), ABk=", ".join(ABk))
         return self._build(code, name)
 
-    @cacheit
     def ldiv(self):
         name = "monomial_ldiv"
         template = dedent("""\
@@ -466,10 +460,9 @@ class MonomialOps:
         A = self._vars("a")
         B = self._vars("b")
         AB = [ "%s - %s" % (a, b) for a, b in zip(A, B) ]
-        code = template % {"name": name, "A": ", ".join(A), "B": ", ".join(B), "AB": ", ".join(AB)}
+        code = template % dict(name=name, A=", ".join(A), B=", ".join(B), AB=", ".join(AB))
         return self._build(code, name)
 
-    @cacheit
     def div(self):
         name = "monomial_div"
         template = dedent("""\
@@ -481,12 +474,11 @@ class MonomialOps:
         """)
         A = self._vars("a")
         B = self._vars("b")
-        RAB = [ "r%(i)s = a%(i)s - b%(i)s\n    if r%(i)s < 0: return None" % {"i": i} for i in range(self.ngens) ]
+        RAB = [ "r%(i)s = a%(i)s - b%(i)s\n    if r%(i)s < 0: return None" % dict(i=i) for i in range(self.ngens) ]
         R = self._vars("r")
-        code = template % {"name": name, "A": ", ".join(A), "B": ", ".join(B), "RAB": "\n    ".join(RAB), "R": ", ".join(R)}
+        code = template % dict(name=name, A=", ".join(A), B=", ".join(B), RAB="\n    ".join(RAB), R=", ".join(R))
         return self._build(code, name)
 
-    @cacheit
     def lcm(self):
         name = "monomial_lcm"
         template = dedent("""\
@@ -498,10 +490,9 @@ class MonomialOps:
         A = self._vars("a")
         B = self._vars("b")
         AB = [ "%s if %s >= %s else %s" % (a, a, b, b) for a, b in zip(A, B) ]
-        code = template % {"name": name, "A": ", ".join(A), "B": ", ".join(B), "AB": ", ".join(AB)}
+        code = template % dict(name=name, A=", ".join(A), B=", ".join(B), AB=", ".join(AB))
         return self._build(code, name)
 
-    @cacheit
     def gcd(self):
         name = "monomial_gcd"
         template = dedent("""\
@@ -513,7 +504,7 @@ class MonomialOps:
         A = self._vars("a")
         B = self._vars("b")
         AB = [ "%s if %s <= %s else %s" % (a, a, b, b) for a, b in zip(A, B) ]
-        code = template % {"name": name, "A": ", ".join(A), "B": ", ".join(B), "AB": ", ".join(AB)}
+        code = template % dict(name=name, A=", ".join(A), B=", ".join(B), AB=", ".join(AB))
         return self._build(code, name)
 
 @public
@@ -606,9 +597,18 @@ class Monomial(PicklableWithSlots):
 
     def __pow__(self, other):
         n = int(other)
-        if n < 0:
+
+        if not n:
+            return self.rebuild([0]*len(self))
+        elif n > 0:
+            exponents = self.exponents
+
+            for i in range(1, n):
+                exponents = monomial_mul(exponents, self.exponents)
+
+            return self.rebuild(exponents)
+        else:
             raise ValueError("a non-negative integer expected, got %s" % other)
-        return self.rebuild(monomial_pow(self.exponents, n))
 
     def gcd(self, other):
         """Greatest common divisor of monomials. """

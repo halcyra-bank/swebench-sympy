@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from sympy.core.containers import Tuple
 from sympy.core.numbers import (Integer, Rational)
 from sympy.core.singleton import S
@@ -8,7 +6,7 @@ import sympy.polys
 from math import gcd
 
 
-def egyptian_fraction(r: Rational | tuple[int, int], algorithm: str = "Greedy") -> list[Integer]:
+def egyptian_fraction(r, algorithm="Greedy"):
     """
     Return the list of denominators of an Egyptian fraction
     expansion [1]_ of the said rational `r`.
@@ -102,29 +100,26 @@ def egyptian_fraction(r: Rational | tuple[int, int], algorithm: str = "Greedy") 
     .. [1] https://en.wikipedia.org/wiki/Egyptian_fraction
     .. [2] https://en.wikipedia.org/wiki/Greedy_algorithm_for_Egyptian_fractions
     .. [3] https://www.ics.uci.edu/~eppstein/numth/egypt/conflict.html
-    .. [4] https://web.archive.org/web/20180413004012/https://ami.ektf.hu/uploads/papers/finalpdf/AMI_42_from129to134.pdf
+    .. [4] http://ami.ektf.hu/uploads/papers/finalpdf/AMI_42_from129to134.pdf
 
     """
 
-    # r reassigned to rat variable so that mypy knows it has Rational type
-    if isinstance(r, Rational):
-        rat = r
-    elif isinstance(r, (Tuple, tuple)) and len(r) == 2:
-        rat = Rational(*r)
-    else:
-        raise ValueError("Value must be a Rational or tuple of ints")
-
-    if rat <= 0:
+    if not isinstance(r, Rational):
+        if isinstance(r, (Tuple, tuple)) and len(r) == 2:
+            r = Rational(*r)
+        else:
+            raise ValueError("Value must be a Rational or tuple of ints")
+    if r <= 0:
         raise ValueError("Value must be positive")
 
     # common cases that all methods agree on
-    x, y = rat.as_numer_denom()
+    x, y = r.as_numer_denom()
     if y == 1 and x == 2:
         return [Integer(i) for i in [1, 2, 3, 6]]
     if x == y + 1:
         return [S.One, y]
 
-    prefix, rem = egypt_harmonic(rat)
+    prefix, rem = egypt_harmonic(r)
     if rem == 0:
         return prefix
     # work in Python ints
@@ -144,7 +139,7 @@ def egyptian_fraction(r: Rational | tuple[int, int], algorithm: str = "Greedy") 
     return prefix + [Integer(i) for i in postfix]
 
 
-def egypt_greedy(x: int, y: int) -> list[int]:
+def egypt_greedy(x, y):
     # assumes gcd(x, y) == 1
     if x == 1:
         return [y]
@@ -159,7 +154,7 @@ def egypt_greedy(x: int, y: int) -> list[int]:
         return [y//x + 1] + egypt_greedy(num, denom)
 
 
-def egypt_graham_jewett(x: int, y: int) -> list[int]:
+def egypt_graham_jewett(x, y):
     # assumes gcd(x, y) == 1
     l = [y] * x
 
@@ -181,7 +176,7 @@ def egypt_graham_jewett(x: int, y: int) -> list[int]:
     return sorted(l)
 
 
-def egypt_takenouchi(x: int, y: int) -> list[int]:
+def egypt_takenouchi(x, y):
     # assumes gcd(x, y) == 1
     # special cases for 3/y
     if x == 3:
@@ -206,7 +201,7 @@ def egypt_takenouchi(x: int, y: int) -> list[int]:
     return sorted(l)
 
 
-def egypt_golomb(x: int, y: int) -> list[int]:
+def egypt_golomb(x, y):
     # assumes x < y and gcd(x, y) == 1
     if x == 1:
         return [y]
@@ -216,11 +211,11 @@ def egypt_golomb(x: int, y: int) -> list[int]:
     return sorted(rv)
 
 
-def egypt_harmonic(r: Rational) -> tuple[list[Integer], Rational]:
+def egypt_harmonic(r):
     # assumes r is Rational
-    rv: list[Integer] = []
-    d: Integer = S.One
-    acc: Rational = S.Zero
+    rv = []
+    d = S.One
+    acc = S.Zero
     while acc + 1/d <= r:
         acc += 1/d
         rv.append(d)

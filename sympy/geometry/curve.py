@@ -5,18 +5,18 @@ Contains
 Curve
 
 """
-from __future__ import annotations
 
 from sympy.functions.elementary.miscellaneous import sqrt
-from sympy.core import diff
+from sympy.core import sympify, diff
 from sympy.core.containers import Tuple
 from sympy.core.symbol import _symbol
-from sympy.external.mpmath import prec_to_dps
 from sympy.geometry.entity import GeometryEntity, GeometrySet
 from sympy.geometry.point import Point
 from sympy.integrals import integrate
 from sympy.matrices import Matrix, rot_axis3
 from sympy.utilities.iterables import is_sequence
+
+from mpmath.libmp.libmpf import prec_to_dps
 
 
 class Curve(GeometrySet):
@@ -74,14 +74,15 @@ class Curve(GeometrySet):
     """
 
     def __new__(cls, function, limits):
-        if not is_sequence(function) or len(function) != 2:
+        fun = sympify(function)
+        if not is_sequence(fun) or len(fun) != 2:
             raise ValueError("Function argument should be (x(t), y(t)) "
                 "but got %s" % str(function))
         if not is_sequence(limits) or len(limits) != 3:
             raise ValueError("Limit argument should be (t, tmin, tmax) "
                 "but got %s" % str(limits))
 
-        return GeometryEntity.__new__(cls, Tuple(*function), Tuple(*limits))
+        return GeometryEntity.__new__(cls, Tuple(*fun), Tuple(*limits))
 
     def __call__(self, f):
         return self.subs(self.parameter, f)

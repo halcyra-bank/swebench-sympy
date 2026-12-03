@@ -1,5 +1,4 @@
 """Simple Harmonic Oscillator 1-Dimension"""
-from __future__ import annotations
 
 from sympy.core.numbers import (I, Integer)
 from sympy.core.singleton import S
@@ -117,7 +116,7 @@ class RaisingOp(SHOOp):
     def _eval_commutator_NumberOp(self, other):
         return S.NegativeOne*self
 
-    def _apply_operator_SHOKet(self, ket, **options):
+    def _apply_operator_SHOKet(self, ket):
         temp = ket.n + S.One
         return sqrt(temp)*SHOKet(temp)
 
@@ -255,7 +254,7 @@ class LoweringOp(SHOOp):
     def _eval_commutator_NumberOp(self, other):
         return self
 
-    def _apply_operator_SHOKet(self, ket, **options):
+    def _apply_operator_SHOKet(self, ket):
         temp = ket.n - Integer(1)
         if ket.n is S.Zero:
             return S.Zero
@@ -315,9 +314,9 @@ class NumberOp(SHOOp):
         >>> N.rewrite('a').doit()
         RaisingOp(a)*a
         >>> N.rewrite('xp').doit()
-        (m**2*omega**2*X**2 + Px**2)/(2*hbar*m*omega) - 1/2
+        -1/2 + (m**2*omega**2*X**2 + Px**2)/(2*hbar*m*omega)
         >>> N.rewrite('H').doit()
-        H/(hbar*omega) - 1/2
+        -1/2 + H/(hbar*omega)
 
     Take the Commutator of the Number Operator with other Operators:
 
@@ -370,7 +369,7 @@ class NumberOp(SHOOp):
     def _eval_rewrite_as_H(self, *args, **kwargs):
         return H/(hbar*omega) - S.Half
 
-    def _apply_operator_SHOKet(self, ket, **options):
+    def _apply_operator_SHOKet(self, ket):
         return ket.n*ket
 
     def _eval_commutator_Hamiltonian(self, other):
@@ -482,7 +481,7 @@ class Hamiltonian(SHOOp):
     def _eval_rewrite_as_N(self, *args, **kwargs):
         return hbar*omega*(N + S.Half)
 
-    def _apply_operator_SHOKet(self, ket, **options):
+    def _apply_operator_SHOKet(self, ket):
         return (hbar*omega*(ket.n + S.Half))*ket
 
     def _eval_commutator_NumberOp(self, other):

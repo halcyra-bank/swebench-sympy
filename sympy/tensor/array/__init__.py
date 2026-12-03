@@ -22,7 +22,7 @@ Array construction can detect the shape of nested lists and tuples:
 [[1, 2], [3, 4], [5, 6]]
 >>> a1.shape
 (3, 2)
->>> a1.ndim
+>>> a1.rank()
 2
 >>> from sympy.abc import x, y, z
 >>> a2 = Array([[[x, y], [z, x*z]], [[1, x*y], [1/x, x/y]]])
@@ -30,7 +30,7 @@ Array construction can detect the shape of nested lists and tuples:
 [[[x, y], [z, x*z]], [[1, x*y], [1/x, x/y]]]
 >>> a2.shape
 (2, 2, 2)
->>> a2.ndim
+>>> a2.rank()
 3
 
 Otherwise one could pass a 1-dim array followed by a shape tuple:
@@ -89,7 +89,7 @@ Products and contractions
 -------------------------
 
 Tensor product between arrays `A_{i_1,\ldots,i_n}` and `B_{j_1,\ldots,j_m}`
-creates the combined array `P = A \boxtimes B` defined as
+creates the combined array `P = A \otimes B` defined as
 
 `P_{i_1,\ldots,i_n,j_1,\ldots,j_m} := A_{i_1,\ldots,i_n}\cdot B_{j_1,\ldots,j_m}.`
 
@@ -102,19 +102,6 @@ It is available through ``tensorproduct(...)``:
 >>> tensorproduct(A, B)
 [[x, 2*x, 3*x, 4*x], [y, 2*y, 3*y, 4*y], [z, 2*z, 3*z, 4*z], [t, 2*t, 3*t, 4*t]]
 
-In case you don't want to evaluate the tensor product immediately, you can use
-``ArrayTensorProduct``, which creates an unevaluated tensor product expression:
-
->>> from sympy.tensor.array.expressions import ArrayTensorProduct
->>> ArrayTensorProduct(A, B)
-ArrayTensorProduct([x, y, z, t], [1, 2, 3, 4])
-
-Calling ``.as_explicit()`` on ``ArrayTensorProduct`` is equivalent to just calling
-``tensorproduct(...)``:
-
->>> ArrayTensorProduct(A, B).as_explicit()
-[[x, 2*x, 3*x, 4*x], [y, 2*y, 3*y, 4*y], [z, 2*z, 3*z, 4*z], [t, 2*t, 3*t, 4*t]]
-
 Tensor product between a rank-1 array and a matrix creates a rank-3 array:
 
 >>> from sympy import eye
@@ -122,7 +109,7 @@ Tensor product between a rank-1 array and a matrix creates a rank-3 array:
 >>> p1
 [[[x, 0, 0, 0], [0, x, 0, 0], [0, 0, x, 0], [0, 0, 0, x]], [[y, 0, 0, 0], [0, y, 0, 0], [0, 0, y, 0], [0, 0, 0, y]], [[z, 0, 0, 0], [0, z, 0, 0], [0, 0, z, 0], [0, 0, 0, z]], [[t, 0, 0, 0], [0, t, 0, 0], [0, 0, t, 0], [0, 0, 0, t]]]
 
-Now, to get back `A_0 \boxtimes \mathbf{1}` one can access `p_{0,m,n}` by slicing:
+Now, to get back `A_0 \otimes \mathbf{1}` one can access `p_{0,m,n}` by slicing:
 
 >>> p1[0,:,:]
 [[x, 0, 0, 0], [0, x, 0, 0], [0, 0, x, 0], [0, 0, 0, x]]
@@ -145,16 +132,6 @@ The matrix trace is equivalent to the contraction of a rank-2 array:
 >>> tensorcontraction(C, (0, 1))
 t + x
 
-To create an expression representing a tensor contraction that does not get
-evaluated immediately, use ``ArrayContraction``, which is equivalent to
-``tensorcontraction(...)`` if it is followed by ``.as_explicit()``:
-
->>> from sympy.tensor.array.expressions import ArrayContraction
->>> ArrayContraction(C, (0, 1))
-ArrayContraction([[x, y], [z, t]], (0, 1))
->>> ArrayContraction(C, (0, 1)).as_explicit()
-t + x
-
 Matrix product is equivalent to a tensor product of two rank-2 arrays, followed
 by a contraction of the 2nd and 3rd axes (in Python indexing axes number 1, 2).
 
@@ -162,22 +139,22 @@ by a contraction of the 2nd and 3rd axes (in Python indexing axes number 1, 2).
 
 >>> D = Array([[2, 1], [0, -1]])
 >>> tensorcontraction(tensorproduct(C, D), (1, 2))
-[[2*x, x - y], [2*z, z - t]]
+[[2*x, x - y], [2*z, -t + z]]
 
 One may verify that the matrix product is equivalent:
 
 >>> from sympy import Matrix
 >>> Matrix([[x, y], [z, t]])*Matrix([[2, 1], [0, -1]])
 Matrix([
-[2*x, x - y],
-[2*z, z - t]])
+[2*x,  x - y],
+[2*z, -t + z]])
 
 or equivalently
 
 >>> C.tomatrix()*D.tomatrix()
 Matrix([
-[2*x, x - y],
-[2*z, z - t]])
+[2*x,  x - y],
+[2*z, -t + z]])
 
 Diagonal operator
 -----------------
@@ -247,7 +224,6 @@ Contraction of the resulting array: `\sum_m \frac{\partial A^m}{\partial x^m}`
 z*cos(y*z) + exp(x)
 
 """
-from __future__ import annotations
 
 from .dense_ndim_array import MutableDenseNDimArray, ImmutableDenseNDimArray, DenseNDimArray
 from .sparse_ndim_array import MutableSparseNDimArray, ImmutableSparseNDimArray, SparseNDimArray

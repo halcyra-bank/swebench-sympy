@@ -1,37 +1,21 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
-
 from types import FunctionType
 
-from sympy.core.add import Add
-from sympy.core.cache import cacheit
 from sympy.core.numbers import Float, Integer
 from sympy.core.singleton import S
 from sympy.core.symbol import uniquely_named_symbol
 from sympy.core.mul import Mul
-from sympy.polys import Poly, PurePoly, cancel
+from sympy.polys import PurePoly, cancel
+from sympy.core.sympify import sympify
 from sympy.functions.combinatorial.numbers import nC
 from sympy.polys.matrices.domainmatrix import DomainMatrix
-from sympy.polys.matrices.ddm import DDM
 
-from .exceptions import NonSquareMatrixError
+from .common import NonSquareMatrixError
 from .utilities import (
     _get_intermediate_simp, _get_intermediate_simp_bool,
     _iszero, _is_zero_after_expand_mul, _dotprodsimp, _simplify)
 
 
-if TYPE_CHECKING:
-    from typing import Callable, Iterable
-    from sympy.core.expr import Expr
-    from sympy.matrices.matrixbase import MatrixBase
-
-
-def _find_reasonable_pivot(
-        col: Iterable[Expr],
-        iszerofunc: Callable[[Expr], bool | None] = _iszero,
-        simpfunc: Callable[[Expr], Expr] = _simplify,
-    ) -> tuple[int | None, Expr | None, bool, list[tuple[int, Expr]]]:
+def _find_reasonable_pivot(col, iszerofunc=_iszero, simpfunc=_simplify):
     """ Find the lowest index of an item in ``col`` that is
     suitable for a pivot.  If ``col`` consists only of
     Floats, the pivot with the largest norm is returned.
@@ -49,7 +33,7 @@ def _find_reasonable_pivot(
     elements that were simplified during the process of pivot
     finding."""
 
-    newly_determined: list[tuple[int, Expr]] = []
+    newly_determined = []
     col = list(col)
     # a column that contains a mix of floats and integers
     # but at least one float is considered a numerical
@@ -57,13 +41,13 @@ def _find_reasonable_pivot(
     if all(isinstance(x, (Float, Integer)) for x in col) and any(
             isinstance(x, Float) for x in col):
         col_abs = [abs(x) for x in col]
-        max_value = max(col_abs) # type: ignore[type-var]
+        max_value = max(col_abs)
         if iszerofunc(max_value):
             # just because iszerofunc returned True, doesn't
             # mean the value is numerically zero.  Make sure
             # to replace all entries with numerical zeros
             if max_value != 0:
-                newly_determined = [(i, S.Zero) for i, x in enumerate(col) if x != 0]
+                newly_determined = [(i, 0) for i, x in enumerate(col) if x != 0]
             return (None, None, False, newly_determined)
         index = col_abs.index(max_value)
         return (index, col[index], False, newly_determined)
@@ -135,11 +119,7 @@ def _find_reasonable_pivot(
     return (i, col[i], True, newly_determined)
 
 
-def _find_reasonable_pivot_naive(
-        col: Iterable[Expr],
-        iszerofunc: Callable[[Expr], bool | None] = _iszero,
-        simpfunc: Callable[[Expr], Expr] | None = _simplify,
-    ) -> tuple[int | None, Expr | None, bool, list[tuple[int, Expr]]]:
+def _find_reasonable_pivot_naive(col, iszerofunc=_iszero, simpfunc=None):
     """
     Helper that computes the pivot value and location from a
     sequence of contiguous matrix column elements. As a side effect
@@ -303,22 +283,15 @@ def _berkowitz_vector(M):
             Saarbrucken, 2006
     """
 
-    assert M.rows == M.cols
-
     # handle the trivial cases
-    if M.rows == 0:
+    if M.rows == 0 and M.cols == 0:
         return M._new(1, 1, [M.one])
-    if M.rows == 1:
+    elif M.rows == 1 and M.cols == 1:
         return M._new(2, 1, [M.one, -M[0,0]])
 
-    toeplitz_matrices = []
-    while M.rows > 1:
-        M, toeplitz = _berkowitz_toeplitz_matrix(M)
-        toeplitz_matrices.append(toeplitz)
-    vector = M._new(2, 1, [M.one, -M[0, 0]])
-    for toeplitz in reversed(toeplitz_matrices):
-        vector = toeplitz.multiply(vector, dotprodsimp=None)
-    return vector
+    submat, toeplitz = _berkowitz_toeplitz_matrix(M)
+
+    return toeplitz.multiply(_berkowitz_vector(submat), dotprodsimp=None)
 
 
 def _adjugate(M, method="berkowitz"):
@@ -331,8 +304,8 @@ def _adjugate(M, method="berkowitz"):
     ==========
 
     method : string, optional
-        Method to use to find the cofactors, can be "bareiss", "berkowitz",
-        "bird", "laplace" or "lu".
+        Method to use to find the cofactors, can be "bareiss", "berkowitz" or
+        "lu".
 
     Examples
     ========
@@ -348,27 +321,25 @@ def _adjugate(M, method="berkowitz"):
     ========
 
     cofactor_matrix
-    sympy.matrices.matrixbase.MatrixBase.transpose
+    sympy.matrices.common.MatrixCommon.transpose
     """
 
     return M.cofactor_matrix(method=method).transpose()
 
 
 # This functions is a candidate for caching if it gets implemented for matrices.
-def _charpoly(M, x: str | Expr | None = None,
-              simplify: Callable[[Expr], Expr] = _simplify) -> Poly:
+def _charpoly(M, x='lambda', simplify=_simplify):
     """Computes characteristic polynomial det(x*I - M) where I is
     the identity matrix.
 
-    With no generator specified, a canonical ``PurePoly`` is returned.
-    Supplying a generator returns a named ``Poly``.
+    A PurePoly is returned, so using different variables for ``x`` does
+    not affect the comparison or the polynomials:
 
     Parameters
     ==========
 
-    x : string or Expr, optional
-        Generator for the returned ``Poly``. If omitted, return a
-        canonical ``PurePoly``. A conflicting name is made unique.
+    x : string, optional
+        Name for the "lambda" variable, defaults to "lambda".
 
     simplify : function, optional
         Simplification function to use on the characteristic polynomial
@@ -381,20 +352,33 @@ def _charpoly(M, x: str | Expr | None = None,
     >>> from sympy.abc import x, y
     >>> M = Matrix([[1, 3], [2, 0]])
     >>> M.charpoly()
-    PurePoly(_0**2 - _0 - 6, _0, domain='ZZ')
-    >>> M.charpoly(x)
-    Poly(x**2 - x - 6, x, domain='ZZ')
-    >>> M.charpoly(x) == M.charpoly().as_poly(x)
+    PurePoly(lambda**2 - lambda - 6, lambda, domain='ZZ')
+    >>> M.charpoly(x) == M.charpoly(y)
     True
-    >>> M.charpoly()('lamda')
-    lamda**2 - lamda - 6
+    >>> M.charpoly(x) == M.charpoly(y)
+    True
 
-    If the requested generator conflicts with a coefficient symbol,
-    it is renamed to avoid the collision:
+    Specifying ``x`` is optional; a symbol named ``lambda`` is used by
+    default (which looks good when pretty-printed in unicode):
+
+    >>> M.charpoly().as_expr()
+    lambda**2 - lambda - 6
+
+    And if ``x`` clashes with an existing symbol, underscores will
+    be prepended to the name to make it unique:
 
     >>> M = Matrix([[1, 2], [x, 0]])
+    >>> M.charpoly(x).as_expr()
+    _x**2 - _x - 2*x
+
+    Whether you pass a symbol or not, the generator can be obtained
+    with the gen attribute since it may not be the same as the symbol
+    that was passed:
+
     >>> M.charpoly(x).gen
     _x
+    >>> M.charpoly(x).gen == x
+    False
 
     Notes
     =====
@@ -417,41 +401,18 @@ def _charpoly(M, x: str | Expr | None = None,
 
     if not M.is_square:
         raise NonSquareMatrixError()
+    if M.is_lower or M.is_upper:
+        diagonal_elements = M.diagonal()
+        x = uniquely_named_symbol(x, diagonal_elements, modify=lambda s: '_' + s)
+        m = 1
+        for i in diagonal_elements:
+            m = m * (x - simplify(i))
+        return PurePoly(m, x)
 
-    # Use DomainMatrix. We are already going to convert this to a Poly so there
-    # is no need to worry about expanding powers etc. Also since this algorithm
-    # does not require division or zero detection it is fine to use EX.
-    #
-    # M.to_DM() will fall back on EXRAW rather than EX. EXRAW is a lot faster
-    # for elementary arithmetic because it does not call cancel for each
-    # operation but it generates large unsimplified results that are slow in
-    # the subsequent call to simplify. Using EX instead is faster overall
-    # but at least in some cases EXRAW+simplify gives a simpler result so we
-    # preserve that existing behaviour of charpoly for now...
-    dM = M.to_DM()
+    berk_vector = _berkowitz_vector(M)
+    x = uniquely_named_symbol(x, berk_vector, modify=lambda s: '_' + s)
 
-    K = dM.domain
-
-    cp = dM.charpoly()
-
-    if K.is_EXRAW or simplify is not _simplify:
-        # XXX: Converting back to Expr is expensive. We only do it if the
-        # caller supplied a custom simplify function for backwards
-        # compatibility or otherwise if the domain was EX. For any other domain
-        # there should be no benefit in simplifying at this stage because Poly
-        # will put everything into canonical form anyway.
-        berk_vector = [K.to_sympy(c) for c in cp]
-        berk_vector = [simplify(a) for a in berk_vector]
-        p = PurePoly(berk_vector)
-
-    else:
-        # Convert from the list of domain elements directly to Poly.
-        p = PurePoly(cp, domain=K)
-
-    if x is not None:
-        x = uniquely_named_symbol(x, [M], modify=lambda s: '_' + s)
-        return p.as_poly(x)
-    return p
+    return PurePoly([simplify(a) for a in berk_vector], x)
 
 
 def _cofactor(M, i, j, method="berkowitz"):
@@ -461,8 +422,8 @@ def _cofactor(M, i, j, method="berkowitz"):
     ==========
 
     method : string, optional
-        Method to use to find the cofactors, can be "bareiss", "berkowitz",
-        "bird", "laplace" or "lu".
+        Method to use to find the cofactors, can be "bareiss", "berkowitz" or
+        "lu".
 
     Examples
     ========
@@ -493,8 +454,8 @@ def _cofactor_matrix(M, method="berkowitz"):
     ==========
 
     method : string, optional
-        Method to use to find the cofactors, can be "bareiss", "berkowitz",
-        "bird", "laplace" or "lu".
+        Method to use to find the cofactors, can be "bareiss", "berkowitz" or
+        "lu".
 
     Examples
     ========
@@ -514,7 +475,7 @@ def _cofactor_matrix(M, method="berkowitz"):
     minor_submatrix
     """
 
-    if not M.is_square:
+    if not M.is_square or M.rows < 1:
         raise NonSquareMatrixError()
 
     return M._new(M.rows, M.cols,
@@ -550,15 +511,13 @@ def _per(M):
     ==========
 
     .. [1] Prof. Frank Ben's notes: https://math.berkeley.edu/~bernd/ban275.pdf
-    .. [2] Wikipedia article on Permanent: https://en.wikipedia.org/wiki/Permanent_%28mathematics%29
+    .. [2] Wikipedia article on Permanent: https://en.wikipedia.org/wiki/Permanent_(mathematics)
     .. [3] https://reference.wolfram.com/language/ref/Permanent.html
     .. [4] Permanent of a rectangular matrix : https://arxiv.org/pdf/0904.3251.pdf
     """
     import itertools
 
     m, n = M.shape
-    if m == 0 or n == 0:
-        return S.One
     if m > n:
         M = M.T
         m, n = n, m
@@ -573,9 +532,10 @@ def _per(M):
         prod = 1
         sub_len = len(subset)
         for i in range(m):
-            prod *= sum(M[i, j] for j in subset)
+             prod *= sum([M[i, j] for j in subset])
         perm += prod * S.NegativeOne**sub_len * nC(n - sub_len, m - sub_len)
     perm *= S.NegativeOne**m
+    perm = sympify(perm)
     return perm.simplify()
 
 def _det_DOM(M):
@@ -610,10 +570,6 @@ def _det(M, method="bareiss", iszerofunc=None):
         be used.
 
         If it is set to ``'berkowitz'``, Berkowitz' algorithm will be used.
-
-        If it is set to ``'bird'``, Bird's algorithm will be used [1]_.
-
-        If it is set to ``'laplace'``, Laplace's algorithm will be used.
 
         Otherwise, if it is set to ``'lu'``, LU decomposition will be used.
 
@@ -663,13 +619,6 @@ def _det(M, method="bareiss", iszerofunc=None):
     True
     >>> M.det(method="domain-ge")
     -2
-
-    References
-    ==========
-
-    .. [1] Bird, R. S. (2011). A simple division-free algorithm for computing
-           determinants. Inf. Process. Lett., 111(21), 1072-1074. doi:
-           10.1016/j.ipl.2011.08.006
     """
 
     # sanitize `method`
@@ -680,8 +629,7 @@ def _det(M, method="bareiss", iszerofunc=None):
     elif method == "det_lu":
         method = "lu"
 
-    if method not in ("bareiss", "berkowitz", "lu", "domain-ge", "bird",
-                      "laplace"):
+    if method not in ("bareiss", "berkowitz", "lu", "domain-ge"):
         raise ValueError("Determinant method '%s' unrecognized" % method)
 
     if iszerofunc is None:
@@ -714,7 +662,7 @@ def _det(M, method="bareiss", iszerofunc=None):
 
     dets = []
     for b in M.strongly_connected_components():
-        if method == "domain-ge": # uses DomainMatrix to evaluate determinant
+        if method == "domain-ge": # uses DomainMatrix to evalute determinant
             det = _det_DOM(M[b, b])
         elif method == "bareiss":
             det = M[b, b]._eval_det_bareiss(iszerofunc=iszerofunc)
@@ -722,21 +670,12 @@ def _det(M, method="bareiss", iszerofunc=None):
             det = M[b, b]._eval_det_berkowitz()
         elif method == "lu":
             det = M[b, b]._eval_det_lu(iszerofunc=iszerofunc)
-        elif method == "bird":
-            det = M[b, b]._eval_det_bird()
-        elif method == "laplace":
-            det = M[b, b]._eval_det_laplace()
-        else:
-            assert False
         dets.append(det)
     return Mul(*dets)
 
 
 # This functions is a candidate for caching if it gets implemented for matrices.
-def _det_bareiss(
-        M: MatrixBase,
-        iszerofunc: Callable[[Expr], bool | None] = _is_zero_after_expand_mul,
-    ) -> Expr:
+def _det_bareiss(M, iszerofunc=_is_zero_after_expand_mul):
     """Compute matrix determinant using Bareiss' fraction-free
     algorithm which is an extension of the well known Gaussian
     elimination method. This approach is best suited for dense
@@ -756,41 +695,39 @@ def _det_bareiss(
     """
 
     # Recursively implemented Bareiss' algorithm as per Deanna Richelle Leggett's
-    # thesis https://aquila.usm.edu/cgi/viewcontent.cgi?article=1001&context=masters_theses
-    def bareiss(mat: MatrixBase, cumm: Expr = S.One):
-        sign: Expr = S.One
-        while True:
-            if mat.rows == 0:
-                return sign * mat.one
-            if mat.rows == 1:
-                return sign * mat[0, 0]
+    # thesis http://www.math.usm.edu/perry/Research/Thesis_DRL.pdf
+    def bareiss(mat, cumm=1):
+        if mat.rows == 0:
+            return mat.one
+        elif mat.rows == 1:
+            return mat[0, 0]
 
-            # find a pivot and extract the remaining matrix
-            # With the default iszerofunc, _find_reasonable_pivot slows down
-            # the computation by the factor of 2.5 in one test.
-            # Relevant issues: #10279 and #13877.
-            pivot_pos, pivot_val, _, _ = _find_reasonable_pivot(mat[:, 0].flat(), iszerofunc=iszerofunc)
-            if pivot_pos is None or pivot_val is None:
-                return mat.zero
+        # find a pivot and extract the remaining matrix
+        # With the default iszerofunc, _find_reasonable_pivot slows down
+        # the computation by the factor of 2.5 in one test.
+        # Relevant issues: #10279 and #13877.
+        pivot_pos, pivot_val, _, _ = _find_reasonable_pivot(mat[:, 0], iszerofunc=iszerofunc)
+        if pivot_pos is None:
+            return mat.zero
 
-            # if we have a valid pivot, we'll do a "row swap", so keep the
-            # sign of the det
-            sign *= S.NegativeOne**(pivot_pos % 2)
-            # we want every row but the pivot row and every column
-            rows = [i for i in range(mat.rows) if i != pivot_pos]
-            cols = list(range(mat.cols))
-            tmp_mat = mat.extract(rows, cols)
+        # if we have a valid pivot, we'll do a "row swap", so keep the
+        # sign of the det
+        sign = (-1) ** (pivot_pos % 2)
 
-            def entry(i, j):
-                ret = (pivot_val*tmp_mat[i, j + 1] - mat[pivot_pos, j + 1]*tmp_mat[i, 0]) / cumm
-                if _get_intermediate_simp_bool(True):
-                    return _dotprodsimp(ret)
-                elif not ret.is_Atom:
-                    return cancel(ret)
-                return ret
+        # we want every row but the pivot row and every column
+        rows = list(i for i in range(mat.rows) if i != pivot_pos)
+        cols = list(range(mat.cols))
+        tmp_mat = mat.extract(rows, cols)
 
-            mat = M._new(mat.rows - 1, mat.cols - 1, entry)
-            cumm = pivot_val
+        def entry(i, j):
+            ret = (pivot_val*tmp_mat[i, j + 1] - mat[pivot_pos, j + 1]*tmp_mat[i, 0]) / cumm
+            if _get_intermediate_simp_bool(True):
+                return _dotprodsimp(ret)
+            elif not ret.is_Atom:
+                return cancel(ret)
+            return ret
+
+        return sign*bareiss(M._new(mat.rows - 1, mat.cols - 1, entry), pivot_val)
 
     if not M.is_square:
         raise NonSquareMatrixError()
@@ -884,89 +821,6 @@ def _det_LU(M, iszerofunc=_iszero, simpfunc=None):
     return det
 
 
-@cacheit
-def __det_laplace(M):
-    """Compute the determinant of a matrix using Laplace expansion.
-
-    This is a recursive function, and it should not be called directly.
-    Use _det_laplace() instead. The reason for splitting this function
-    into two is to allow caching of determinants of submatrices. While
-    one could also define this function inside _det_laplace(), that
-    would remove the advantage of using caching in Cramer Solve.
-    """
-    n = M.shape[0]
-    if n == 1:
-        return M[0]
-    elif n == 2:
-        return M[0, 0] * M[1, 1] - M[0, 1] * M[1, 0]
-    else:
-        minor = lambda i: __det_laplace(M.minor_submatrix(0, i))
-        return Add(*((-1)**i * M[0, i] * minor(i) for i in range(n)))
-
-
-def _det_laplace(M):
-    """Compute the determinant of a matrix using Laplace expansion.
-
-    While Laplace expansion is not the most efficient method of computing
-    a determinant, it is a simple one, and it has the advantage of
-    being division free. To improve efficiency, this function uses
-    caching to avoid recomputing determinants of submatrices.
-    """
-    if not M.is_square:
-        raise NonSquareMatrixError()
-    if M.shape[0] == 0:
-        return M.one
-        # sympy/matrices/tests/test_matrices.py contains a test that
-        # suggests that the determinant of a 0 x 0 matrix is one, by
-        # convention.
-    return __det_laplace(M.as_immutable())
-
-
-def _det_bird(M):
-    r"""Compute the determinant of a matrix using Bird's algorithm.
-
-    Bird's algorithm is a simple division-free algorithm for computing, which
-    is of lower order than the Laplace's algorithm. It is described in [1]_.
-
-    References
-    ==========
-
-    .. [1] Bird, R. S. (2011). A simple division-free algorithm for computing
-           determinants. Inf. Process. Lett., 111(21), 1072-1074. doi:
-           10.1016/j.ipl.2011.08.006
-    """
-    def mu(X):
-        n = X.shape[0]
-        zero = X.domain.zero
-
-        total = zero
-        diag_sums = [zero]
-        for i in reversed(range(1, n)):
-            total -= X[i][i]
-            diag_sums.append(total)
-        diag_sums = diag_sums[::-1]
-
-        elems = [[zero] * i + [diag_sums[i]] + X_i[i + 1:] for i, X_i in
-                 enumerate(X)]
-        return DDM(elems, X.shape, X.domain)
-
-    Mddm = M._rep.to_ddm()
-    n = M.shape[0]
-    if n == 0:
-        return M.one
-        # sympy/matrices/tests/test_matrices.py contains a test that
-        # suggests that the determinant of a 0 x 0 matrix is one, by
-        # convention.
-    Fn1 = Mddm
-    for _ in range(n - 1):
-        Fn1 = mu(Fn1).matmul(Mddm)
-    detA = Fn1[0][0]
-    if n % 2 == 0:
-        detA = -detA
-
-    return Mddm.domain.to_sympy(detA)
-
-
 def _minor(M, i, j, method="berkowitz"):
     """Return the (i,j) minor of ``M``.  That is,
     return the determinant of the matrix obtained by deleting
@@ -980,7 +834,7 @@ def _minor(M, i, j, method="berkowitz"):
 
     method : string, optional
         Method to use to find the determinant of the submatrix, can be
-        "bareiss", "berkowitz", "bird", "laplace" or "lu".
+        "bareiss", "berkowitz" or "lu".
 
     Examples
     ========

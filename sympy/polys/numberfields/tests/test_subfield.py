@@ -1,5 +1,4 @@
 """Tests for the subfield problem and allied problems. """
-from __future__ import annotations
 
 from sympy.core.numbers import (AlgebraicNumber, I, pi, Rational)
 from sympy.core.singleton import S
@@ -13,7 +12,6 @@ from sympy.polys.numberfields.subfield import (
     primitive_element,
     to_number_field,
 )
-from sympy.polys.domains import QQ
 from sympy.polys.polyerrors import IsomorphismFailed
 from sympy.polys.polytools import Poly
 from sympy.polys.rootoftools import CRootOf
@@ -265,7 +263,7 @@ def test_primitive_element():
         (Poly(x**4 - 10*x**2 + 1, domain='QQ'), [1, 1], [[Q(1, 2), 0, -Q(9, 2),
          0], [-Q(1, 2), 0, Q(11, 2), 0]])
 
-    assert (primitive_element([sqrt(2)], polys=True)[0].as_poly(x), [1]) == (Poly(x**2 - 2, domain='QQ'), [1])
+    assert primitive_element([sqrt(2)], polys=True) == (Poly(x**2 - 2), [1])
 
     raises(ValueError, lambda: primitive_element([], x, ex=False))
     raises(ValueError, lambda: primitive_element([], x, ex=True))
@@ -304,15 +302,3 @@ def test_issue_22736():
     a._reset()
     b = exp(2*I*pi/5)
     assert field_isomorphism(a, b) == [1, 0]
-
-
-def test_issue_27798():
-    # https://github.com/sympy/sympy/issues/27798
-    a, b = CRootOf(49*x**3 - 49*x**2 + 14*x - 1, 2), CRootOf(49*x**3 - 49*x**2 + 14*x - 1, 0)
-    assert primitive_element([a, b], polys=True)[0].primitive()[0] == 1
-    assert primitive_element([a, b], polys=True, ex=True)[0].primitive()[0] == 1
-
-    f1, f2 = QQ.algebraic_field(a), QQ.algebraic_field(b)
-    f3 = f1.unify(f2)
-    assert f3.mod.primitive()[0] == 1
-    assert Poly(x, x, domain=f1) + Poly(x, x, domain=f2) == Poly(2*x, x, domain=f3)

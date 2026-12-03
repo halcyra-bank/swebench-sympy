@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.expr import Expr
 from sympy.core.numbers import Integer
 from sympy.core.singleton import S

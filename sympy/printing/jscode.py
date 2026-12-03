@@ -7,27 +7,12 @@ Math object where possible.
 
 """
 
-from __future__ import annotations
-from typing import Any
+from typing import Any, Dict as tDict
 
 from sympy.core import S
-from sympy.core.numbers import equal_valued
 from sympy.printing.codeprinter import CodePrinter
 from sympy.printing.precedence import precedence, PRECEDENCE
 
-
-# ECMAScript 2015+ reserved words (keywords + future reserved + null/boolean literals)
-reserved_words = [
-    'break', 'case', 'catch', 'class', 'const', 'continue',
-    'debugger', 'default', 'delete', 'do', 'else', 'export',
-    'extends', 'finally', 'for', 'function', 'if', 'import',
-    'in', 'instanceof', 'let', 'new', 'return', 'static',
-    'super', 'switch', 'this', 'throw', 'try', 'typeof',
-    'var', 'void', 'while', 'with', 'yield',
-    'enum', 'await',
-    'implements', 'interface', 'package', 'private', 'protected', 'public',
-    'null', 'true', 'false',
-]
 
 # dictionary mapping SymPy function to (argument_conditions, Javascript_function).
 # Used in JavascriptCodePrinter._print_Function(self)
@@ -62,18 +47,21 @@ class JavascriptCodePrinter(CodePrinter):
     printmethod = '_javascript'
     language = 'JavaScript'
 
-    _default_settings: dict[str, Any] = dict(CodePrinter._default_settings, **{
+    _default_settings = {
+        'order': None,
+        'full_prec': 'auto',
         'precision': 17,
         'user_functions': {},
+        'human': True,
+        'allow_unknown_functions': False,
         'contract': True,
-    })
+    }  # type: tDict[str, Any]
 
     def __init__(self, settings={}):
         CodePrinter.__init__(self, settings)
         self.known_functions = dict(known_functions)
         userfuncs = settings.get('user_functions', {})
         self.known_functions.update(userfuncs)
-        self.reserved_words = set(reserved_words)
 
     def _rate_index_position(self, p):
         return p*5
@@ -109,9 +97,9 @@ class JavascriptCodePrinter(CodePrinter):
 
     def _print_Pow(self, expr):
         PREC = precedence(expr)
-        if equal_valued(expr.exp, -1):
+        if expr.exp == -1:
             return '1/%s' % (self.parenthesize(expr.base, PREC))
-        elif equal_valued(expr.exp, 0.5):
+        elif expr.exp == 0.5:
             return 'Math.sqrt(%s)' % self._print(expr.base)
         elif expr.exp == S.One/3:
             return 'Math.cbrt(%s)' % self._print(expr.base)
@@ -126,12 +114,7 @@ class JavascriptCodePrinter(CodePrinter):
     def _print_Mod(self, expr):
         num, den = expr.args
         PREC = precedence(expr)
-        if den.is_Pow and den.exp.is_negative:
-            den_prec = PRECEDENCE["Pow"]
-        else:
-            den_prec = PREC
-        snum = self.parenthesize(num, PREC)
-        sden = self.parenthesize(den, den_prec)
+        snum, sden = [self.parenthesize(arg, PREC) for arg in expr.args]
         # % is remainder (same sign as numerator), not modulo (same sign as
         # denominator), in js. Hence, % only works as modulo if both numbers
         # have the same sign
@@ -156,11 +139,8 @@ class JavascriptCodePrinter(CodePrinter):
             offset *= dims[i]
         return "%s[%s]" % (self._print(expr.base.label), self._print(elem))
 
-    def _print_BooleanTrue(self, expr):
-        return 'true'
-
-    def _print_BooleanFalse(self, expr):
-        return 'false'
+    def _print_Idx(self, expr):
+        return self._print(expr.label)
 
     def _print_Exp1(self, expr):
         return "Math.E"
@@ -173,9 +153,6 @@ class JavascriptCodePrinter(CodePrinter):
 
     def _print_NegativeInfinity(self, expr):
         return 'Number.NEGATIVE_INFINITY'
-
-    def _print_NaN(self, expr):
-        return 'NaN'
 
     def _print_Piecewise(self, expr):
         from sympy.codegen.ast import Assignment

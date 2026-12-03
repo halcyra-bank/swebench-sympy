@@ -1,4 +1,3 @@
-from __future__ import annotations
 
 from sympy.core.expr import unchanged
 from sympy.sets.contains import Contains
@@ -115,8 +114,7 @@ def test_ImageSet():
     harmonics = ImageSet(Lambda(x, 1/x), S.Naturals)
     assert Rational(1, 5) in harmonics
     assert Rational(.25) in harmonics
-    assert harmonics.contains(.25) == Contains(
-        0.25, ImageSet(Lambda(x, 1/x), S.Naturals), evaluate=False)
+    assert 0.25 not in harmonics
     assert Rational(.3) not in harmonics
     assert (1, 2) not in harmonics
 
@@ -170,15 +168,10 @@ def test_halfcircle():
     assert (0, -1) not in halfcircle
     assert (0, 0) in halfcircle
     assert halfcircle._contains((r, 0)) is None
+    # This one doesn't work:
+    #assert (r, 2*pi) not in halfcircle
+
     assert not halfcircle.is_iterable
-
-
-@XFAIL
-def test_halfcircle_fail():
-    r, th = symbols('r, theta', real=True)
-    L = Lambda(((r, th),), (r*cos(th), r*sin(th)))
-    halfcircle = ImageSet(L, Interval(0, 1)*Interval(0, pi))
-    assert (r, 2*pi) not in halfcircle
 
 
 def test_ImageSet_iterator_not_injective():
@@ -259,9 +252,6 @@ def test_Range_set():
     raises(TypeError, lambda: next(it))
 
     assert empty.intersect(S.Integers) == empty
-    assert Range(-1, 10, 1).intersect(S.Complexes) == Range(-1, 10, 1)
-    assert Range(-1, 10, 1).intersect(S.Reals) == Range(-1, 10, 1)
-    assert Range(-1, 10, 1).intersect(S.Rationals) == Range(-1, 10, 1)
     assert Range(-1, 10, 1).intersect(S.Integers) == Range(-1, 10, 1)
     assert Range(-1, 10, 1).intersect(S.Naturals) == Range(1, 10, 1)
     assert Range(-1, 10, 1).intersect(S.Naturals0) == Range(0, 10, 1)
@@ -277,11 +267,6 @@ def test_Range_set():
     raises(ValueError, lambda: Range(-oo, 1)[2])
     raises(IndexError, lambda: Range(10)[-20])
     raises(IndexError, lambda: Range(10)[20])
-    assert Range(10)[9] == 9
-    raises(IndexError, lambda: Range(10)[10])
-    raises(IndexError, lambda: Range(10)[-11])
-    assert Range(3, oo, 2)[2] == 7
-    assert Range(3, -oo, -2)[2] == -1
     raises(ValueError, lambda: Range(2, -oo, -2)[2:2:0])
     assert Range(2, -oo, -2)[2:2:2] == empty
     assert Range(2, -oo, -2)[:2:2] == Range(2, -2, -4)
@@ -449,7 +434,6 @@ def test_Range_symbolic():
     assert ir[0] == i
     assert ir[-2] == i + 16
     assert ir[-1] == i + 18
-    raises(IndexError, lambda: ir[10])
     assert ir2[:2] == Range(i, 7*i, 3*i)
     assert ir2[0] == i
     assert ir2[-2] == 4*i
@@ -533,11 +517,6 @@ def test_range_interval_intersection():
     assert Range(4).intersect(Interval(0.1, 3.1)) == Range(1, 4)
     assert Range(4).intersect(Interval.open(0, 3)) == Range(1, 3)
     assert Range(4).intersect(Interval.open(0.1, 0.5)) is S.EmptySet
-    assert Interval(-1, 5).intersect(S.Complexes) == Interval(-1, 5)
-    assert Interval(-1, 5).intersect(S.Reals) == Interval(-1, 5)
-    assert Interval(-1, 5).intersect(S.Integers) == Range(-1, 6)
-    assert Interval(-1, 5).intersect(S.Naturals) == Range(1, 6)
-    assert Interval(-1, 5).intersect(S.Naturals0) == Range(0, 6)
 
     # Null Range intersections
     assert Range(0).intersect(Interval(0.2, 0.8)) is S.EmptySet
@@ -565,6 +544,7 @@ def test_range_is_finite_set():
     assert Range(-oo, n).is_finite_set is False
     assert Range(n, -oo).is_finite_set is True
     assert Range(oo, n).is_finite_set is True
+
 
 
 def test_Range_is_iterable():
@@ -778,10 +758,10 @@ def test_imageset_intersect_interval():
     f2 = ImageSet(Lambda(n, 2*n), Interval(0, pi))
     f3 = ImageSet(Lambda(n, 2*n*pi + pi/2), S.Integers)
     # complex expressions
-    # f4 = ImageSet(Lambda(n, n*I*pi), S.Integers)
-    # f5 = ImageSet(Lambda(n, 2*I*n*pi + pi/2), S.Integers)
+    f4 = ImageSet(Lambda(n, n*I*pi), S.Integers)
+    f5 = ImageSet(Lambda(n, 2*I*n*pi + pi/2), S.Integers)
     # non-linear expressions
-    # f6 = ImageSet(Lambda(n, log(n)), S.Integers)
+    f6 = ImageSet(Lambda(n, log(n)), S.Integers)
     f7 = ImageSet(Lambda(n, n**2), S.Integers)
     f8 = ImageSet(Lambda(n, Abs(n)), S.Integers)
     f9 = ImageSet(Lambda(n, exp(n)), S.Naturals0)
@@ -791,10 +771,10 @@ def test_imageset_intersect_interval():
     assert f2.intersect(Interval(1, 2)) == Interval(1, 2)
     assert f3.intersect(Interval(-1, 1)) == S.EmptySet
     assert f3.intersect(Interval(-5, 5)) == FiniteSet(pi*Rational(-3, 2), pi/2)
-    #assert f4.intersect(Interval(-1, 1)) == FiniteSet(0)
-    #assert f4.intersect(Interval(1, 2)) == S.EmptySet
-    #assert f5.intersect(Interval(0, 1)) == S.EmptySet
-    #assert f6.intersect(Interval(0, 1)) == FiniteSet(S.Zero, log(2))
+    assert f4.intersect(Interval(-1, 1)) == FiniteSet(0)
+    assert f4.intersect(Interval(1, 2)) == S.EmptySet
+    assert f5.intersect(Interval(0, 1)) == S.EmptySet
+    assert f6.intersect(Interval(0, 1)) == FiniteSet(S.Zero, log(2))
     assert f7.intersect(Interval(0, 10)) == Intersection(f7, Interval(0, 10))
     assert f8.intersect(Interval(0, 2)) == Intersection(f8, Interval(0, 2))
     assert f9.intersect(Interval(1, 2)) == Intersection(f9, Interval(1, 2))
@@ -874,8 +854,7 @@ def test_ImageSet_contains():
     assert q.subs(y, I*i).intersection(S.Integers) is S.Integers
     q = imageset(x, x + I*y/x, S.Integers).intersection(S.Reals)
     assert q.subs(y, 0) is S.Integers
-    # bypass protection of x by using xreplace
-    assert q.xreplace({y: I*i*x}).intersection(S.Integers) is S.Integers
+    assert q.subs(y, I*i*x).intersection(S.Integers) is S.Integers
     z = cos(1)**2 + sin(1)**2 - 1
     q = imageset(x, x + I*z, S.Integers).intersection(S.Reals)
     assert q is not S.EmptySet
@@ -1277,8 +1256,7 @@ def test_Rationals():
         Rational(1, 3), 3, Rational(-1, 3), -3, Rational(2, 3)]
     assert Basic() not in S.Rationals
     assert S.Half in S.Rationals
-    assert S.Rationals.contains(0.5) == Contains(
-        0.5, S.Rationals, evaluate=False)
+    assert S.Rationals.contains(0.5) == Contains(0.5, S.Rationals, evaluate=False)
     assert 2 in S.Rationals
     r = symbols('r', rational=True)
     assert r in S.Rationals

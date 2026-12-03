@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.expr import Expr
 from sympy.core.symbol import Symbol
 from sympy.core.sympify import sympify
@@ -97,6 +96,10 @@ class QExpr(Expr):
 
     # The separator used in printing the label.
     _label_separator = ''
+
+    @property
+    def free_symbols(self):
+        return {self}
 
     def __new__(cls, *args, **kwargs):
         """Construct a new quantum object.
@@ -277,7 +280,7 @@ class QExpr(Expr):
         Handles the printing of any unique identifying contents of a QExpr to
         print as its contents, such as any variables or quantum numbers. The
         default is to print the label, which is almost always the args. This
-        should not include printing of any brackets or parentheses.
+        should not include printing of any brackets or parenteses.
         """
         return self._print_label(printer, *args)
 
@@ -312,6 +315,13 @@ class QExpr(Expr):
 
     def _latex(self, printer, *args):
         return self._print_contents_latex(printer, *args)
+
+    #-------------------------------------------------------------------------
+    # Methods from Basic and Expr
+    #-------------------------------------------------------------------------
+
+    def doit(self, **kw_args):
+        return self
 
     #-------------------------------------------------------------------------
     # Represent

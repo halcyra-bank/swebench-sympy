@@ -48,9 +48,9 @@ representing the implementation of those coefficients::
   Poly(x**2 + 1/2*x, x, domain='QQ')
   >>> p.domain
   QQ
-  >>> p.rep  # doctest: +SKIP
-  DMP_Python([1, 1/2, 0], QQ)
-  >>> p.rep.rep  # doctest: +SKIP
+  >>> p.rep
+  DMP([1, 1/2, 0], QQ, None)
+  >>> p.rep.rep
   [1, 1/2, 0]
   >>> type(p.rep.rep[0])  # doctest: +SKIP
   <class 'sympy.external.pythonmpq.PythonMPQ'>
@@ -92,7 +92,7 @@ this representation using the :py:func:`~.srepr` function::
   >>> e
   1 + 1/(x**2 + 2)
   >>> print(srepr(e))
-  Add(Integer(1), Pow(Add(Integer(2), Pow(Symbol('x'), Integer(2))), Integer(-1)))
+  Add(Integer(1), Pow(Add(Pow(Symbol('x'), Integer(2)), Integer(2)), Integer(-1)))
 
 Here the expression ``e`` is represented as an :py:class:`~.Add` node which
 has two children ``1`` and ``1/(x**2 + 2)``. The child ``1`` is represented as
@@ -116,12 +116,12 @@ different ways e.g.::
   >>> e.expand()
   x**2 + x
 
-These two expressions, although equivalent, have different tree representations::
+These two expression although equivalent have different tree representations::
 
   >>> print(srepr(e))
-  Mul(Symbol('x'), Add(Integer(1), Symbol('x')))
+  Mul(Symbol('x'), Add(Symbol('x'), Integer(1)))
   >>> print(srepr(e.expand()))
-  Add(Symbol('x'), Pow(Symbol('x'), Integer(2)))
+  Add(Pow(Symbol('x'), Integer(2)), Symbol('x'))
 
 Being able to represent the same expression in different ways is both a
 strength and a weakness. It is useful to be able to convert an
@@ -152,7 +152,7 @@ tree representations. We can see this representation from a :py:class:`~.Poly`
 instance by looking it its ``rep.rep`` attribute::
 
   >>> p = Poly(x**4 + x + 1)
-  >>> p.rep.rep  # doctest: +SKIP
+  >>> p.rep.rep
   [1, 0, 0, 1, 1]
 
 In the DUP representation it is not possible to represent the same expression
@@ -211,7 +211,7 @@ lists of coefficients::
   >>> p = Poly(x**2*y + x**2 + x*y + y + 1)
   >>> p
   Poly(x**2*y + x**2 + x*y + y + 1, x, y, domain='ZZ')
-  >>> p.rep.rep  # doctest: +SKIP
+  >>> p.rep.rep
   [[1, 1], [1, 0], [1, 1]]
 
 This list of lists of (lists of...) coefficients representation is known as
@@ -226,7 +226,7 @@ Instead of lists we can use a dict mapping nonzero monomial terms to their
 coefficients. This is known as the "sparse polynomial" representation. We can
 see what this would look like using the :py:meth:`~.Poly.as_dict` method::
 
-  >>> Poly(7*x**20 + 8*x + 9).rep.rep  # doctest: +SKIP
+  >>> Poly(7*x**20 + 8*x + 9).rep.rep
   [7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 9]
   >>> Poly(7*x**20 + 8*x + 9).as_dict()
   {(0,): 9, (1,): 8, (20,): 7}
@@ -246,7 +246,7 @@ particularly inefficient and it is better to use the sparse representation::
   >>> p = Poly(prod(gens))
   >>> p
   Poly(x0*x1*x2*x3*x4*x5*x6*x7*x8*x9, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, domain='ZZ')
-  >>> p.rep.rep  # doctest: +SKIP
+  >>> p.rep.rep
   [[[[[[[[[[1, 0], []], [[]]], [[[]]]], [[[[]]]]], [[[[[]]]]]], [[[[[[]]]]]]], [[[[[[[]]]]]]]], [[[[[[[[]]]]]]]]], [[[[[[[[[]]]]]]]]]]
   >>> p.as_dict()
   {(1, 1, 1, 1, 1, 1, 1, 1, 1, 1): 1}
@@ -289,24 +289,14 @@ multiplication will work for the elements of any domain and will produce new
 domain elements. Division with ``/`` (Python's "true division" operator) is not
 possible for all domains and should not be used with domain elements unless
 the domain is known to be a field. For example dividing two elements of :ref:`ZZ`
-might give a ``float`` which is not an element of :ref:`ZZ`::
+gives a ``float`` which is not an element of :ref:`ZZ`::
 
-  >>> z1 / z1  # doctest: +SKIP
+  >>> z1 / z1
   1.0
   >>> type(z1 / z1)  # doctest: +SKIP
   <class 'float'>
   >>> ZZ.is_Field
   False
-
-The behaviour of ``/`` for non-fields can also differ for different
-implementations of the ground types of the domain. For example with
-``SYMPY_GROUND_TYPES=flint`` dividing two elements of :ref:`ZZ` will raise an
-error rather than return a float::
-
-   >>> z1 / z1  # doctest: +SKIP
-   Traceback (most recent call last):
-   ...
-   TypeError: unsupported operand type(s) for /: 'flint._flint.fmpz' and 'flint._flint.fmpz'
 
 Most domains representing non-field rings allow floor and modulo division
 (remainder) with Python's floor division ``//`` and modulo division ``%``
@@ -573,11 +563,11 @@ finite field of prime order `p` can be constructed with :ref:`GF(p)`::
   >>> from sympy import GF
   >>> K = GF(5)
   >>> two = K(2)
-  >>> two #doctest: +SKIP
+  >>> two
   2 mod 5
-  >>> two ** 2A #doctest: +SKIP
+  >>> two ** 2
   4 mod 5
-  >>> two ** 3 #doctest: +SKIP
+  >>> two ** 3
   3 mod 5
 
 There is also ``FF`` as an alias for ``GF`` (standing for "finite field" and
@@ -593,7 +583,7 @@ a field. It is just the integers modulo ``6`` or ``9`` and therefore has zero
 divisors and non-invertible elements::
 
   >>> K = GF(6)
-  >>> K(3) * K(2) #doctest: +SKIP
+  >>> K(3) * K(2)
   0 mod 6
 
 It would be good to have a proper implementation of prime-power order finite
@@ -604,16 +594,16 @@ fields but this is not yet available in SymPy (contributions welcome!).
 Real and complex fields
 =======================
 
-The fields :ref:`RR` and :ref:`CC` are intended mathematically to correspond to
-the `reals`_ and the `complex numbers`_, `\mathbb{R}` and `\mathbb{C}`
+The fields :ref:`RR` and :ref:`CC` are intended mathematically to correspond
+to the `reals`_ and the `complex numbers`_, `\mathbb{R}` and `\mathbb{C}`
 respectively. The implementation of these uses floating point arithmetic. In
 practice this means that these are the domains that are used to represent
 expressions containing floats. Elements of :ref:`RR` are instances of the
-``mpmath`` class ``mpf`` and have an ``_mpf_`` tuple which is how arbitrary
-floating point real numbers are represented in ``mpmath``. Elements of
-:ref:`CC` are instances of ``mpc`` and have an ``_mpc_`` tuple which is a pair
-of ``_mpf_`` tuples representing the real and imaginary parts. See the `mpmath
-docs`_ for more about how floating point numbers are represented::
+class :py:class:`~.RealElement` and have an ``mpf`` tuple which is used to
+represent a float in ``mpmath``. Elements of :ref:`CC` are instances of
+:py:class:`~.ComplexElement` and have an ``mpc`` tuple which is a pair of
+``mpf`` tuples representing the real and imaginary parts. See the
+`mpmath docs`_ for more about how floating point numbers are represented::
 
   >>> from sympy import RR, CC
   >>> xr = RR(3)
@@ -641,7 +631,7 @@ The default domains :ref:`RR` and :ref:`CC` use 53 binary digits of precision
 much like standard `double precision`_ floating point which corresponds to
 approximately 15 decimal digits::
 
-  >>> from sympy import RealField
+  >>> from sympy.polys.domains.realfield import RealField
   >>> RR.precision
   53
   >>> RR.dps
@@ -649,12 +639,25 @@ approximately 15 decimal digits::
   >>> RR(1) / RR(3)
   0.333333333333333
   >>> RR100 = RealField(100)
-  >>> RR100.precision   # precision in binary bits
+  >>> RR100.precision
   100
-  >>> RR100.dps         # precision in decimal places
+  >>> RR100.dps
   29
   >>> RR100(1) / RR100(3)
   0.33333333333333333333333333333
+
+There is however a bug in the implementation of this so that actually a global
+precision setting is used by all :py:class:`~.RealElement`. This means that
+just creating ``RR100`` above has altered the global precision and we will
+need to restore it in the doctest here::
+
+  >>> RR(1) / RR(3)  # wrong result!
+  0.33333333333333333333333333333
+  >>> dummy = RealField(53)  # hack to restore precision
+  >>> RR(1) / RR(3)  # restored
+  0.333333333333333
+
+(Obviously that should be fixed!)
 
 .. _reals: https://en.wikipedia.org/wiki/Real_number
 .. _complex numbers: https://en.wikipedia.org/wiki/Complex_number
@@ -685,7 +688,7 @@ The printing support for these is less developed but we can use
   >>> b  # doctest: +SKIP
   ANP([1, 1], [1, 0, -2], QQ)
   >>> K.to_sympy(b)
-  sqrt(2) + 1
+  1 + sqrt(2)
   >>> b ** 2  # doctest: +SKIP
   ANP([2, 3], [1, 0, -2], QQ)
   >>> K.to_sympy(b**2)
@@ -722,9 +725,9 @@ generators such as `\mathbb{Q}(\sqrt{2},\sqrt{3})`::
   >>> p  # doctest: +SKIP
   ANP([1/2, 1, -3/2], [1, 0, -10, 0, 1], QQ)
   >>> K.to_sympy(p)
-  sqrt(2) + sqrt(3) + sqrt(6) + 1
+  1 + sqrt(2) + sqrt(3) + sqrt(6)
   >>> K.to_sympy(p**2)
-  8*sqrt(2) + 6*sqrt(3) + 4*sqrt(6) + 12
+  4*sqrt(6) + 6*sqrt(3) + 8*sqrt(2) + 12
 
 Here the algebraic extension `\mathbb{Q}(\sqrt{2},\sqrt{3})` is converted to
 the (isomorphic) `\mathbb{Q}(\sqrt{2}+\sqrt{3})` with a single generator
@@ -796,7 +799,7 @@ that ordinary sympy (:py:class:`~.Expr`) expressions are represented. The
   >>> p_expr
   x**2 + 2*x + 1
   >>> srepr(p_expr)
-  "Add(Integer(1), Pow(Symbol('x'), Integer(2)), Mul(Integer(2), Symbol('x')))"
+  "Add(Pow(Symbol('x'), Integer(2)), Mul(Integer(2), Symbol('x')), Integer(1))"
 
 Here the expression is a tree where the top node is an :py:class:`~.Add` and
 its children nodes are :py:class:`~.Pow` etc. This tree representation makes
@@ -911,22 +914,22 @@ two versions of :ref:`K[x]` using :py:meth:`~.Domain.poly_ring` and
   >>> p2 = K2.from_sympy(x**2 + 1)
   >>> p1
   x**2 + 1
-  >>> p2  # doctest: +SKIP
-  DMP_Python([1, 0, 1], ZZ)
+  >>> p2
+  x**2 + 1
   >>> type(K1)
   <class 'sympy.polys.domains.polynomialring.PolynomialRing'>
   >>> type(p1)
   <class 'sympy.polys.rings.PolyElement'>
   >>> type(K2)
   <class 'sympy.polys.domains.old_polynomialring.GlobalPolynomialRing'>
-  >>> type(p2)  # doctest: +SKIP
-  <class 'sympy.polys.polyclasses.DMP_Python'>
+  >>> type(p2)
+  <class 'sympy.polys.polyclasses.DMP'>
 
 The internal representation of the old polynomial ring domain is the
 :py:class:`~.DMP` representation as a list of (lists of) coefficients::
 
   >>> repr(p2)  # doctest: +SKIP
-  'DMP_Python([1, 0, 1], ZZ, ZZ[x])'
+  'DMP([1, 0, 1], ZZ, ZZ[x])'
 
 The most notable use of the :py:class:`~.DMP` representation of polynomials is
 as the internal representation used by :py:class:`~.Poly` (this is discussed
@@ -1350,11 +1353,11 @@ internally. This is the public interface of :py:class:`~.Poly`::
 This is the internal implementation of :py:class:`~.Poly`::
 
   >>> d = p.rep  # internal representation of Poly
-  >>> d  # doctest: +SKIP
-  DMP_Python([1, 0, 1], ZZ)
-  >>> d.rep      # internal representation of DMP  # doctest: +SKIP
+  >>> d
+  DMP([1, 0, 1], ZZ, None)
+  >>> d.rep      # internal representation of DMP
   [1, 0, 1]
-  >>> type(d.rep)  # doctest: +SKIP
+  >>> type(d.rep)
   <class 'list'>
   >>> type(d.rep[0])  # doctest: +SKIP
   <class 'int'>
@@ -1425,13 +1428,13 @@ coefficients in this case is the sparse ("new") polynomial ring::
   True
   >>> p.domain == ZZ.old_poly_ring(y, z)
   False
-  >>> p.rep.rep  # doctest: +SKIP
+  >>> p.rep.rep
   [y, 0, z]
-  >>> p.rep.rep[0]  # doctest: +SKIP
+  >>> p.rep.rep[0]
   y
-  >>> type(p.rep.rep[0])  # doctest: +SKIP
+  >>> type(p.rep.rep[0])
   <class 'sympy.polys.rings.PolyElement'>
-  >>> dict(p.rep.rep[0])  # doctest: +SKIP
+  >>> dict(p.rep.rep[0])
   {(1, 0): 1}
 
 What we have here is a strange hybrid of dense and sparse implementations. The
@@ -1448,10 +1451,10 @@ then we get a fully dense DMP list of lists of lists representation::
   >>> p
   Poly(x**2*y + z, x, y, z, domain='ZZ')
   >>> p.rep
-  DMP_Python([[[1], []], [[]], [[1, 0]]], ZZ)
-  >>> p.rep.rep  # doctest: +SKIP
+  DMP([[[1], []], [[]], [[1, 0]]], ZZ, None)
+  >>> p.rep.rep
   [[[1], []], [[]], [[1, 0]]]
-  >>> p.rep.rep[0][0][0]  # doctest: +SKIP
+  >>> p.rep.rep[0][0][0]
   1
   >>> type(p.rep.rep[0][0][0])  # doctest: +SKIP
   <class 'int'>
@@ -1463,12 +1466,12 @@ representation by choosing a generator that is not in the expression at all::
   >>> p
   Poly(x**2*y + z, t, domain='ZZ[x,y,z]')
   >>> p.rep
-  DMP_Python([x**2*y + z], ZZ[x,y,z])
-  >>> p.rep.rep[0]  # doctest: +SKIP
+  DMP([x**2*y + z], ZZ[x,y,z], None)
+  >>> p.rep.rep[0]
   x**2*y + z
-  >>> type(p.rep.rep[0])  # doctest: +SKIP
+  >>> type(p.rep.rep[0])
   <class 'sympy.polys.rings.PolyElement'>
-  >>> dict(p.rep.rep[0])  # doctest: +SKIP
+  >>> dict(p.rep.rep[0])
   {(0, 0, 1): 1, (2, 1, 0): 1}
 
 If no generators are provided to the :py:class:`~.Poly` constructor then it

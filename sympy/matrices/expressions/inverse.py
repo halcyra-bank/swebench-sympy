@@ -1,8 +1,7 @@
-from __future__ import annotations
 from sympy.core.sympify import _sympify
 from sympy.core import S, Basic
 
-from sympy.matrices.exceptions import NonSquareMatrixError
+from sympy.matrices.common import NonSquareMatrixError
 from sympy.matrices.expressions.matpow import MatPow
 
 
@@ -38,11 +37,9 @@ class Inverse(MatPow):
         # inverse.func(*inverse.args) == inverse
         mat = _sympify(mat)
         exp = _sympify(exp)
-        if exp != S.NegativeOne:
-            raise ValueError("exponent of Inverse must be -1")
         if not mat.is_Matrix:
             raise TypeError("mat should be a matrix")
-        if mat.is_square is False:
+        if not mat.is_square:
             raise NonSquareMatrixError("Inverse of non-square matrix %s" % mat)
         return Basic.__new__(cls, mat, exp)
 
@@ -57,21 +54,9 @@ class Inverse(MatPow):
     def _eval_inverse(self):
         return self.arg
 
-    def _eval_transpose(self):
-        return Inverse(self.arg.transpose())
-
-    def _eval_adjoint(self):
-        return Inverse(self.arg.adjoint())
-
-    def _eval_conjugate(self):
-        return Inverse(self.arg.conjugate())
-
     def _eval_determinant(self):
         from sympy.matrices.expressions.determinant import det
         return 1/det(self.arg)
-
-    def _eval_derivative(self, x):
-        return -self * self.arg.diff(x) * self
 
     def doit(self, **hints):
         if 'inv_expand' in hints and hints['inv_expand'] == False:
@@ -82,6 +67,14 @@ class Inverse(MatPow):
             arg = arg.doit(**hints)
 
         return arg.inverse()
+
+    def _eval_derivative_matrix_lines(self, x):
+        arg = self.args[0]
+        lines = arg._eval_derivative_matrix_lines(x)
+        for line in lines:
+            line.first_pointer *= -self.T
+            line.second_pointer *= self
+        return lines
 
 
 from sympy.assumptions.ask import ask, Q
@@ -97,14 +90,11 @@ def refine_Inverse(expr, assumptions):
     >>> with assuming(Q.orthogonal(X)):
     ...     print(refine(X.I))
     X.T
-    >>> with assuming(Q.unitary(X)):
-    ...     print(refine(X.I))
-    Adjoint(X)
     """
     if ask(Q.orthogonal(expr), assumptions):
         return expr.arg.T
     elif ask(Q.unitary(expr), assumptions):
-        return expr.arg.adjoint()
+        return expr.arg.conjugate()
     elif ask(Q.singular(expr), assumptions):
         raise ValueError("Inverse of singular matrix %s" % expr.arg)
 

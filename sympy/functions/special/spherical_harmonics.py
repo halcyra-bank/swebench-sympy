@@ -1,20 +1,19 @@
-from __future__ import annotations
 from sympy.core.expr import Expr
-from sympy.core.function import DefinedFunction, ArgumentIndexError
+from sympy.core.function import Function, ArgumentIndexError
 from sympy.core.numbers import I, pi
 from sympy.core.singleton import S
 from sympy.core.symbol import Dummy
+from sympy.core.sympify import sympify
 from sympy.functions import assoc_legendre
 from sympy.functions.combinatorial.factorials import factorial
 from sympy.functions.elementary.complexes import Abs, conjugate
 from sympy.functions.elementary.exponential import exp
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.trigonometric import sin, cos, cot
-from sympy.external.mpmath import local_workprec
 
 _x = Dummy("x")
 
-class Ynm(DefinedFunction):
+class Ynm(Function):
     r"""
     Spherical harmonics defined as
 
@@ -95,7 +94,7 @@ class Ynm(DefinedFunction):
     >>> phi = Symbol("phi")
 
     >>> diff(Ynm(n, m, theta, phi), theta)
-    m*cot(theta)*Ynm(n, m, theta, phi) + sqrt((n - m)*(m + n + 1))*exp(-I*phi)*Ynm(n, m + 1, theta, phi)
+    m*cot(theta)*Ynm(n, m, theta, phi) + sqrt((-m + n)*(m + n + 1))*exp(-I*phi)*Ynm(n, m + 1, theta, phi)
 
     >>> diff(Ynm(n, m, theta, phi), phi)
     I*m*Ynm(n, m, theta, phi)
@@ -119,25 +118,27 @@ class Ynm(DefinedFunction):
     >>> phi = Symbol("phi")
 
     >>> expand_func(Ynm(n, m, theta, phi))
-    sqrt((2*n + 1)*factorial(n - m)/factorial(m + n))*exp(I*m*phi)*assoc_legendre(n, m, cos(theta))/(2*sqrt(pi))
+    sqrt((2*n + 1)*factorial(-m + n)/factorial(m + n))*exp(I*m*phi)*assoc_legendre(n, m, cos(theta))/(2*sqrt(pi))
 
     See Also
     ========
 
-    Ynm_c, Znm, sympy.physics.hydrogen.Y_lm, sympy.physics.hydrogen.Z_lm
+    Ynm_c, Znm
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Spherical_harmonics
-    .. [2] https://mathworld.wolfram.com/SphericalHarmonic.html
-    .. [3] https://functions.wolfram.com/Polynomials/SphericalHarmonicY/
-    .. [4] https://dlmf.nist.gov/14.30
+    .. [2] http://mathworld.wolfram.com/SphericalHarmonic.html
+    .. [3] http://functions.wolfram.com/Polynomials/SphericalHarmonicY/
+    .. [4] http://dlmf.nist.gov/14.30
 
     """
 
     @classmethod
     def eval(cls, n, m, theta, phi):
+        n, m, theta, phi = [sympify(x) for x in (n, m, theta, phi)]
+
         # Handle negative index m and arguments theta, phi
         if m.could_extract_minus_sign():
             m = -m
@@ -213,12 +214,13 @@ class Ynm(DefinedFunction):
         # Note: works without this function by just calling
         #       mpmath for Legendre polynomials. But using
         #       the dedicated function directly is cleaner.
+        from mpmath import mp, workprec
         n = self.args[0]._to_mpmath(prec)
         m = self.args[1]._to_mpmath(prec)
         theta = self.args[2]._to_mpmath(prec)
         phi = self.args[3]._to_mpmath(prec)
-        with local_workprec(prec) as ctx:
-            res = ctx.spherharm(n, m, theta, phi)
+        with workprec(prec):
+            res = mp.spherharm(n, m, theta, phi)
         return Expr._from_mpmath(res, prec)
 
 
@@ -247,25 +249,25 @@ def Ynm_c(n, m, theta, phi):
     >>> simplify(Ynm_c(0, 0, theta, phi).expand(func=True))
     1/(2*sqrt(pi))
     >>> simplify(Ynm_c(1, -1, theta, phi).expand(func=True))
-    sqrt(6)*exp(I*(2*conjugate(phi) - phi))*sin(theta)/(4*sqrt(pi))
+    sqrt(6)*exp(I*(-phi + 2*conjugate(phi)))*sin(theta)/(4*sqrt(pi))
 
     See Also
     ========
 
-    Ynm, Znm, sympy.physics.hydrogen.Y_lm, sympy.physics.hydrogen.Z_lm
+    Ynm, Znm
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Spherical_harmonics
-    .. [2] https://mathworld.wolfram.com/SphericalHarmonic.html
-    .. [3] https://functions.wolfram.com/Polynomials/SphericalHarmonicY/
+    .. [2] http://mathworld.wolfram.com/SphericalHarmonic.html
+    .. [3] http://functions.wolfram.com/Polynomials/SphericalHarmonicY/
 
     """
     return conjugate(Ynm(n, m, theta, phi))
 
 
-class Znm(DefinedFunction):
+class Znm(Function):
     r"""
     Real spherical harmonics defined as
 
@@ -312,24 +314,26 @@ class Znm(DefinedFunction):
     See Also
     ========
 
-    Ynm, Ynm_c, sympy.physics.hydrogen.Y_lm, sympy.physics.hydrogen.Z_lm
+    Ynm, Ynm_c
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Spherical_harmonics
-    .. [2] https://mathworld.wolfram.com/SphericalHarmonic.html
-    .. [3] https://functions.wolfram.com/Polynomials/SphericalHarmonicY/
+    .. [2] http://mathworld.wolfram.com/SphericalHarmonic.html
+    .. [3] http://functions.wolfram.com/Polynomials/SphericalHarmonicY/
 
     """
 
     @classmethod
     def eval(cls, n, m, theta, phi):
+        n, m, th, ph = [sympify(x) for x in (n, m, theta, phi)]
+
         if m.is_positive:
-            zz = (Ynm(n, m, theta, phi) + Ynm_c(n, m, theta, phi)) / sqrt(2)
+            zz = (Ynm(n, m, th, ph) + Ynm_c(n, m, th, ph)) / sqrt(2)
             return zz
         elif m.is_zero:
-            return Ynm(n, m, theta, phi)
+            return Ynm(n, m, th, ph)
         elif m.is_negative:
-            zz = (Ynm(n, m, theta, phi) - Ynm_c(n, m, theta, phi)) / (sqrt(2)*I)
+            zz = (Ynm(n, m, th, ph) - Ynm_c(n, m, th, ph)) / (sqrt(2)*I)
             return zz

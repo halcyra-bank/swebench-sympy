@@ -3,7 +3,6 @@
 #
 #    Test the internal implementation of linsolve.
 #
-from __future__ import annotations
 
 from sympy.testing.pytest import raises
 
@@ -33,8 +32,7 @@ def test__linsolve_float():
         y - x,
         y - 0.0216 * x
     ]
-    # Should _linsolve return floats here?
-    sol = {x:0, y:0}
+    sol = {x:0.0, y:0.0}
     assert _linsolve(eqs, (x, y)) == sol
 
     # Other cases should be close to eps
@@ -105,9 +103,6 @@ def test__linsolve_float():
 
 
 def test__linsolve_deprecated():
-    raises(PolyNonlinearError, lambda:
-        _linsolve([Eq(x**2, x**2 + y)], [x, y]))
-    raises(PolyNonlinearError, lambda:
-        _linsolve([(x + y)**2 - x**2], [x]))
-    raises(PolyNonlinearError, lambda:
-        _linsolve([Eq((x + y)**2, x**2)], [x]))
+    assert _linsolve([Eq(x**2, x**2+y)], [x, y]) == {x:x, y:S.Zero}
+    assert _linsolve([(x+y)**2-x**2], [x]) == {x:-y/2}
+    assert _linsolve([Eq((x+y)**2, x**2)], [x]) == {x:-y/2}

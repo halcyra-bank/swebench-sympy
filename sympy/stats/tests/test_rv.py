@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.concrete.summations import Sum
 from sympy.core.basic import Basic
 from sympy.core.containers import Tuple
@@ -24,7 +23,7 @@ from sympy.stats import (Die, Normal, Exponential, FiniteRV, P, E, H, variance,
         moment, median)
 from sympy.stats.rv import (IndependentProductPSpace, rs_swap, Density, NamedArgsMixin,
         RandomSymbol, sample_iter, PSpace, is_random, RandomIndexedSymbol, RandomMatrixSymbol)
-from sympy.testing.pytest import raises, skip, warns_deprecated_sympy
+from sympy.testing.pytest import raises, skip, XFAIL, warns_deprecated_sympy
 from sympy.external import import_module
 from sympy.core.numbers import comp
 from sympy.stats.frv_types import BernoulliDistribution
@@ -219,8 +218,8 @@ def test_Sample():
 
     raises(TypeError, lambda: P(Y > z, numsamples=5))
 
-    assert P(sin(Y) <= 1, numsamples=10) == 1.0
-    assert P(sin(Y) <= 1, cos(Y) < 1, numsamples=10) == 1.0
+    assert P(sin(Y) <= 1, numsamples=10) == 1
+    assert P(sin(Y) <= 1, cos(Y) < 1, numsamples=10) == 1
 
     assert all(i in range(1, 7) for i in density(X, numsamples=10))
     assert all(i in range(4, 7) for i in density(X, X>3, numsamples=10))
@@ -236,6 +235,7 @@ def test_Sample():
     with warns_deprecated_sympy():
         sample(X, numsamples=2)
 
+@XFAIL
 def test_samplingE():
     scipy = import_module('scipy')
     if not scipy:

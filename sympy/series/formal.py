@@ -1,12 +1,11 @@
 """Formal Power Series"""
-from __future__ import annotations
 
 from collections import defaultdict
 
 from sympy.core.numbers import (nan, oo, zoo)
 from sympy.core.add import Add
 from sympy.core.expr import Expr
-from sympy.core.function import Derivative, DefinedFunction, Function, expand
+from sympy.core.function import Derivative, Function, expand
 from sympy.core.mul import Mul
 from sympy.core.numbers import Rational
 from sympy.core.relational import Eq
@@ -78,7 +77,7 @@ def rational_algorithm(f, x, k, order=4, full=False):
     (-1/((-1)**k*k), 0, 1)
 
     >>> ra(atan(x), x, k, full=True)
-    ((I/(2*I**k) - I/(2*(-I)**k))/k, 0, 1)
+    ((-I/(2*(-I)**k) + I/(2*I**k))/k, 0, 1)
 
     Notes
     =====
@@ -267,7 +266,7 @@ def exp_re(DE, r, k):
     >>> f, r = Function('f'), Function('r')
 
     >>> exp_re(-f(x) + Derivative(f(x)), r, k)
-    r(k + 1) - r(k)
+    -r(k) + r(k + 1)
     >>> exp_re(Derivative(f(x), x) + Derivative(f(x), (x, 2)), r, k)
     r(k) + r(k + 1)
 
@@ -407,8 +406,10 @@ def _compute_formula(f, x, P, Q, k, m, k_max):
         c2 = q.subs(k, 1/k).leadterm(k)[0]
         res *= (-c1 / c2)**k
 
-        res *= Mul(*[rf(-r, k)**mul for r, mul in roots(p, k).items()])
-        res /= Mul(*[rf(-r, k)**mul for r, mul in roots(q, k).items()])
+        for r, mul in roots(p, k).items():
+            res *= rf(-r, k)**mul
+        for r, mul in roots(q, k).items():
+            res /= rf(-r, k)**mul
 
         sol.append((res, kterm))
 
@@ -555,7 +556,9 @@ def rsolve_hypergeometric(f, x, P, Q, k, m):
         cond = Eq(k % c, j % c)
         sol_dict[cond] += res  # Group together formula for same conditions
 
-    sol = [(res, cond) for cond, res in sol_dict.items()]
+    sol = []
+    for cond, res in sol_dict.items():
+        sol.append((res, cond))
     sol.append((S.Zero, True))
     sol = Piecewise(*sol)
 
@@ -639,7 +642,8 @@ def _transform_explike_DE(DE, g, x, order, syms):
     for i in range(order):
         coeff = DE.coeff(Derivative(g(x), x, i))
         coeff = (coeff / highest_coeff).expand().collect(x)
-        eq.extend(Add.make_args(coeff))
+        for t in Add.make_args(coeff):
+            eq.append(t)
     temp = []
     for e in eq:
         if e.has(x):
@@ -663,7 +667,10 @@ def _transform_DE_RE(DE, g, k, order, syms):
 
     RE = hyper_re(DE, g, k)
 
-    eq = [RE.coeff(g(k + i)) for i in range(1, order)]
+    eq = []
+    for i in range(1, order):
+        coeff = RE.coeff(g(k + i))
+        eq.append(coeff)
     sol = dict(zip(syms, (i for s in linsolve(eq, list(syms)) for i in s)))
     if sol:
         m = Wild('m')
@@ -956,7 +963,7 @@ def compute_fps(f, x, x0=0, dir=1, hyper=True, order=4, rational=True,
     return _compute_fps(f, x, x0, dir, hyper, order, rational, full)
 
 
-class Coeff(DefinedFunction):
+class Coeff(Function):
     """
     Coeff(p, x, n) represents the nth coefficient of the polynomial p in x
     """
@@ -1135,7 +1142,7 @@ class FormalPowerSeries(SeriesBase):
         if old.has(x):
             return self
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         for t in self:
             if t is not S.Zero:
                 return t

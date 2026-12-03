@@ -1,13 +1,9 @@
 """
 Second quantization operators and states for bosons.
 
-This follow the formulation of Fetter and Welecka, "Quantum Theory of
-Many-Particle Systems."
-
-This module is a predecessor of the sympy.physics.quantum package, and it will
-be superseded by it in the future versions.
+This follow the formulation of Fetter and Welecka, "Quantum Theory
+of Many-Particle Systems."
 """
-from __future__ import annotations
 from collections import defaultdict
 
 from sympy.core.add import Add
@@ -15,7 +11,7 @@ from sympy.core.basic import Basic
 from sympy.core.cache import cacheit
 from sympy.core.containers import Tuple
 from sympy.core.expr import Expr
-from sympy.core.function import DefinedFunction, Function
+from sympy.core.function import Function
 from sympy.core.mul import Mul
 from sympy.core.numbers import I
 from sympy.core.power import Pow
@@ -23,7 +19,6 @@ from sympy.core.singleton import S
 from sympy.core.sorting import default_sort_key
 from sympy.core.symbol import Dummy, Symbol
 from sympy.core.sympify import sympify
-from sympy.functions.elementary.complexes import conjugate
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.special.tensor_functions import KroneckerDelta
 from sympy.matrices.dense import zeros
@@ -144,8 +139,6 @@ class Dagger(Expr):
         dagger = getattr(arg, '_dagger_', None)
         if dagger is not None:
             return dagger()
-        if isinstance(arg, Symbol) and arg.is_commutative:
-            return conjugate(arg)
         if isinstance(arg, Basic):
             if arg.is_Add:
                 return Add(*tuple(map(Dagger, arg.args)))
@@ -157,9 +150,6 @@ class Dagger(Expr):
                 return Pow(Dagger(arg.args[0]), arg.args[1])
             if arg == I:
                 return -arg
-        if isinstance(arg, Function):
-            if all(a.is_commutative for a in arg.args):
-                return arg.func(*[Dagger(a) for a in arg.args])
         else:
             return None
 
@@ -197,9 +187,9 @@ class AntiSymmetricTensor(TensorSymbol):
 
         try:
             upper, signu = _sort_anticommuting_fermions(
-                upper, key=_sqkey_index)
+                upper, key=cls._sortkey)
             lower, signl = _sort_anticommuting_fermions(
-                lower, key=_sqkey_index)
+                lower, key=cls._sortkey)
 
         except ViolationOfPauliPrinciple:
             return S.Zero
@@ -214,11 +204,36 @@ class AntiSymmetricTensor(TensorSymbol):
 
             return TensorSymbol.__new__(cls, symbol, upper, lower)
 
+    @classmethod
+    def _sortkey(cls, index):
+        """Key for sorting of indices.
+
+        particle < hole < general
+
+        FIXME: This is a bottle-neck, can we do it faster?
+        """
+        h = hash(index)
+        label = str(index)
+        if isinstance(index, Dummy):
+            if index.assumptions0.get('above_fermi'):
+                return (20, label, h)
+            elif index.assumptions0.get('below_fermi'):
+                return (21, label, h)
+            else:
+                return (22, label, h)
+
+        if index.assumptions0.get('above_fermi'):
+            return (10, label, h)
+        elif index.assumptions0.get('below_fermi'):
+            return (11, label, h)
+        else:
+            return (12, label, h)
+
     def _latex(self, printer):
         return "{%s^{%s}_{%s}}" % (
             self.symbol,
-            "".join([ printer._print(i) for i in self.args[1]]),
-            "".join([ printer._print(i) for i in self.args[2]])
+            "".join([ i.name for i in self.args[1]]),
+            "".join([ i.name for i in self.args[2]])
         )
 
     @property
@@ -285,6 +300,22 @@ class AntiSymmetricTensor(TensorSymbol):
     def __str__(self):
         return "%s(%s,%s)" % self.args
 
+    def doit(self, **kw_args):
+        """
+        Returns self.
+
+        Examples
+        ========
+
+        >>> from sympy import symbols
+        >>> from sympy.physics.secondquant import AntiSymmetricTensor
+        >>> i, j = symbols('i,j', below_fermi=True)
+        >>> a, b = symbols('a,b', above_fermi=True)
+        >>> AntiSymmetricTensor('v', (a, i), (b, j)).doit()
+        AntiSymmetricTensor(v, (a, i), (b, j))
+        """
+        return self
+
 
 class SqOperator(Expr):
     """
@@ -343,6 +374,12 @@ class SqOperator(Expr):
             return False
         else:
             return True
+
+    def doit(self, **kw_args):
+        """
+        FIXME: hack to prevent crash further up...
+        """
+        return self
 
     def __repr__(self):
         return NotImplemented
@@ -417,7 +454,7 @@ class AnnihilateBoson(BosonicOperator, Annihilator):
         if self.state is S.Zero:
             return "b_{0}"
         else:
-            return "b_{%s}" % printer._print(self.state)
+            return "b_{%s}" % self.state.name
 
 class CreateBoson(BosonicOperator, Creator):
     """
@@ -458,7 +495,7 @@ class CreateBoson(BosonicOperator, Creator):
         if self.state is S.Zero:
             return "{b^\\dagger_{0}}"
         else:
-            return "{b^\\dagger_{%s}}" % printer._print(self.state)
+            return "{b^\\dagger_{%s}}" % self.state.name
 
 B = AnnihilateBoson
 Bd = CreateBoson
@@ -776,7 +813,7 @@ class AnnihilateFermion(FermionicOperator, Annihilator):
         if self.state is S.Zero:
             return "a_{0}"
         else:
-            return "a_{%s}" % printer._print(self.state)
+            return "a_{%s}" % self.state.name
 
 
 class CreateFermion(FermionicOperator, Creator):
@@ -925,7 +962,7 @@ class CreateFermion(FermionicOperator, Creator):
         if self.state is S.Zero:
             return "{a^\\dagger_{0}}"
         else:
-            return "{a^\\dagger_{%s}}" % printer._print(self.state)
+            return "{a^\\dagger_{%s}}" % self.state.name
 
 Fd = CreateFermion
 F = AnnihilateFermion
@@ -1036,7 +1073,7 @@ class FermionState(FockState):
         if len(occupations) > 1:
             try:
                 (occupations, sign) = _sort_anticommuting_fermions(
-                    occupations, key=_sqkey_index)
+                    occupations, key=hash)
             except ViolationOfPauliPrinciple:
                 return S.Zero
         else:
@@ -1206,19 +1243,14 @@ class FermionState(FockState):
         return self.__class__((i,) + self.args[0], self.fermi_level)
 
     @classmethod
-    def _count_holes(cls, occupations):
+    def _count_holes(cls, list):
         """
-        Returns the number of identified hole states in occupations list.
+        Returns the number of identified hole states in list.
         """
-        return len([i for i in occupations if cls._only_below_fermi(i)])
+        return len([i for i in list if cls._only_below_fermi(i)])
 
-    def _negate_holes(self, occupations):
-        """
-        Returns the occupations list where states below the fermi level have negative labels.
-
-        For symbolic state labels, no sign is included.
-        """
-        return tuple([-i if self._only_below_fermi(i) and i.is_number else i for i in occupations])
+    def _negate_holes(self, list):
+        return tuple([-i if i <= self.fermi_level else i for i in list])
 
     def __repr__(self):
         if self.fermi_level:
@@ -1440,7 +1472,7 @@ class InnerProduct(Basic):
         if not isinstance(bra, FockStateBra):
             raise TypeError("must be a bra")
         if not isinstance(ket, FockStateKet):
-            raise TypeError("must be a ket")
+            raise TypeError("must be a key")
         return cls.eval(bra, ket)
 
     @classmethod
@@ -1652,11 +1684,11 @@ class FixedBosonicBasis(BosonicBasis):
         return repr(self.basis)
 
 
-class Commutator(DefinedFunction):
+class Commutator(Function):
     """
     The Commutator:  [A, B] = A*B - B*A
 
-    The arguments are ordered according to comparison operators
+    The arguments are ordered according to .__cmp__()
 
     Examples
     ========
@@ -1692,7 +1724,8 @@ class Commutator(DefinedFunction):
     >>> comm = Commutator(Fd(p)*Fd(q),F(i)); comm
     Commutator(CreateFermion(p)*CreateFermion(q), AnnihilateFermion(i))
     >>> comm.doit(wicks=True)
-    KroneckerDelta(i, q)*CreateFermion(p) - KroneckerDelta(i, p)*CreateFermion(q)
+    -KroneckerDelta(i, p)*CreateFermion(q) +
+     KroneckerDelta(i, q)*CreateFermion(p)
 
     """
 
@@ -1957,7 +1990,7 @@ class NO(Expr):
         """
         return self.args[0].args[-1].is_q_annihilator
 
-    def doit(self, **hints):
+    def doit(self, **kw_args):
         """
         Either removes the brackets or enables complex computations
         in its arguments.
@@ -1977,10 +2010,10 @@ class NO(Expr):
         _p)*AnnihilateFermion(_a)*CreateFermion(_i) - KroneckerDelta(_i,
         _p)*KroneckerDelta(_i, _q)*AnnihilateFermion(_i)*CreateFermion(_i)
         """
-        if hints.get("remove_brackets", True):
+        if kw_args.get("remove_brackets", True):
             return self._remove_brackets()
         else:
-            return self.__new__(type(self), self.args[0].doit(**hints))
+            return self.__new__(type(self), self.args[0].doit(**kw_args))
 
     def _remove_brackets(self):
         """
@@ -2212,37 +2245,12 @@ def contraction(a, b):
         raise ContractionAppliesOnlyToFermions(*t)
 
 
-def _sqkey_operator(sq_operator):
+def _sqkey(sq_operator):
     """Generates key for canonical sorting of SQ operators."""
     return sq_operator._sortkey()
 
-def _sqkey_index(index):
-    """Key for sorting of indices.
 
-    particle < hole < general
-
-    FIXME: This is a bottle-neck, can we do it faster?
-    """
-    h = hash(index)
-    label = str(index)
-    if isinstance(index, Dummy):
-        if index.assumptions0.get('above_fermi'):
-            return (20, label, h)
-        elif index.assumptions0.get('below_fermi'):
-            return (21, label, h)
-        else:
-            return (22, label, h)
-
-    if index.assumptions0.get('above_fermi'):
-        return (10, label, h)
-    elif index.assumptions0.get('below_fermi'):
-        return (11, label, h)
-    else:
-        return (12, label, h)
-
-
-
-def _sort_anticommuting_fermions(string1, key=_sqkey_operator):
+def _sort_anticommuting_fermions(string1, key=_sqkey):
     """Sort fermionic operators to canonical order, assuming all pairs anticommute.
 
     Explanation
@@ -2607,7 +2615,7 @@ def _get_ordered_dummies(mul, verbose=False):
     Strategy
     --------
 
-    The canonical order is given by an arbitrary sorting rule.  A sort key
+    The canoncial order is given by an arbitrary sorting rule.  A sort key
     is determined for each dummy as a tuple that depends on all factors where
     the index is present.  The dummies are thereby sorted according to the
     contraction structure of the term, instead of sorting based solely on the
@@ -2924,7 +2932,12 @@ def wicks(e, **kw_args):
     opts.update(kw_args)
 
     # check if we are already normally ordered
-    if isinstance(e, (NO, FermionicOperator)):
+    if isinstance(e, NO):
+        if opts['keep_only_fully_contracted']:
+            return S.Zero
+        else:
+            return e
+    elif isinstance(e, FermionicOperator):
         if opts['keep_only_fully_contracted']:
             return S.Zero
         else:
@@ -3027,7 +3040,7 @@ class PermutationOperator(Expr):
             return expr
 
     def _latex(self, printer):
-        return "P(%s%s)" % tuple(printer._print(i) for i in self.args)
+        return "P(%s%s)" % self.args
 
 
 def simplify_index_permutations(expr, permutation_operators):

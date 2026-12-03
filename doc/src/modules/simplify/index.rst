@@ -3,7 +3,7 @@ Simplify
 ========
 
 .. toctree::
-   :titlesonly:
+   :maxdepth: 2
 
    simplify.rst
    hyperexpand.rst
