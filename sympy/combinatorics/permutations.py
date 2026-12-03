@@ -859,7 +859,11 @@ class Permutation(Basic):
         if not args:  # a
             return _af_new(list(range(size or 0)))
         elif len(args) > 1:  # c
-            return _af_new(Cycle(*args).list(size))
+            cycles = [Cycle(*arg) for arg in args]
+            p = Permutation()
+            for cycle in cycles:
+                p = p * Permutation(cycle)
+            return _af_new(p.array_form, size=size)
         if len(args) == 1:
             a = args[0]
             if isinstance(a, Perm):  # g
@@ -870,24 +874,28 @@ class Permutation(Basic):
                 return _af_new(a.list(size))
             if not is_sequence(a):  # b
                 return _af_new(list(range(a + 1)))
+            if len(a) == 1 and is_sequence(a[0]):
+                a = a[0]
             if has_variety(is_sequence(ai) for ai in a):
-                ok = False
+                # Handle both disjoint and non-disjoint cycles
+                p = Permutation()
+                for cycle in a:
+                    if is_sequence(cycle):
+                        p = p * Permutation(Cycle(*cycle))
+                    else:
+                        p = p * Permutation(Cycle(cycle))
+                return _af_new(p.array_form, size=size)
         else:
             ok = False
         if not ok:
             raise ValueError("Permutation argument must be a list of ints, "
                              "a list of lists, Permutation or Cycle.")
 
-
-        # safe to assume args are valid; this also makes a copy
-        # of the args
-        args = list(args[0])
-
         is_cycle = args and is_sequence(args[0])
         if is_cycle:  # e
-            args = [[int(i) for i in c] for c in args]
+            args = [[int(i) for i in c] if is_sequence(c) else [int(c)] for c in args[0]]
         else:  # d
-            args = [int(i) for i in args]
+            args = [int(i) for i in args[0]]
 
         # if there are n elements present, 0, 1, ..., n-1 should be present
         # unless a cycle notation has been provided. A 0 will be added
