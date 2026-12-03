@@ -1,4 +1,4 @@
-# Find the Roots of a Polynomial Algebraically or Numerically
+# Find the Roots of a Polynomial Algebraically or Numerically 
 
 Use SymPy to find the roots of a univariate polynomial algebraically. For
 example, finding the roots of $ax^2 + bx + c$ for $x$ yields $x =
@@ -20,7 +20,8 @@ Here is an example of finding the roots of a polynomial algebraically:
 >>> from sympy import roots
 >>> from sympy.abc import x, a, b, c
 >>> roots(a*x**2 + b*x + c, x)
-{-b/(2*a) - sqrt(b**2 - 4*a*c)/(2*a): 1, sqrt(b**2 - 4*a*c)/(2*a) - b/(2*a): 1}
+{-b/(2*a) - sqrt(-4*a*c + b**2)/(2*a): 1,
+ -b/(2*a) + sqrt(-4*a*c + b**2)/(2*a): 1}
 ```
 
 This example reproduces the [quadratic
@@ -109,7 +110,10 @@ practice. As a result, you may want to set the {func}`~.solve` parameter
 >>> from sympy.abc import x
 >>> # By default, solve() uses the radical formula, yielding very complex terms
 >>> solve(x**4 - x + 1, x)
-[-sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3))/2 - sqrt(-2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) - 2*(1/16 + sqrt(687)*I/144)**(1/3) - 2/sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3)))/2, sqrt(-2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) - 2*(1/16 + sqrt(687)*I/144)**(1/3) - 2/sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3)))/2 - sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3))/2, sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3))/2 - sqrt(-2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) - 2*(1/16 + sqrt(687)*I/144)**(1/3) + 2/sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3)))/2, sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3))/2 + sqrt(-2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) - 2*(1/16 + sqrt(687)*I/144)**(1/3) + 2/sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3)))/2]
+[-sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3))/2 - sqrt(-2*(1/16 + sqrt(687)*I/144)**(1/3) - 2/sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3)) - 2/(3*(1/16 + sqrt(687)*I/144)**(1/3)))/2,
+ sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3))/2 - sqrt(-2*(1/16 + sqrt(687)*I/144)**(1/3) + 2/sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3)) - 2/(3*(1/16 + sqrt(687)*I/144)**(1/3)))/2,
+ sqrt(-2*(1/16 + sqrt(687)*I/144)**(1/3) - 2/sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3)) - 2/(3*(1/16 + sqrt(687)*I/144)**(1/3)))/2 - sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3))/2,
+ sqrt(-2*(1/16 + sqrt(687)*I/144)**(1/3) + 2/sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3)) - 2/(3*(1/16 + sqrt(687)*I/144)**(1/3)))/2 + sqrt(2/(3*(1/16 + sqrt(687)*I/144)**(1/3)) + 2*(1/16 + sqrt(687)*I/144)**(1/3))/2]
 >>> # If you set quartics=False, solve() uses RootOf()
 >>> solve(x**4 - x + 1, x, quartics=False)
 [CRootOf(x**4 - x + 1, 0),
@@ -178,7 +182,7 @@ x**3 + x**2 - 8*x - 12
 >>> symbolic_expanded
 -a**2*b + a**2*x - 2*a*b*x + 2*a*x**2 - b*x**2 + x**3
 >>> factor(symbolic_expanded)
-(a + x)**2*(x - b)
+(a + x)**2*(-b + x)
 ```
 
 {func}`~.factor` can also factorize a polynomial in a given [polynomial
@@ -196,7 +200,7 @@ example, {func}`~.factor` reveals that $x = a^2$ and $x = -a^3 - a$ are roots:
 >>> p
 -a**5 + a**3*x - a**3 - a**2*x + a*x + x**2
 >>> factor(p)
-(x - a**2)*(a**3 + a + x)
+(-a**2 + x)*(a**3 + a + x)
 ```
 
 ### Exact Numeric Solution With Root Multiplicities
@@ -270,14 +274,14 @@ polynomial may be rather complicated:
 ```py
 >>> rq0, rq1, rq2, rq3 = roots(x**4 + 3*x**2 + 2*x + 1)
 >>> rq0
-sqrt(-7/(6*(-1/8 + sqrt(237)*I/36)**(1/3)) - 2*(-1/8 + sqrt(237)*I/36)**(1/3) + 4/sqrt(7/(6*(-1/8 + sqrt(237)*I/36)**(1/3)) + 2*(-1/8 + sqrt(237)*I/36)**(1/3) - 2) - 4)/2 - sqrt(7/(6*(-1/8 + sqrt(237)*I/36)**(1/3)) + 2*(-1/8 + sqrt(237)*I/36)**(1/3) - 2)/2
+sqrt(-4 - 2*(-1/8 + sqrt(237)*I/36)**(1/3) + 4/sqrt(-2 + 7/(6*(-1/8 + sqrt(237)*I/36)**(1/3)) + 2*(-1/8 + sqrt(237)*I/36)**(1/3)) - 7/(6*(-1/8 + sqrt(237)*I/36)**(1/3)))/2 - sqrt(-2 + 7/(6*(-1/8 + sqrt(237)*I/36)**(1/3)) + 2*(-1/8 + sqrt(237)*I/36)**(1/3))/2
 ```
 
 so you may prefer an approximate numerical solution:
 
 ```py
 >>> rq0.n()
--0.349745826211722 + 0.438990337475312*I
+-0.349745826211722 - 0.438990337475312*I
 ```
 
 {func}`~.nroots` can fail sometimes for polynomials that are numerically ill
@@ -497,13 +501,17 @@ symbolically.
 >>> from sympy import init_printing
 >>> init_printing()
 >>> real_roots(fifth_order)
-        / 5           \
+        / 5           \ 
 [CRootOf\x  - x + 1, 0/]
->>> r = r0, r1, r2, r3, r4 = Poly(fifth_order, x).all_roots(); r
-        / 5           \         / 5           \         / 5           \         / 5           \         / 5           \
-[CRootOf\x  - x + 1, 0/, CRootOf\x  - x + 1, 1/, CRootOf\x  - x + 1, 2/, CRootOf\x  - x + 1, 3/, CRootOf\x  - x + 1, 4/]
+>>> Poly(fifth_order, x).all_roots()
+        / 5           \         / 5           \         / 5           \       
+[CRootOf\x  - x + 1, 0/, CRootOf\x  - x + 1, 1/, CRootOf\x  - x + 1, 2/, CRoot
+<BLANKLINE>
+    / 5           \         / 5           \ 
+Of\x  - x + 1, 3/, CRootOf\x  - x + 1, 4/]
+>>> r0, r1, r2, r3, r4 = Poly(fifth_order, x).all_roots()
 >>> r0
-       / 5           \
+        / 5           \
 CRootOf\x  - x + 1, 0/
 ```
 

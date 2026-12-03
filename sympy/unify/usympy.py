@@ -2,7 +2,6 @@
 
 See sympy.unify for module level docstring
 See sympy.unify.core for algorithmic docstring """
-from __future__ import annotations
 
 from sympy.core import Basic, Add, Mul, Pow
 from sympy.core.operations import AssocOp, LatticeOp

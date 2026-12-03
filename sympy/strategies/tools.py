@@ -1,4 +1,3 @@
-from __future__ import annotations
 from . import rl
 from .core import do_one, exhaust, switch
 from .traverse import top_down

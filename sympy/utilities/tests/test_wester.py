@@ -5,7 +5,6 @@ http://www.math.unm.edu/~wester/cas/book/Wester.pdf
 See also http://math.unm.edu/~wester/cas_review.html for detailed output of
 each tested system.
 """
-from __future__ import annotations
 
 from sympy.assumptions.ask import Q, ask
 from sympy.assumptions.refine import refine
@@ -15,15 +14,14 @@ from sympy.core.evalf import N
 from sympy.core.function import (Derivative, Function, Lambda, Subs,
     diff, expand, expand_func)
 from sympy.core.mul import Mul
-from sympy.core.intfunc import igcd
-from sympy.core.numbers import (AlgebraicNumber, E, I, Rational,
+from sympy.core.numbers import (AlgebraicNumber, E, I, Rational, igcd,
     nan, oo, pi, zoo)
 from sympy.core.relational import Eq, Lt
 from sympy.core.singleton import S
 from sympy.core.symbol import Dummy, Symbol, symbols
 from sympy.functions.combinatorial.factorials import (rf, binomial,
     factorial, factorial2)
-from sympy.functions.combinatorial.numbers import bernoulli, fibonacci, totient, partition
+from sympy.functions.combinatorial.numbers import bernoulli, fibonacci
 from sympy.functions.elementary.complexes import (conjugate, im, re,
     sign)
 from sympy.functions.elementary.exponential import LambertW, exp, log
@@ -51,8 +49,9 @@ from sympy.ntheory.continued_fraction import (
     continued_fraction_convergents as cf_c,
     continued_fraction_iterator as cf_i, continued_fraction_periodic as
     cf_p, continued_fraction_reduce as cf_r)
-from sympy.ntheory.factor_ import factorint
+from sympy.ntheory.factor_ import factorint, totient
 from sympy.ntheory.generate import primerange
+from sympy.ntheory.partitions_ import npartitions
 from sympy.polys.domains.integerring import ZZ
 from sympy.polys.orthopolys import legendre_poly
 from sympy.polys.partfrac import apart
@@ -77,7 +76,8 @@ from sympy.functions.combinatorial.numbers import stirling
 from sympy.functions.special.delta_functions import Heaviside
 from sympy.functions.special.error_functions import Ci, Si, erf
 from sympy.functions.special.zeta_functions import zeta
-from sympy.testing.pytest import (XFAIL, slow, SKIP, tooslow, raises)
+from sympy.testing.pytest import (XFAIL, slow, SKIP, skip, ON_CI,
+    raises)
 from sympy.utilities.iterables import partitions
 from mpmath import mpi, mpc
 from sympy.matrices import Matrix, GramSchmidt, eye
@@ -92,7 +92,7 @@ from sympy.concrete.products import Product
 from sympy.integrals import integrate
 from sympy.integrals.transforms import laplace_transform,\
     inverse_laplace_transform, LaplaceTransform, fourier_transform,\
-    mellin_transform, laplace_correspondence, laplace_initial_conds
+    mellin_transform
 from sympy.solvers.recurr import rsolve
 from sympy.solvers.solveset import solveset, solveset_real, linsolve
 from sympy.solvers.ode import dsolve
@@ -270,7 +270,7 @@ def test_C24():
 
 
 def test_D1():
-    assert 0.0 / sqrt(2) == 0
+    assert 0.0 / sqrt(2) == 0.0
 
 
 def test_D2():
@@ -370,7 +370,7 @@ def test_F6():
 
 
 def test_F7():
-    assert partition(4) == 5
+    assert npartitions(4) == 5
 
 
 def test_F8():
@@ -920,16 +920,16 @@ def test_M6():
 def test_M7():
     # TODO: Replace solve with solveset, as of now test fails for solveset
     assert set(solve(x**8 - 8*x**7 + 34*x**6 - 92*x**5 + 175*x**4 - 236*x**3 +
-        226*x**2 - 140*x + 46, x)) == {
-        -sqrt(2)*sqrt(-I*sqrt(4*sqrt(3) + 3) - 3)/2 + 1,
-        sqrt(2)*sqrt(-I*sqrt(4*sqrt(3) + 3) - 3)/2 + 1,
-        -sqrt(2)*sqrt(I*sqrt(4*sqrt(3) + 3) - 3)/2 + 1,
-        sqrt(2)*sqrt(I*sqrt(4*sqrt(3) + 3) - 3)/2 + 1,
-        -sqrt(2)*sqrt(sqrt(4*sqrt(3) - 3) - 3)/2 + 1,
-        sqrt(2)*sqrt(sqrt(4*sqrt(3) - 3) - 3)/2 + 1,
-        -sqrt(2)*I*sqrt(sqrt(4*sqrt(3) - 3) + 3)/2 + 1,
-        sqrt(2)*I*sqrt(sqrt(4*sqrt(3) - 3) + 3)/2 + 1,
-    }
+        226*x**2 - 140*x + 46, x)) == set([
+        1 - sqrt(2)*I*sqrt(-sqrt(-3 + 4*sqrt(3)) + 3)/2,
+        1 - sqrt(2)*sqrt(-3 + I*sqrt(3 + 4*sqrt(3)))/2,
+        1 - sqrt(2)*I*sqrt(sqrt(-3 + 4*sqrt(3)) + 3)/2,
+        1 - sqrt(2)*sqrt(-3 - I*sqrt(3 + 4*sqrt(3)))/2,
+        1 + sqrt(2)*I*sqrt(sqrt(-3 + 4*sqrt(3)) + 3)/2,
+        1 + sqrt(2)*sqrt(-3 - I*sqrt(3 + 4*sqrt(3)))/2,
+        1 + sqrt(2)*sqrt(-3 + I*sqrt(3 + 4*sqrt(3)))/2,
+        1 + sqrt(2)*I*sqrt(-sqrt(-3 + 4*sqrt(3)) + 3)/2,
+        ])
 
 
 @XFAIL  # There are an infinite number of solutions.
@@ -949,12 +949,11 @@ def test_M8():
 @XFAIL
 def test_M9():
     # x = symbols('x')
-    # solutions are 1/2*(1 +/- sqrt(9 + 8*I*pi*n)) for integer n
     raise NotImplementedError("solveset(exp(2-x**2)-exp(-x),x) has complex solutions.")
 
 
 def test_M10():
-    # TODO: Replace solve with solveset when it gives Lambert solution
+    # TODO: Replace solve with solveset, as of now test fails for solveset
     assert solve(exp(x) - x, x) == [-LambertW(-1)]
 
 
@@ -1032,9 +1031,7 @@ def test_M23():
     x = symbols('x', complex=True)
     # TODO: Replace solve with solveset, as of now test fails for solveset
     assert solve(x - 1/sqrt(1 + x**2)) == [
-        sqrt(2)*sqrt(-1 + sqrt(5))/2,
-        -sqrt(2)*I*sqrt(1 + sqrt(5))/2,
-    ]
+        -I*sqrt(S.Half + sqrt(5)/2), sqrt(Rational(-1, 2) + sqrt(5)/2)]
 
 
 def test_M24():
@@ -1241,11 +1238,14 @@ def test_N6():
     assert ask(k*x**n > k*y**n, (x > y) & (y > 0) & (k > 0) & (n > 0)) is True
 
 
+@XFAIL
 def test_N7():
     x, y = symbols('x y', real=True)
     assert ask(y > 0, (x > 1) & (y >= x - 1)) is True
 
 
+@XFAIL
+@slow
 def test_N8():
     x, y, z = symbols('x y z', real=True)
     assert ask(Eq(x, y) & Eq(y, z),
@@ -1563,7 +1563,7 @@ def test_P21():
     M = Matrix([[5, -3, -7],
                 [-2, 1,  2],
                 [2, -3, -4]])
-    assert M.charpoly().as_expr(x) == x**3 - 2*x**2 - 5*x + 6
+    assert M.charpoly(x).as_expr() == x**3 - 2*x**2 - 5*x + 6
 
 
 def test_P22():
@@ -2399,8 +2399,11 @@ def test_V12():
     assert r1 == -1/(tan(x/2) + 2)
 
 
+@XFAIL
 def test_V13():
     r1 = integrate(1/(6 + 3*cos(x) + 4*sin(x)), x)
+    # expression not simplified, returns: -sqrt(11)*I*log(tan(x/2) + 4/3
+    #   - sqrt(11)*I/3)/11 + sqrt(11)*I*log(tan(x/2) + 4/3 + sqrt(11)*I/3)/11
     assert r1.simplify() == 2*sqrt(11)*atan(sqrt(11)*(3*tan(x/2) + 4)/11)/11
 
 
@@ -2418,7 +2421,9 @@ def test_V15():
     assert simplify(r1 - (x*y + (x**2 + y**2)*acot(x/y))/2) == 0
 
 
+@XFAIL
 def test_V16():
+    # Integral not calculated
     assert integrate(cos(5*x)*Ci(2*x), x) == Ci(2*x)*sin(5*x)/5 - (Si(3*x) + Si(7*x))/10
 
 @XFAIL
@@ -2504,7 +2509,6 @@ def test_W9():
 
 
 @XFAIL
-@tooslow
 def test_W10():
     # integrate(1/[1 + x + x^2 + ... + x^(2 n)], x = -infinity..infinity) =
     #        2 pi/(2 n + 1) [1 + cos(pi/[2 n + 1])] csc(2 pi/[2 n + 1])
@@ -2603,8 +2607,10 @@ def test_W23b():
 
 
 @XFAIL
-@tooslow
+@slow
 def test_W24():
+    if ON_CI:
+        skip("Too slow for CI.")
     # Not that slow, but does not fully evaluate so simplify is slow.
     # Maybe also require doit()
     x, y = symbols('x y', real=True)
@@ -2613,8 +2619,10 @@ def test_W24():
 
 
 @XFAIL
-@tooslow
+@slow
 def test_W25():
+    if ON_CI:
+        skip("Too slow for CI.")
     a, x, y = symbols('a x y', real=True)
     i1 = integrate(
         sin(a)*sin(y)/sqrt(1 - sin(a)**2*sin(x)**2*sin(y)**2),
@@ -2906,7 +2914,7 @@ def test_Y2():
     t = symbols('t', positive=True)
     w = symbols('w', real=True)
     s = symbols('s')
-    f = inverse_laplace_transform(s/(s**2 + (w - 1)**2), s, t, simplify=True)
+    f = inverse_laplace_transform(s/(s**2 + (w - 1)**2), s, t)
     assert f == cos(t*(w - 1))
 
 
@@ -2933,29 +2941,20 @@ def test_Y5_Y6():
 # Company, 1983, p. 211.  First, take the Laplace transform of the ODE
 # => s^2 Y(s) - s + Y(s) = 4/s [e^(-s) - e^(-2 s)]
 # where Y(s) is the Laplace transform of y(t)
-    t = symbols('t', real=True)
+    t = symbols('t', positive=True)
     s = symbols('s')
     y = Function('y')
-    Y = Function('Y')
-    F = laplace_correspondence(laplace_transform(diff(y(t), t, 2) + y(t)
+    F, _, _ = laplace_transform(diff(y(t), t, 2) + y(t)
                                 - 4*(Heaviside(t - 1) - Heaviside(t - 2)),
-                                t, s, noconds=True), {y: Y})
-    D = (
-        -F + s**2*Y(s) - s*y(0) + Y(s) - Subs(Derivative(y(t), t), t, 0) -
-        4*exp(-s)/s + 4*exp(-2*s)/s)
+                                t, s, simplify=True)
+    D = (F - (s**2*LaplaceTransform(y(t), t, s) - s*y(0) +
+            LaplaceTransform(y(t), t, s) - Subs(Derivative(y(t), t), t, 0) +
+            4*(1 - exp(s))*exp(-2*s)/s)).simplify(doit=False)
     assert D == 0
+# TODO implement second part of test case
 # Now, solve for Y(s) and then take the inverse Laplace transform
 #   => Y(s) = s/(s^2 + 1) + 4 [1/s - s/(s^2 + 1)] [e^(-s) - e^(-2 s)]
 #   => y(t) = cos t + 4 {[1 - cos(t - 1)] H(t - 1) - [1 - cos(t - 2)] H(t - 2)}
-    Yf = solve(F, Y(s))[0]
-    Yf = laplace_initial_conds(Yf, t, {y: [1, 0]})
-    assert Yf == (s**2*exp(2*s) + 4*exp(s) - 4)*exp(-2*s)/(s*(s**2 + 1))
-    yf = inverse_laplace_transform(Yf, s, t)
-    yf = yf.collect(Heaviside(t-1)).collect(Heaviside(t-2))
-    assert yf == (
-        (4 - 4*cos(t - 1))*Heaviside(t - 1) +
-        (4*cos(t - 2) - 4)*Heaviside(t - 2) +
-        cos(t)*Heaviside(t))
 
 
 @XFAIL

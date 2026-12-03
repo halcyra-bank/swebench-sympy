@@ -63,7 +63,7 @@ tree:
 
 .. note::
 
-   The above diagram was made using `Graphviz <https://www.graphviz.org/>`_ and
+   The above diagram was made using `Graphviz <http://www.graphviz.org/>`_ and
    the :py:meth:`dotprint <sympy.printing.dot.dotprint>` function.
 
 First, let's look at the leaves of this tree.  Symbols are instances of the
@@ -127,7 +127,8 @@ broad.  Here is a more complicated example
 
     >>> expr = sin(x*y)/2 - x**2 + 1/y
     >>> srepr(expr)
-    "Add(Pow(Symbol('y'), Integer(-1)), Mul(Rational(1, 2), sin(Mul(Symbol('x'), Symbol('y')))), Mul(Integer(-1), Pow(Symbol('x'), Integer(2))))"
+    "Add(Mul(Integer(-1), Pow(Symbol('x'), Integer(2))), Mul(Rational(1, 2),
+    sin(Mul(Symbol('x'), Symbol('y')))), Pow(Symbol('y'), Integer(-1)))"
 
 Here is a diagram
 
@@ -276,7 +277,7 @@ tutorial.  For example
      >>> 1 + x
      x + 1
 
-This is because in SymPy, the arguments of the commutative operations ``Add`` and
+This because in SymPy, the arguments of the commutative operations ``Add`` and
 ``Mul`` are stored in an arbitrary (but consistent!) order, which is
 independent of the order inputted (if you're worried about noncommutative
 multiplication, don't be.  In SymPy, you can create noncommutative Symbols
@@ -498,7 +499,7 @@ usages of the expression:
     >>> expr + x
     3*x
 
-That's why the class ``UnevaluatedExpr`` comes in handy.
+That's why the class ``UnevaluatedExpr`` comes handy.
 ``UnevaluatedExpr`` is a method provided by SymPy which lets the user keep
 an expression unevaluated. By *unevaluated* it is meant that the value
 inside of it will not interact with the expressions outside of it to give

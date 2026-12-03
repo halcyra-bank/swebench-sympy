@@ -1,6 +1,6 @@
-======
-Optics
-======
+==============
+Optics Module
+==============
 
 .. topic:: Abstract
 

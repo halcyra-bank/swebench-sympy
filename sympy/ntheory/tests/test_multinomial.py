@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.ntheory.multinomial import (binomial_coefficients, binomial_coefficients_list, multinomial_coefficients)
 from sympy.ntheory.multinomial import multinomial_coefficients_iterator
 

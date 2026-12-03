@@ -1,26 +1,23 @@
 """Implementation of :class:`ExpressionDomain` class. """
-from __future__ import annotations
 
 
 from sympy.core import sympify, SympifyError
-from sympy.polys.domains.domainelement import DomainElement
 from sympy.polys.domains.characteristiczero import CharacteristicZero
 from sympy.polys.domains.field import Field
 from sympy.polys.domains.simpledomain import SimpleDomain
-from sympy.polys.domains.conjugatedomain import ConjugateDomain
 from sympy.polys.polyutils import PicklableWithSlots
 from sympy.utilities import public
 
-eflags = {"deep": False, "mul": True, "power_exp": False, "power_base": False,
-              "basic": False, "multinomial": False, "log": False}
+eflags = dict(deep=False, mul=True, power_exp=False, power_base=False,
+              basic=False, multinomial=False, log=False)
 
 @public
-class ExpressionDomain(Field["ExpressionDomain.Expression"], CharacteristicZero, SimpleDomain, ConjugateDomain):
+class ExpressionDomain(Field, CharacteristicZero, SimpleDomain):
     """A class for arbitrary expressions. """
 
     is_SymbolicDomain = is_EX = True
 
-    class Expression(DomainElement, PicklableWithSlots):
+    class Expression(PicklableWithSlots):
         """An arbitrary expression. """
 
         __slots__ = ('ex',)
@@ -40,9 +37,6 @@ class ExpressionDomain(Field["ExpressionDomain.Expression"], CharacteristicZero,
         def __hash__(self):
             return hash((self.__class__.__name__, self.ex))
 
-        def parent(self):
-            return EX
-
         def as_expr(f):
             return f.ex
 
@@ -58,9 +52,6 @@ class ExpressionDomain(Field["ExpressionDomain.Expression"], CharacteristicZero,
         def __abs__(f):
             return f.__class__(abs(f.ex))
 
-        def __pos__(f):
-            return f
-
         def __neg__(f):
             return f.__class__(-f.ex)
 
@@ -69,9 +60,6 @@ class ExpressionDomain(Field["ExpressionDomain.Expression"], CharacteristicZero,
                 return f.__class__(g)
             except SympifyError:
                 return None
-
-        def __lt__(f, g):
-            return f.ex.sort_key() < g.ex.sort_key()
 
         def __add__(f, g):
             g = f._to_ex(g)
@@ -168,15 +156,6 @@ class ExpressionDomain(Field["ExpressionDomain.Expression"], CharacteristicZero,
     def __init__(self):
         pass
 
-    def __eq__(self, other):
-        if isinstance(other, ExpressionDomain):
-            return True
-        else:
-            return NotImplemented
-
-    def __hash__(self):
-        return hash("EX")
-
     def to_sympy(self, a):
         """Convert ``a`` to a SymPy object. """
         return a.as_expr()
@@ -217,16 +196,8 @@ class ExpressionDomain(Field["ExpressionDomain.Expression"], CharacteristicZero,
         """Convert a ``GaussianRational`` object to ``dtype``. """
         return K1(K0.to_sympy(a))
 
-    def from_AlgebraicField(K1, a, K0):
-        """Convert an ``ANP`` object to ``dtype``. """
-        return K1(K0.to_sympy(a))
-
     def from_RealField(K1, a, K0):
         """Convert a mpmath ``mpf`` object to ``dtype``. """
-        return K1(K0.to_sympy(a))
-
-    def from_ComplexField(K1, a, K0):
-        """Convert a mpmath ``mpc`` object to ``dtype``. """
         return K1(K0.to_sympy(a))
 
     def from_PolynomialRing(K1, a, K0):
@@ -278,10 +249,6 @@ class ExpressionDomain(Field["ExpressionDomain.Expression"], CharacteristicZero,
 
     def lcm(self, a, b):
         return a.lcm(b)
-
-    def conjugate(self, a):
-        """Returns the complex conjugate of ``a``."""
-        return self.dtype(a.ex.conjugate())
 
 
 EX = ExpressionDomain()

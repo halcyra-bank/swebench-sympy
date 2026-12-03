@@ -1,5 +1,4 @@
 """Tests on algebraic numbers. """
-from __future__ import annotations
 
 from sympy.core.containers import Tuple
 from sympy.core.numbers import (AlgebraicNumber, I, Rational)
@@ -132,7 +131,7 @@ def test_AlgebraicNumber():
 
     p = a.as_poly()
 
-    assert p.as_poly(x) == Poly(2*x + 3, domain='QQ')
+    assert p == Poly(2*p.gen + 3)
 
     assert a.as_poly(x) == Poly(2*x + 3, domain='QQ')
     assert b.as_poly() == Poly(2*y + 3, domain='QQ')

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 __all__ = ["Options"]
 
-from sympy.core.basic import Basic
-from sympy.core.sympify import sympify
+from sympy.core import Basic, sympify
 from sympy.polys.polyerrors import GeneratorsError, OptionError, FlagError
 from sympy.utilities import numbered_symbols, topological_sort, public
 from sympy.utilities.iterables import has_dups, is_sequence
@@ -13,10 +12,6 @@ from sympy.utilities.iterables import has_dups, is_sequence
 import sympy.polys
 
 import re
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
 
 class Option:
     """Base class for all kinds of options. """
@@ -128,9 +123,6 @@ class Options(dict):
     __order__ = None
     __options__: dict[str, type[Option]] = {}
 
-    gens: tuple[Expr, ...]
-    domain: sympy.polys.domains.Domain
-
     def __init__(self, gens, args, flags=None, strict=False):
         dict.__init__(self)
 
@@ -160,7 +152,7 @@ class Options(dict):
 
         preprocess_options(args)
 
-        for key in dict(defaults):
+        for key, value in dict(defaults).items():
             if key in self:
                 del defaults[key]
             else:
@@ -196,9 +188,11 @@ class Options(dict):
             for name, option in cls.__options__.items():
                 vertices.append(name)
 
-                edges.update((_name, name) for _name in option.after)
+                for _name in option.after:
+                    edges.add((_name, name))
 
-                edges.update((name, _name) for _name in option.before)
+                for _name in option.before:
+                    edges.add((name, _name))
 
             try:
                 cls.__order__ = topological_sort((vertices, list(edges)))
@@ -320,7 +314,7 @@ class Wrt(Option, metaclass=OptionType):
                 raise OptionError('Bad input: missing parameter.')
             if not wrt:
                 return []
-            return list(cls._re_split.split(wrt))
+            return [ gen for gen in cls._re_split.split(wrt) ]
         elif hasattr(wrt, '__getitem__'):
             return list(map(str, wrt))
         else:
@@ -415,7 +409,7 @@ class Domain(Option, metaclass=OptionType):
     _re_algebraic = re.compile(r"^(Q|QQ)\<(.+)\>$")
 
     @classmethod
-    def preprocess(cls, domain) -> sympy.polys.domains.Domain:
+    def preprocess(cls, domain):
         if isinstance(domain, sympy.polys.domains.Domain):
             return domain
         elif hasattr(domain, 'to_domain'):
@@ -559,9 +553,14 @@ class Extension(Option, metaclass=OptionType):
         elif extension == 0:
             raise OptionError("'False' is an invalid argument for 'extension'")
         else:
-            extension = set(extension) if hasattr(extension, '__iter__') else {extension}
-            if not extension:
-                raise OptionError("An empty iterable is an invalid argument for 'extension'")
+            if not hasattr(extension, '__iter__'):
+                extension = {extension}
+            else:
+                if not extension:
+                    extension = None
+                else:
+                    extension = set(extension)
+
             return extension
 
     @classmethod

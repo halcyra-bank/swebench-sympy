@@ -20,7 +20,6 @@ found on
 [GitHub](https://github.com/sympy/sympy/network/dependents?dependent_type=PACKAGE)
 or [libraries.io](https://libraries.io/pypi/sympy/dependents).
 
-(hard-dependencies)=
 ## Hard Dependencies
 
 SymPy only has one hard dependency, which is required for it to work: mpmath.
@@ -48,7 +47,6 @@ SymPy only has one hard dependency, which is required for it to work: mpmath.
   install SymPy, e.g., if you are developing directly on SymPy in the git
   repository.
 
-(optional-dependencies)=
 ## Optional Dependencies
 
 These dependencies are not required to use SymPy. The vast majority of SymPy
@@ -65,9 +63,26 @@ are working on a part of SymPy that uses them.
 
 ### Recommended Optional Dependencies
 
-These optional dependencies are recommended for improved SymPy performance.
+These dependencies are not required for SymPy to function, but it is
+recommended that all users install them if they can, as they will improve the
+general performance of SymPy.
 
-- **gmpy2**: [gmpy2](https://gmpy2.readthedocs.io/en/latest/) provides faster large-integer arithmetic using the [GMP library](https://gmplib.org/). SymPy uses it automatically when installed, particularly in its [polynomial routines](polys-docs), which support integration, simplification, matrices, and other operations. See {ref}`polys-domainsref` for details. It remains optional because GMP is a non-Python library with a non-BSD license. We encourage all users who can install `gmpy2` to do so for a better SymPy experience.
+- **gmpy2**: [gmpy2](https://gmpy2.readthedocs.io/en/latest/intro.html) is a
+  Python wrapper for the [GMP multiple-precision
+  library](https://gmplib.org/). It provides large integers that are faster
+  than the built-in Python `int`. When gmpy2 is installed, it is used
+  automatically by certain core functions that operate on integers, such as
+  the [polys](polys-docs). See {ref}`polys-domainsref` for more details. SymPy
+  uses `gmpy2` automatically when it is installed. No further action is
+  required to enable it.
+
+  The polys themselves are used by many parts of SymPy, such as the
+  integration algorithms, simplification algorithms like `collect()` and
+  `factor()`, the matrices, and some parts of the core. Thus, installing
+  `gmpy2` can speed up many parts of SymPy. It is not a required dependency of
+  SymPy because it makes use of a non-Python library (GMP), which is also
+  non-BSD licensed. However, we recommended all users who are able to to
+  install `gmpy2` to get a better SymPy experience.
 
 ### Interactive Use
 
@@ -94,27 +109,24 @@ images rendered with LaTeX. `preview()` can either save the image to a file or
 show it with a viewer.
 
 (dependencies-latex)=
-- **LaTeX**: A $\mathrm{\LaTeX}$ distributions such as [TeXLive](https://tug.org/texlive/) or
+- **LaTeX**: A $\LaTeX$ distributions such as [TeXLive](https://tug.org/texlive/) or
 [MiKTeX](https://miktex.org/) is required for {func}`~.preview` to function.
 
 ### Parsing
 
 Several functions in the {mod}`sympy.parsing` submodule require external
 dependencies to function. Note that not all parsers require external modules
-at this time. The Python ({func}`~.parse_expr`), Mathematica
+at this time. The Python ({func}`~.parse_expr`), Mathematca
 ({func}`~.parse_mathematica`), and Maxima ({func}`~.parse_maxima`) parsers do not
 require any external dependencies.
 
-- **antlr-python-runtime**: [ANTLR](https://www.antlr.org/) can be used for the
-  {func}`LaTeX parser <sympy.parsing.latex.parse_latex>`, and is used in the
-  [Autolev](autolev_parser) parsers. They both require the ANTLR Python
+- **antlr-python-runtime**: [Antlr](https://www.antlr.org/) is used for the
+  {func}`LaTeX parser <sympy.parsing.latex.parse_latex>` and
+  [Autolev](autolev_parser) parsers. They both require the Antlr Python
   runtime to be installed. The package for this is called
-  `antlr-python-runtime` with conda and `antlr4-python3-runtime` with pip.
-  Also be aware that the version of the ANTLR Python runtime must match the
+  `antlr-python-runtime` with conda and `antlr4-python3-runtime` with pip).
+  Also be aware that the version of the Antlr Python runtime must match the
   version that was used to compile the LaTeX and Autolev parsers (4.10).
-
-- **lark**: [Lark](https://lark-parser.readthedocs.io/en/stable/) can be used
-  as an alternative backend for the {func}`LaTeX parser <sympy.parsing.latex.parse_latex>`.
 
 - **Clang Python Bindings**: The C parser (`sympy.parsing.c.parse_c`) requires
   the Clang Python bindings. The package for this is called `python-clang`
@@ -136,7 +148,7 @@ solvers if they are installed. Note that `satisfiable()` is also used by
 
 - **pysat**: [Pysat](https://pysathq.github.io/) is a library which wraps many
   SAT solvers. It can also be used as a backend to `satisfiable()`. Presently,
-  only [Minisat](https://github.com/niklasso/minisat) is implemented, using
+  only [Minisat](http://minisat.se/MiniSat.html) is implemented, using
   `satisfiable(algorithm=minisat22')`.
 
 ### Plotting
@@ -151,7 +163,7 @@ Matplotlib.
   [text plots](textplot).
 
 - **pyglet**: SymPy has a submodule {mod}`sympy.plotting.pygletplot` that can
-  be used to interface with the [pyglet](https://pyglet.org/) module to do 2D
+  be used to interface with the [pyglet](http://pyglet.org/) module to do 2D
   and 3D plotting.
 
 (dependencies-lambdify)=
@@ -243,6 +255,11 @@ Most code printers generate Python strings, and therefore do not require the
 given library or language compiler as a dependency. However, a few code
 printers generate Python functions instead of strings:
 
+- **Aesara**: The {mod}`sympy.printing.aesaracode` module contains functions
+  to convert SymPy expressions into a functions using the
+  [Aeseara](https://aesara.readthedocs.io/en/latest) (previously Theano)
+  library. The Aesara code generation functions return Aesara graph objects.
+
 - **llvmlite**: The `sympy.printing.llvmjitcode` module supports generating LLVM Jit
   from a SymPy expression. The functions make use of
   [llvmlite](https://llvmlite.readthedocs.io/en/latest/), a Python wrapper
@@ -285,7 +302,7 @@ is required to use the sampling functionality of `sympy.stats`.
   random module](https://numpy.org/doc/stable/reference/random/index.html).
 
 - **pymc**: `sample(library='pymc')` uses
-  [PyMC](https://www.pymc.io/) to do sampling.
+  [PyMC](https://pymc.io/) to do sampling.
 
 ### Optional SymEngine Backend
 
@@ -297,7 +314,7 @@ is required to use the sampling functionality of `sympy.stats`.
   environment variable.
 
   Presently, the SymEngine backend is only used by the
-  [sympy.physics.mechanics](physics_mechanics) and
+  [sympy.physics.mechanics](classical_mechanics) and
   [sympy.liealgebras](lie-algebras) modules, although you can also interface
   with SymPy's SymEngine backend directly by importing things from
   `sympy.core.backend`:
@@ -333,7 +350,8 @@ beyond Python and mpmath.
 
 - **git**: The [SymPy source code](https://github.com/sympy/sympy) uses the
   [git](https://git-scm.com/) version control system. See the [installation
-  guide](installation-git) and the [contributor guide](devsetup)
+  guide](installation-git) and [development
+  workflow](https://github.com/sympy/sympy/wiki/Development-workflow#set-up-git)
   for instructions on how to get the development version of SymPy from git.
 
 ### Running the Tests
@@ -345,9 +363,9 @@ either by using the `sympy.testing.pytest.skip()` function or by setting `skip
 = True` to skip the entire test file. Optional modules in tests and SymPy
 library code should be imported with `import_module()`.
 
-- **pytest**: [Pytest](https://docs.pytest.org/en/latest/) is not a required dependency
+- **pytest**: [Pytest](https://docs.pytest.org/) is not a required dependency
   for the SymPy test suite. SymPy has its own test runner, which can be
-  accessed by running `python bin/test` script in the SymPy source directory or the
+  accessed via the `bin/test` script in the SymPy source directory or the
   {func}`~.test` function.
 
   However, if you prefer to use pytest, you can use it to run the tests
@@ -360,18 +378,15 @@ library code should be imported with `import_module()`.
   Some tests in `sympy.utilities.tests.test_pickling.py` depend on cloudpickle
   to run. It is not otherwise required for any SymPy function.
 
-- **hypothesis**: [Hypothesis](https://github.com/HypothesisWorks/hypothesis/tree/master)
-  is a required dependency for the SymPy test suit.
-
 ### Building the Documentation
 
 Building the documentation requires several additional dependencies. [This
-page](build-the-documentation) outlines these dependencies and how to install
-them. It is only necessary to install these dependencies if you are
-contributing documentation to SymPy and want to check that the HTML or PDF
-documentation renders correctly. If you only want to view the documentation
-for the development version of SymPy, development builds of the docs are
-hosted online at https://docs.sympy.org/dev/index.html.
+page](build-docs) outlines these dependencies and how to install them. It is
+only necessary to install these dependencies if you are contributing
+documentation to SymPy and want to check that the HTML or PDF documentation
+renders correctly. If you only want to view the documentation for the
+development version of SymPy, development builds of the docs are hosted online
+at https://docs.sympy.org/dev/index.html.
 
 ### Running the Benchmarks
 

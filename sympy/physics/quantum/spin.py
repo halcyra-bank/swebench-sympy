@@ -1,11 +1,9 @@
-"""Quantum mechanical angular momentum."""
-from __future__ import annotations
+"""Quantum mechanical angular momemtum."""
 
 from sympy.concrete.summations import Sum
 from sympy.core.add import Add
 from sympy.core.containers import Tuple
 from sympy.core.expr import Expr
-from sympy.core.numbers import int_valued
 from sympy.core.mul import Mul
 from sympy.core.numbers import (I, Integer, Rational, pi)
 from sympy.core.singleton import S
@@ -1218,7 +1216,7 @@ class JzKet(SpinState, Ket):
     Note: that the resulting eigenstates are JxKet's
 
         >>> JzKet(1,1).rewrite("Jx")
-        -sqrt(2)*|1,0>/2 + |1,-1>/2 + |1,1>/2
+        |1,-1>/2 - sqrt(2)*|1,0>/2 + |1,1>/2
 
     Get the vector representation of a state in terms of the basis elements
     of the Jx operator:
@@ -1248,15 +1246,15 @@ class JzKet(SpinState, Ket):
         >>> from sympy.physics.quantum.tensorproduct import TensorProduct
         >>> j1,m1,j2,m2 = symbols('j1 m1 j2 m2')
         >>> TensorProduct(JzKet(1,0), JzKet(1,1))
-        |1,0>|1,1>
+        |1,0>x|1,1>
         >>> TensorProduct(JzKet(j1,m1), JzKet(j2,m2))
-        |j1,m1>|j2,m2>
+        |j1,m1>x|j2,m2>
 
     A TensorProduct can be rewritten, in which case the eigenstates that make
     up the tensor product is rewritten to the new basis:
 
         >>> TensorProduct(JzKet(1,1),JxKet(1,1)).rewrite('Jz')
-        sqrt(2)*|1,1>|1,0>/2 + |1,1>|1,-1>/2 + |1,1>|1,1>/2
+        |1,1>x|1,-1>/2 + sqrt(2)*|1,1>x|1,0>/2 + |1,1>x|1,1>/2
 
     The represent method for TensorProduct's gives the vector representation of
     the state. Note that the state in the product basis is the equivalent of the
@@ -1414,7 +1412,7 @@ class CoupledSpinState(SpinState):
                 if abs(j1 - j2) > j3:
                     raise ValueError("All couplings must have |j1+j2| <= j3, "
                         "in coupling number %d got j1,j2,j3: %d,%d,%d" % (n + 1, j1, j2, j3))
-                if int_valued(j1 + j2):
+                if int(j1 + j2) == j1 + j2:
                     pass
             jvals[min(n1 + n2) - 1] = j3
         if len(jcoupling) > 0 and jcoupling[-1][2] != j:
@@ -1720,13 +1718,13 @@ class JzKetCoupled(CoupledSpinState, Ket):
     Note: that the resulting eigenstates are JxKetCoupled
 
         >>> JzKetCoupled(1,1,(1,1)).rewrite("Jx")
-        -sqrt(2)*|1,0,j1=1,j2=1>/2 + |1,-1,j1=1,j2=1>/2 + |1,1,j1=1,j2=1>/2
+        |1,-1,j1=1,j2=1>/2 - sqrt(2)*|1,0,j1=1,j2=1>/2 + |1,1,j1=1,j2=1>/2
 
     The rewrite method can be used to convert a coupled state to an uncoupled
     state. This is done by passing coupled=False to the rewrite function:
 
         >>> JzKetCoupled(1, 0, (1, 1)).rewrite('Jz', coupled=False)
-        sqrt(2)*|1,1>|1,-1>/2 - sqrt(2)*|1,-1>|1,1>/2
+        -sqrt(2)*|1,-1>x|1,1>/2 + sqrt(2)*|1,1>x|1,-1>/2
 
     Get the vector representation of a state in terms of the basis elements
     of the Jx operator:
@@ -1831,20 +1829,20 @@ def couple(expr, jcoupling_list=None):
         >>> from sympy.physics.quantum.spin import JzKet, couple
         >>> from sympy.physics.quantum.tensorproduct import TensorProduct
         >>> couple(TensorProduct(JzKet(1,0), JzKet(1,1)))
-        sqrt(2)*|2,1,j1=1,j2=1>/2 - sqrt(2)*|1,1,j1=1,j2=1>/2
+        -sqrt(2)*|1,1,j1=1,j2=1>/2 + sqrt(2)*|2,1,j1=1,j2=1>/2
 
 
     Numerical coupling of three spaces using the default coupling method, i.e.
     first and second spaces couple, then this couples to the third space:
 
         >>> couple(TensorProduct(JzKet(1,1), JzKet(1,1), JzKet(1,0)))
-        sqrt(3)*|3,2,j1=1,j2=1,j3=1,j(1,2)=2>/3 + sqrt(6)*|2,2,j1=1,j2=1,j3=1,j(1,2)=2>/3
+        sqrt(6)*|2,2,j1=1,j2=1,j3=1,j(1,2)=2>/3 + sqrt(3)*|3,2,j1=1,j2=1,j3=1,j(1,2)=2>/3
 
     Perform this same coupling, but we define the coupling to first couple
     the first and third spaces:
 
         >>> couple(TensorProduct(JzKet(1,1), JzKet(1,1), JzKet(1,0)), ((1,3),(1,2)) )
-        sqrt(2)*|2,2,j1=1,j2=1,j3=1,j(1,3)=1>/2 + sqrt(3)*|3,2,j1=1,j2=1,j3=1,j(1,3)=2>/3 - sqrt(6)*|2,2,j1=1,j2=1,j3=1,j(1,3)=2>/6
+        sqrt(2)*|2,2,j1=1,j2=1,j3=1,j(1,3)=1>/2 - sqrt(6)*|2,2,j1=1,j2=1,j3=1,j(1,3)=2>/6 + sqrt(3)*|3,2,j1=1,j2=1,j3=1,j(1,3)=2>/3
 
     Couple a tensor product of symbolic states:
 
@@ -2016,35 +2014,35 @@ def uncouple(expr, jn=None, jcoupling_list=None):
         >>> from sympy.physics.quantum.spin import JzKetCoupled, uncouple
         >>> from sympy import S
         >>> uncouple(JzKetCoupled(1, 0, (S(1)/2, S(1)/2)))
-        sqrt(2)*|1/2,-1/2>|1/2,1/2>/2 + sqrt(2)*|1/2,1/2>|1/2,-1/2>/2
+        sqrt(2)*|1/2,-1/2>x|1/2,1/2>/2 + sqrt(2)*|1/2,1/2>x|1/2,-1/2>/2
 
     Perform the same calculation using a SpinState state:
 
         >>> from sympy.physics.quantum.spin import JzKet
         >>> uncouple(JzKet(1, 0), (S(1)/2, S(1)/2))
-        sqrt(2)*|1/2,-1/2>|1/2,1/2>/2 + sqrt(2)*|1/2,1/2>|1/2,-1/2>/2
+        sqrt(2)*|1/2,-1/2>x|1/2,1/2>/2 + sqrt(2)*|1/2,1/2>x|1/2,-1/2>/2
 
     Uncouple a numerical state of three coupled spaces using a CoupledSpinState state:
 
         >>> uncouple(JzKetCoupled(1, 1, (1, 1, 1), ((1,3,1),(1,2,1)) ))
-        |1,-1>|1,1>|1,1>/2 - |1,0>|1,0>|1,1>/2 + |1,1>|1,0>|1,0>/2 - |1,1>|1,1>|1,-1>/2
+        |1,-1>x|1,1>x|1,1>/2 - |1,0>x|1,0>x|1,1>/2 + |1,1>x|1,0>x|1,0>/2 - |1,1>x|1,1>x|1,-1>/2
 
     Perform the same calculation using a SpinState state:
 
         >>> uncouple(JzKet(1, 1), (1, 1, 1), ((1,3,1),(1,2,1)) )
-        |1,-1>|1,1>|1,1>/2 - |1,0>|1,0>|1,1>/2 + |1,1>|1,0>|1,0>/2 - |1,1>|1,1>|1,-1>/2
+        |1,-1>x|1,1>x|1,1>/2 - |1,0>x|1,0>x|1,1>/2 + |1,1>x|1,0>x|1,0>/2 - |1,1>x|1,1>x|1,-1>/2
 
     Uncouple a symbolic state using a CoupledSpinState state:
 
         >>> from sympy import symbols
         >>> j,m,j1,j2 = symbols('j m j1 j2')
         >>> uncouple(JzKetCoupled(j, m, (j1, j2)))
-        Sum(CG(j1, m1, j2, m2, j, m)*|j1,m1>|j2,m2>, (m1, -j1, j1), (m2, -j2, j2))
+        Sum(CG(j1, m1, j2, m2, j, m)*|j1,m1>x|j2,m2>, (m1, -j1, j1), (m2, -j2, j2))
 
     Perform the same calculation using a SpinState state
 
         >>> uncouple(JzKet(j, m), (j1, j2))
-        Sum(CG(j1, m1, j2, m2, j, m)*|j1,m1>|j2,m2>, (m1, -j1, j1), (m2, -j2, j2))
+        Sum(CG(j1, m1, j2, m2, j, m)*|j1,m1>x|j2,m2>, (m1, -j1, j1), (m2, -j2, j2))
 
     """
     a = expr.atoms(SpinState)

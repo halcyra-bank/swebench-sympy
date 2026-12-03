@@ -1,4 +1,3 @@
-from __future__ import annotations
 from functools import singledispatch
 
 from sympy.external import import_module

@@ -29,12 +29,13 @@ case we do not bother implementing e.g. __mod__ so that we can be sure we
 are not using it when gmpy2 is installed either.
 """
 
-from __future__ import annotations
+
 import operator
 from math import gcd
 from decimal import Decimal
 from fractions import Fraction
 import sys
+from typing import Tuple as tTuple, Type
 
 
 # Used for __hash__
@@ -117,12 +118,6 @@ class PythonMPQ:
     def __float__(self):
         """Convert to float (approximately)"""
         return self.numerator / self.denominator
-
-    def __floor__(self):
-        return self.numerator // self.denominator
-
-    def __ceil__(self):
-        return -((-self.numerator) // self.denominator)
 
     def __bool__(self):
         """True/False if nonzero/zero"""
@@ -336,7 +331,7 @@ class PythonMPQ:
         else:
             return NotImplemented
 
-    _compatible_types: tuple[type, ...] = ()
+    _compatible_types: tTuple[Type, ...] = ()
 
 #
 # These are the types that PythonMPQ will interoperate with for operations

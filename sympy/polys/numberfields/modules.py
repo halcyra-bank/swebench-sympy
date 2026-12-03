@@ -177,9 +177,8 @@ lightweight classes, :py:class:`~.ModuleHomomorphism`,
 to support this.
 
 """
-from __future__ import annotations
 
-from sympy.core.intfunc import igcd, ilcm
+from sympy.core.numbers import igcd, ilcm
 from sympy.core.symbol import Dummy
 from sympy.polys.polyclasses import ANP
 from sympy.polys.polytools import Poly
@@ -741,10 +740,7 @@ class PowerBasis(Module):
     def mult_tab(self):
         if self._mult_tab is None:
             self.compute_mult_tab()
-        return {
-            i: {j: coeffs[:] for j, coeffs in row.items()}
-            for i, row in self._mult_tab.items()
-        }
+        return self._mult_tab
 
     def compute_mult_tab(self):
         theta_pow = AlgIntPowers(self.T)
@@ -800,7 +796,7 @@ class PowerBasis(Module):
             f = f % self.T
         if f == 0:
             return self.zero()
-        d, c = dup_clear_denoms(f.rep.to_list(), QQ, convert=True)
+        d, c = dup_clear_denoms(f.rep.rep, QQ, convert=True)
         c = list(reversed(c))
         ell = len(c)
         z = [ZZ(0)] * (n - ell)
@@ -828,17 +824,17 @@ class PowerBasis(Module):
         :py:class:`~.PowerBasisElement`
 
         """
-        if mod != self.T.rep.to_list():
+        if mod != self.T.rep.rep:
             raise UnificationFailed('Element does not appear to be in the same field.')
         return self.element_from_poly(Poly(rep, self.T.gen))
 
     def element_from_ANP(self, a):
         """Convert an ANP into a PowerBasisElement. """
-        return self._element_from_rep_and_mod(a.to_list(), a.mod_to_list())
+        return self._element_from_rep_and_mod(a.rep, a.mod)
 
     def element_from_alg_num(self, a):
         """Convert an AlgebraicNumber into a PowerBasisElement. """
-        return self._element_from_rep_and_mod(a.rep.to_list(), a.minpoly.rep.to_list())
+        return self._element_from_rep_and_mod(a.rep.rep, a.minpoly.rep.rep)
 
 
 class Submodule(Module, IntegerPowerable):
@@ -924,10 +920,7 @@ class Submodule(Module, IntegerPowerable):
     def mult_tab(self):
         if self._mult_tab is None:
             self.compute_mult_tab()
-        return {
-            i: {j: coeffs[:] for j, coeffs in row.items()}
-            for i, row in self._mult_tab.items()
-        }
+        return self._mult_tab
 
     def compute_mult_tab(self):
         gens = self.basis_element_pullbacks()
@@ -1362,10 +1355,7 @@ class ModuleElement(IntegerPowerable):
         """
         Get a copy of this element's column, optionally converting to a domain.
         """
-        if domain is None:
-            return self.col.copy()
-        else:
-            return self.col.convert_to(domain)
+        return self.col.convert_to(domain)
 
     @property
     def coeffs(self):
@@ -1713,7 +1703,7 @@ class PowerBasisElement(ModuleElement):
 
     def to_ANP(self):
         """Convert to an equivalent :py:class:`~.ANP`. """
-        return ANP(list(reversed(self.QQ_col.flat())), QQ.map(self.T.rep.to_list()), QQ)
+        return ANP(list(reversed(self.QQ_col.flat())), QQ.map(self.T.rep.rep), QQ)
 
     def to_alg_num(self):
         """

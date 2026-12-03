@@ -1,9 +1,8 @@
-from __future__ import annotations
 from collections import Counter
-from typing import TYPE_CHECKING
 
-from sympy.core import Mul, sympify, S
+from sympy.core import Mul, sympify
 from sympy.core.add import Add
+from sympy.core.expr import ExprBuilder
 from sympy.core.sorting import default_sort_key
 from sympy.functions.elementary.exponential import log
 from sympy.matrices.expressions.matexpr import MatrixExpr
@@ -13,10 +12,6 @@ from sympy.strategies import (
     unpack, flatten, condition, exhaust, rm_id, sort
 )
 from sympy.utilities.exceptions import sympy_deprecation_warning
-
-
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
 
 
 def hadamard_product(*matrices):
@@ -104,7 +99,7 @@ class HadamardProduct(MatrixExpr):
     def doit(self, **hints):
         expr = self.func(*(i.doit(**hints) for i in self.args))
         # Check for explicit matrices:
-        from sympy.matrices.matrixbase import MatrixBase
+        from sympy.matrices.matrices import MatrixBase
         from sympy.matrices.immutable import ImmutableMatrix
 
         explicit = [i for i in expr.args if isinstance(i, MatrixBase)]
@@ -112,7 +107,7 @@ class HadamardProduct(MatrixExpr):
             remainder = [i for i in expr.args if i not in explicit]
             expl_mat = ImmutableMatrix([
                 Mul.fromiter(i) for i in zip(*explicit)
-            ]).reshape(*explicit[0].shape)
+            ]).reshape(*self.shape)
             expr = HadamardProduct(*([expl_mat] + remainder))
 
         return canonicalize(expr)
@@ -124,6 +119,47 @@ class HadamardProduct(MatrixExpr):
             factors = args[:i] + [args[i].diff(x)] + args[i+1:]
             terms.append(hadamard_product(*factors))
         return Add.fromiter(terms)
+
+    def _eval_derivative_matrix_lines(self, x):
+        from sympy.tensor.array.expressions.array_expressions import ArrayDiagonal
+        from sympy.tensor.array.expressions.array_expressions import ArrayTensorProduct
+        from sympy.matrices.expressions.matexpr import _make_matrix
+
+        with_x_ind = [i for i, arg in enumerate(self.args) if arg.has(x)]
+        lines = []
+        for ind in with_x_ind:
+            left_args = self.args[:ind]
+            right_args = self.args[ind+1:]
+
+            d = self.args[ind]._eval_derivative_matrix_lines(x)
+            hadam = hadamard_product(*(right_args + left_args))
+            diagonal = [(0, 2), (3, 4)]
+            diagonal = [e for j, e in enumerate(diagonal) if self.shape[j] != 1]
+            for i in d:
+                l1 = i._lines[i._first_line_index]
+                l2 = i._lines[i._second_line_index]
+                subexpr = ExprBuilder(
+                    ArrayDiagonal,
+                    [
+                        ExprBuilder(
+                            ArrayTensorProduct,
+                            [
+                                ExprBuilder(_make_matrix, [l1]),
+                                hadam,
+                                ExprBuilder(_make_matrix, [l2]),
+                            ]
+                        ),
+                    *diagonal],
+
+                )
+                i._first_pointer_parent = subexpr.args[0].args[0].args
+                i._first_pointer_index = 0
+                i._second_pointer_parent = subexpr.args[0].args[2].args
+                i._second_pointer_index = 0
+                i._lines = [subexpr]
+                lines.append(i)
+
+        return lines
 
 
 # TODO Implement algorithm for rewriting Hadamard product as diagonal matrix
@@ -331,7 +367,7 @@ class HadamardPower(MatrixExpr):
         a^{\circ b} = a^b
     """
 
-    def __new__(cls, base: Expr | complex, exp: Expr | complex) -> Expr: # type: ignore
+    def __new__(cls, base, exp):
         base = sympify(base)
         exp = sympify(exp)
 
@@ -344,18 +380,13 @@ class HadamardPower(MatrixExpr):
         obj = super().__new__(cls, base, exp)
         return obj
 
-    if TYPE_CHECKING:
-        @property
-        def args(self) -> tuple[Expr, Expr]:
-            ...
+    @property
+    def base(self):
+        return self._args[0]
 
     @property
-    def base(self) -> Expr:
-        return self.args[0]
-
-    @property
-    def exp(self) -> Expr:
-        return self.args[1]
+    def exp(self):
+        return self._args[1]
 
     @property
     def shape(self):
@@ -387,9 +418,7 @@ class HadamardPower(MatrixExpr):
 
     def _eval_transpose(self):
         from sympy.matrices.expressions.transpose import transpose
-        from sympy.matrices.expressions.matexpr import MatrixExpr
-        exp = transpose(self.exp) if isinstance(self.exp, MatrixExpr) else self.exp
-        return HadamardPower(transpose(self.base), exp)
+        return HadamardPower(transpose(self.base), self.exp)
 
     def _eval_derivative(self, x):
         dexp = self.exp.diff(x)
@@ -400,23 +429,36 @@ class HadamardPower(MatrixExpr):
             self
         )
 
-    def doit(self, **hints):
-        from sympy.matrices.matrixbase import MatrixBase
-        from sympy.matrices.immutable import ImmutableMatrix
+    def _eval_derivative_matrix_lines(self, x):
+        from sympy.tensor.array.expressions.array_expressions import ArrayTensorProduct
+        from sympy.tensor.array.expressions.array_expressions import ArrayDiagonal
+        from sympy.matrices.expressions.matexpr import _make_matrix
 
-        if hints.get('deep', True):
-            base, exp = (arg.doit(**hints) for arg in self.args)
-        else:
-            base, exp = self.args
-
-        if isinstance(base, MatrixBase) and isinstance(exp, MatrixBase):
-            return ImmutableMatrix([a ** b for a, b in zip(base, exp)]).reshape(*base.shape)
-        if isinstance(base, MatrixBase) and not exp.is_Matrix:
-            return ImmutableMatrix([x ** exp for x in base]).reshape(*base.shape)
-        if isinstance(exp, MatrixBase) and not base.is_Matrix:
-            return ImmutableMatrix([base ** x for x in exp]).reshape(*exp.shape)
-
-        if exp == S.One:
-            return base
-
-        return HadamardPower(base, exp)
+        lr = self.base._eval_derivative_matrix_lines(x)
+        for i in lr:
+            diagonal = [(1, 2), (3, 4)]
+            diagonal = [e for j, e in enumerate(diagonal) if self.base.shape[j] != 1]
+            l1 = i._lines[i._first_line_index]
+            l2 = i._lines[i._second_line_index]
+            subexpr = ExprBuilder(
+                ArrayDiagonal,
+                [
+                    ExprBuilder(
+                        ArrayTensorProduct,
+                        [
+                            ExprBuilder(_make_matrix, [l1]),
+                            self.exp*hadamard_power(self.base, self.exp-1),
+                            ExprBuilder(_make_matrix, [l2]),
+                        ]
+                    ),
+                *diagonal],
+                validator=ArrayDiagonal._validate
+            )
+            i._first_pointer_parent = subexpr.args[0].args[0].args
+            i._first_pointer_index = 0
+            i._first_line_index = 0
+            i._second_pointer_parent = subexpr.args[0].args[2].args
+            i._second_pointer_index = 0
+            i._second_line_index = 0
+            i._lines = [subexpr]
+        return lr

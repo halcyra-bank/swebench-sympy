@@ -19,6 +19,8 @@ from __future__ import annotations
 from sympy.core.mul import Mul
 from sympy.external import import_module
 from sympy.physics.quantum.gate import Gate, OneQubitGate, CGate, CGateS
+from sympy.core.core import BasicMeta
+from sympy.core.assumptions import ManagedProperties
 
 
 __all__ = [
@@ -197,7 +199,7 @@ class CircuitPlot:
             color='k',
             ha='center',
             va='center',
-            bbox={"ec": 'k', "fc": 'w', "fill": True, "lw": self.linewidth},
+            bbox=dict(ec='k', fc='w', fill=True, lw=self.linewidth),
             size=self.fontsize
         )
 
@@ -352,12 +354,12 @@ class Mx(OneQubitGate):
     gate_name='Mx'
     gate_name_latex='M_x'
 
-class CreateOneQubitGate(type):
+class CreateOneQubitGate(ManagedProperties):
     def __new__(mcl, name, latexname=None):
         if not latexname:
             latexname = name
-        return type(name + "Gate", (OneQubitGate,),
-            {'gate_name': name, 'gate_name_latex': latexname})
+        return BasicMeta.__new__(mcl, name + "Gate", (OneQubitGate,),
+                                 {'gate_name': name, 'gate_name_latex': latexname})
 
 def CreateCGate(name, latexname=None):
     """Use a lexical closure to make a controlled gate.

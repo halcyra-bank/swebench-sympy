@@ -1,16 +1,10 @@
-from __future__ import annotations
-
-from itertools import pairwise
-
 from sympy.core.relational import Eq
+from sympy.core.expr import Expr
 from sympy.core.numbers import Integer
 from sympy.logic.boolalg import Boolean, And
 from sympy.matrices.expressions.matexpr import MatrixExpr
-from sympy.matrices.exceptions import ShapeError
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
+from sympy.matrices.common import ShapeError
+from typing import Union
 
 
 def is_matadd_valid(*args: MatrixExpr) -> Boolean:
@@ -37,12 +31,12 @@ def is_matadd_valid(*args: MatrixExpr) -> Boolean:
     """
     rows, cols = zip(*(arg.shape for arg in args))
     return And(
-        *(Eq(i, j) for i, j in pairwise(rows)),
-        *(Eq(i, j) for i, j in pairwise(cols)),
+        *(Eq(i, j) for i, j in zip(rows[:-1], rows[1:])),
+        *(Eq(i, j) for i, j in zip(cols[:-1], cols[1:])),
     )
 
 
-def is_matmul_valid(*args: MatrixExpr | Expr) -> Boolean:
+def is_matmul_valid(*args: Union[MatrixExpr, Expr]) -> Boolean:
     """Return the symbolic condition how ``MatMul`` makes sense
 
     Parameters
@@ -93,7 +87,7 @@ def is_square(arg: MatrixExpr, /) -> Boolean:
 
 def validate_matadd_integer(*args: MatrixExpr) -> None:
     """Validate matrix shape for addition only for integer values"""
-    rows, cols = zip(*(x.shape for x in args))
+    rows, cols = zip(*map(lambda x: x.shape, args))
     if len(set(filter(lambda x: isinstance(x, (int, Integer)), rows))) > 1:
         raise ShapeError(f"Matrices have mismatching shape: {rows}")
     if len(set(filter(lambda x: isinstance(x, (int, Integer)), cols))) > 1:
@@ -102,7 +96,7 @@ def validate_matadd_integer(*args: MatrixExpr) -> None:
 
 def validate_matmul_integer(*args: MatrixExpr) -> None:
     """Validate matrix shape for multiplication only for integer values"""
-    for A, B in pairwise(args):
+    for A, B in zip(args[:-1], args[1:]):
         i, j = A.cols, B.rows
         if isinstance(i, (int, Integer)) and isinstance(j, (int, Integer)) and i != j:
             raise ShapeError("Matrices are not aligned", i, j)

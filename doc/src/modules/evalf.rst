@@ -47,10 +47,11 @@ expression is a polynomial in expanded form, the coefficients are evaluated:
 You can also use the standard Python functions ``float()``, ``complex()`` to
 convert SymPy expressions to regular Python numbers:
 
-    >>> float(pi)  # doctest: +SKIP
-    3.141592653589793
-    >>> complex(pi+E*I)  # doctest: +SKIP
-    (3.141592653589793+2.718281828459045j)
+    >>> float(pi)
+    3.1415926535...
+    >>> complex(pi+E*I)
+    (3.1415926535...+2.7182818284...j)
+
 
 If these functions are used, failure to evaluate the expression to an explicit
 number (for example if the expression contains symbols) will raise an exception.
@@ -69,7 +70,7 @@ This shows digits 999,951 through 1,000,000 of pi:
 
 
 High-precision calculations can be slow. It is recommended (but entirely
-optional) to install gmpy (https://github.com/aleaxit/gmpy), which will
+optional) to install gmpy (https://code.google.com/p/gmpy/), which will
 significantly speed up computations such as the one above.
 
 Floating-point numbers
@@ -286,7 +287,7 @@ Oscillatory quadrature requires an integrand containing a factor cos(ax+b) or
 sin(ax+b). Note that many other oscillatory integrals can be transformed to
 this form with a change of variables:
 
-    >>> init_printing(use_unicode=False)
+    >>> init_printing(use_unicode=False, wrap_line=False)
     >>> intgrl = Integral(sin(1/x), (x, 0, 1)).transform(x, 1/x)
     >>> intgrl
      oo
@@ -390,16 +391,16 @@ Here are several more advanced examples:
     >>> nsimplify(Float('0.130198866629986772369127970337',30), [pi, E])
         1
     ----------
-          5*pi
-    2*e + ----
-           7
+    5*pi
+    ---- + 2*e
+     7
     >>> nsimplify(cos(atan('1/3')))
         ____
     3*\/ 10
     --------
        10
     >>> nsimplify(4/(1+sqrt(5)), [GoldenRatio])
-    2*GoldenRatio - 2
+    -2 + 2*GoldenRatio
     >>> nsimplify(2 + exp(2*atan('1/4')*I))
     49   8*I
     -- + ---
@@ -409,7 +410,7 @@ Here are several more advanced examples:
               /   ___
     1        /  \/ 5    1
     - - I*  /   ----- + -
-    2     \/     10     4
+    2     \/      10    4
     >>> nsimplify(I**I, [pi])
      -pi
      ----

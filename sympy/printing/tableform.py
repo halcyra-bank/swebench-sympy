@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.containers import Tuple
 from sympy.core.singleton import S
 from sympy.core.symbol import Symbol
@@ -270,7 +269,7 @@ class TableForm:
         # Check heading:
         if self._headings[0]:
             self._headings[0] = [str(x) for x in self._headings[0]]
-            _head_width = max(len(x) for x in self._headings[0])
+            _head_width = max([len(x) for x in self._headings[0]])
 
         if self._headings[1]:
             new_line = []
@@ -321,8 +320,11 @@ class TableForm:
         """
         # Check heading:
         if self._headings[1]:
-            self._headings[1] = [
-                str(self._headings[1][i]) for i in range(self._w)]
+            new_line = []
+            for i in range(self._w):
+                # Format the item somehow if needed:
+                new_line.append(str(self._headings[1][i]))
+            self._headings[1] = new_line
 
         alignments = []
         if self._headings[0]:

@@ -16,7 +16,6 @@ Ray3D
 Segment3D
 
 """
-from __future__ import annotations
 
 from sympy.core.containers import Tuple
 from sympy.core.evalf import N
@@ -43,9 +42,6 @@ from sympy.utilities.misc import Undecidable, filldedent
 
 
 import random
-
-
-t, u = [Dummy('line_dummy') for i in range(2)]
 
 
 class LinearEntity(GeometrySet):
@@ -202,7 +198,7 @@ class LinearEntity(GeometrySet):
         >>> l1.smallest_angle_between(l2)
         acos(sqrt(2)/3)
         """
-        if not isinstance(l1, LinearEntity) or not isinstance(l2, LinearEntity):
+        if not isinstance(l1, LinearEntity) and not isinstance(l2, LinearEntity):
             raise TypeError('Must pass only LinearEntity objects')
 
         v1, v2 = l1.direction, l2.direction
@@ -223,6 +219,11 @@ class LinearEntity(GeometrySet):
 
         angle : angle in radians
 
+        See Also
+        ========
+
+        angle_between, is_perpendicular, Ray2D.closing_angle
+
         Examples
         ========
 
@@ -234,10 +235,9 @@ class LinearEntity(GeometrySet):
 
         See Also
         ========
-
-        angle_between, is_perpendicular, Ray2D.closing_angle
+        angle_between, Ray2D.closing_angle
         """
-        if not isinstance(l1, LinearEntity) or not isinstance(l2, LinearEntity):
+        if not isinstance(l1, LinearEntity) and not isinstance(l2, LinearEntity):
             raise TypeError('Must pass only LinearEntity objects')
 
         v1, v2 = l1.direction, l2.direction
@@ -306,8 +306,7 @@ class LinearEntity(GeometrySet):
         Parameters
         ==========
 
-        lines
-            A sequence of linear entities.
+        lines : a sequence of linear entities.
 
         Returns
         =======
@@ -547,6 +546,7 @@ class LinearEntity(GeometrySet):
                 # arbitrary points, when  equal, both give a
                 # non-negative parameter when the arbitrary point
                 # coordinates are equated
+                t, u = [Dummy(i) for i in 'tu']
                 tu = solve(self.arbitrary_point(t) - other.arbitrary_point(u),
                     t, u, dict=True)[0]
                 def ok(p, l):
@@ -614,7 +614,7 @@ class LinearEntity(GeometrySet):
         False
 
         """
-        if not isinstance(l1, LinearEntity) or not isinstance(l2, LinearEntity):
+        if not isinstance(l1, LinearEntity) and not isinstance(l2, LinearEntity):
             raise TypeError('Must pass only LinearEntity objects')
 
         return l1.direction.is_scalar_multiple(l2.direction)
@@ -662,7 +662,7 @@ class LinearEntity(GeometrySet):
         False
 
         """
-        if not isinstance(l1, LinearEntity) or not isinstance(l2, LinearEntity):
+        if not isinstance(l1, LinearEntity) and not isinstance(l2, LinearEntity):
             raise TypeError('Must pass only LinearEntity objects')
 
         return S.Zero.equals(l1.direction.dot(l2.direction))
@@ -1037,6 +1037,7 @@ class LinearEntity(GeometrySet):
             rng = random.Random(seed)
         else:
             rng = random
+        t = Dummy()
         pt = self.arbitrary_point(t)
         if isinstance(self, Ray):
             v = abs(rng.gauss(0, 1))
@@ -1909,6 +1910,18 @@ class LinearEntity2D(LinearEntity):
         """Create a new Line perpendicular to this linear entity which passes
         through the point `p`.
 
+        Examples
+        ========
+
+        >>> from sympy import Point, Line
+        >>> p1, p2, p3 = Point(0, 0), Point(2, 3), Point(-2, 2)
+        >>> l1 = Line(p1, p2)
+        >>> l2 = l1.perpendicular_line(p3)
+        >>> p3 in l2
+        True
+        >>> l1.is_perpendicular(l2)
+        True
+
         Parameters
         ==========
 
@@ -2588,84 +2601,10 @@ class Line3D(LinearEntity3D, Line):
         # eliminate k from equations by solving first eq with k for k
         for i, e in enumerate(eqs):
             if e.has(k):
-                kk = solve(e, k)[0]
+                kk = solve(eqs[i], k)[0]
                 eqs.pop(i)
                 break
         return Tuple(*[i.subs(k, kk).as_numer_denom()[0] for i in eqs])
-
-    def distance(self, other):
-        """
-        Finds the shortest distance between a line and another object.
-
-        Parameters
-        ==========
-
-        Point3D, Line3D, Plane, tuple, list
-
-        Returns
-        =======
-
-        distance
-
-        Notes
-        =====
-
-        This method accepts only 3D entities as it's parameter
-
-        Tuples and lists are converted to Point3D and therefore must be of
-        length 3, 2 or 1.
-
-        NotImplementedError is raised if `other` is not an instance of one
-        of the specified classes: Point3D, Line3D, or Plane.
-
-        Examples
-        ========
-
-        >>> from sympy.geometry import Line3D
-        >>> l1 = Line3D((0, 0, 0), (0, 0, 1))
-        >>> l2 = Line3D((0, 1, 0), (1, 1, 1))
-        >>> l1.distance(l2)
-        1
-
-        The computed distance may be symbolic, too:
-
-        >>> from sympy.abc import x, y
-        >>> l1 = Line3D((0, 0, 0), (0, 0, 1))
-        >>> l2 = Line3D((0, x, 0), (y, x, 1))
-        >>> l1.distance(l2)
-        Abs(x*y)/sqrt(y**2)
-
-        """
-
-        from .plane import Plane  # Avoid circular import
-
-        if isinstance(other, (tuple, list)):
-            try:
-                other = Point3D(other)
-            except ValueError:
-                pass
-
-        if isinstance(other, Point3D):
-            return super().distance(other)
-
-        if isinstance(other, Line3D):
-            if self == other:
-                return S.Zero
-            if self.is_parallel(other):
-                return super().distance(other.p1)
-
-            # Skew lines
-            self_direction = Matrix(self.direction_ratio)
-            other_direction = Matrix(other.direction_ratio)
-            normal = self_direction.cross(other_direction)
-            plane_through_self = Plane(p1=self.p1, normal_vector=normal)
-            return other.p1.distance(plane_through_self)
-
-        if isinstance(other, Plane):
-            return other.distance(self)
-
-        msg = f"{other} has type {type(other)}, which is unsupported"
-        raise NotImplementedError(msg)
 
 
 class Ray3D(LinearEntity3D, Ray):

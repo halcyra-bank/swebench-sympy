@@ -15,8 +15,6 @@ from __future__ import annotations
 import collections
 from functools import reduce
 
-from sympy import Mul
-
 from sympy.core.basic import Basic
 from sympy.core.containers import (Dict, Tuple)
 from sympy.core.singleton import S
@@ -39,13 +37,7 @@ class _QuantityMapper:
         self._quantity_dimension_map = {}
         self._quantity_scale_factors = {}
 
-    def set_quantity_dimension(self, quantity, dimension):
-        """
-        Set the dimension for the quantity in a unit system.
-
-        If this relation is valid in every unit system, use
-        ``quantity.set_global_dimension(dimension)`` instead.
-        """
+    def set_quantity_dimension(self, unit, dimension):
         from sympy.physics.units import Quantity
         dimension = sympify(dimension)
         if not isinstance(dimension, Dimension):
@@ -55,19 +47,9 @@ class _QuantityMapper:
                 raise ValueError("expected dimension or 1")
         elif isinstance(dimension, Quantity):
             dimension = self.get_quantity_dimension(dimension)
-        self._quantity_dimension_map[quantity] = dimension
+        self._quantity_dimension_map[unit] = dimension
 
-    def set_quantity_scale_factor(self, quantity, scale_factor):
-        """
-        Set the scale factor of a quantity relative to another quantity.
-
-        It should be used only once per quantity to just one other quantity,
-        the algorithm will then be able to compute the scale factors to all
-        other quantities.
-
-        In case the scale factor is valid in every unit system, please use
-        ``quantity.set_global_relative_scale_factor(scale_factor)`` instead.
-        """
+    def set_quantity_scale_factor(self, unit, scale_factor):
         from sympy.physics.units import Quantity
         from sympy.physics.units.prefixes import Prefix
         scale_factor = sympify(scale_factor)
@@ -81,7 +63,7 @@ class _QuantityMapper:
             lambda x: isinstance(x, Quantity),
             lambda x: self.get_quantity_scale_factor(x)
         )
-        self._quantity_scale_factors[quantity] = scale_factor
+        self._quantity_scale_factors[unit] = scale_factor
 
     def get_quantity_dimension(self, unit):
         from sympy.physics.units import Quantity
@@ -102,10 +84,6 @@ class _QuantityMapper:
             return Dimension(1)
 
     def get_quantity_scale_factor(self, unit):
-        if isinstance(unit, Mul):
-            return Mul.fromiter(self.get_quantity_scale_factor(arg) for arg in unit.args)
-        if isinstance(unit, Pow):
-            return self.get_quantity_scale_factor(unit.base)**unit.exp
         if unit in self._quantity_scale_factors:
             return self._quantity_scale_factors[unit]
         if unit in self._quantity_scale_factors_global:
@@ -123,7 +101,7 @@ class Dimension(Expr):
 
     For example, in classical mechanics we know that time is different from
     temperature and dimensions make this difference (but they do not provide
-    any measure of these quantities.
+    any measure of these quantites.
 
         >>> from sympy.physics.units import Dimension
         >>> length = Dimension('length')
@@ -445,7 +423,7 @@ class DimensionSystem(Basic, _QuantityMapper):
         dimdep = self._get_dimensional_dependencies_for_name(name)
         if mark_dimensionless and dimdep == {}:
             return {Dimension(1): 1}
-        return dict(dimdep.items())
+        return {k: v for k, v in dimdep.items()}
 
     def equivalent_dims(self, dim1, dim2):
         deps1 = self.get_dimensional_dependencies(dim1)

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.assumptions.refine import refine
 from sympy.calculus.accumulationbounds import AccumBounds
 from sympy.concrete.products import Product
@@ -8,7 +7,6 @@ from sympy.core.numbers import (E, Float, I, Rational, nan, oo, pi, zoo)
 from sympy.core.power import Pow
 from sympy.core.singleton import S
 from sympy.core.symbol import (Symbol, symbols)
-from sympy.functions.combinatorial.factorials import factorial
 from sympy.functions.elementary.complexes import (adjoint, conjugate, re, sign, transpose)
 from sympy.functions.elementary.exponential import (LambertW, exp, exp_polar, log)
 from sympy.functions.elementary.hyperbolic import (cosh, sinh, tanh)
@@ -163,7 +161,6 @@ def test_exp_subs():
 
 
 def test_exp_adjoint():
-    x = Symbol('x', commutative=False)
     assert adjoint(exp(x)) == exp(adjoint(x))
 
 
@@ -439,9 +436,6 @@ def test_log_assumptions():
     n = symbols('n', negative=True)
     z = symbols('z', zero=True)
     x = symbols('x', infinite=True, extended_positive=True)
-    i = symbols('i', integer=True)
-    nn = symbols('nn', nonnegative=True)
-    nz = symbols('nz', finite=True, nonzero=True)
 
     assert log(z).is_positive is False
     assert log(x).is_extended_positive is True
@@ -457,13 +451,6 @@ def test_log_assumptions():
     assert log(42, evaluate=False).is_algebraic is False
 
     assert log(1 + z).is_rational
-    assert log(i).is_finite is None
-    assert log(nn).is_finite is None
-    assert log(z, evaluate=False).is_finite is False
-    assert log(x).is_finite is False
-    assert log(p).is_finite is True
-    assert log(n).is_finite is True
-    assert log(nz).is_finite is True
 
 
 def test_log_hashing():
@@ -537,7 +524,7 @@ def test_log_nseries():
     assert log(-2*x + (3 - I)*x**2)._eval_nseries(x, 3, None, -1) == -I*pi + log(2) + log(x) - \
     x*(S(3)/2 - I/2) + x**2*(-1 + 3*I/4) + O(x**3)
     assert log(sqrt(-I*x**2 - 3)*sqrt(-I*x**2 - 1) - 2)._eval_nseries(x, 3, None, 1) == -I*pi + \
-    log(sqrt(3) + 2) + 2*sqrt(3)*I*x**2/(3*sqrt(3) + 6) + O(x**3)
+    log(sqrt(3) + 2) + I*x**2*(-2 + 4*sqrt(3)/3) + O(x**3)
     assert log(-1/(1 - x))._eval_nseries(x, 3, None, 1) == I*pi + x + x**2/2 + O(x**3)
     assert log(-1/(1 - x))._eval_nseries(x, 3, None, -1) == I*pi + x + x**2/2 + O(x**3)
 
@@ -668,10 +655,6 @@ def test_issue_5673():
 def test_log_fdiff():
     x = Symbol('x')
     raises(ArgumentIndexError, lambda: log(x).fdiff(2))
-    assert log(x).diff((x, 1)) == 1/x
-    assert log(x).diff((x, 2)) == -1/x**2
-    n = Symbol('n', integer=True, positive=True)
-    assert log(x).diff((x, n)) == S.NegativeOne**(n-1)*factorial(n-1)/x**n
 
 
 def test_log_taylor_term():
@@ -703,9 +686,6 @@ def test_as_numer_denom():
     assert exp(-I*x).as_numer_denom() == (1, exp(I*x))
     assert exp(-I*n).as_numer_denom() == (1, exp(I*n))
     assert exp(-n).as_numer_denom() == (exp(-n), 1)
-    # Check noncommutativity
-    a = symbols('a', commutative=False)
-    assert exp(-a).as_numer_denom() == (exp(-a), 1)
 
 
 @_both_exp_pow

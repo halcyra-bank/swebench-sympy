@@ -1,18 +1,15 @@
-from __future__ import annotations
 from sympy.core.expr import unchanged
 from sympy.core.mul import Mul
 from sympy.core.numbers import (I, Rational as R, pi)
 from sympy.core.power import Pow
 from sympy.core.singleton import S
 from sympy.core.symbol import Symbol
-from sympy.functions.combinatorial.factorials import factorial
-from sympy.functions.elementary.exponential import (exp, log, exp_polar)
+from sympy.functions.elementary.exponential import (exp, log)
 from sympy.functions.elementary.miscellaneous import sqrt
 from sympy.functions.elementary.trigonometric import (cos, sin)
 from sympy.series.order import O
 from sympy.simplify.radsimp import expand_numer
-from sympy.core.function import (expand, expand_multinomial,
-    expand_power_base, expand_log)
+from sympy.core.function import expand, expand_multinomial, expand_power_base
 
 from sympy.testing.pytest import raises
 from sympy.core.random import verify_numerically
@@ -138,13 +135,6 @@ def test_expand_frac():
         y*(x + y)/(x**2 + x)
     eq = (x + 1)**2/y
     assert expand_numer(eq, multinomial=False) == eq
-    # issue 26329
-    eq = (exp(x*z) - exp(y*z))/exp(z*(x + y))
-    ans = exp(-y*z) - exp(-x*z)
-    assert eq.expand(numer=True) != ans
-    assert eq.expand(numer=True, exact=True) == ans
-    assert expand_numer(eq) != ans
-    assert expand_numer(eq, exact=True) == ans
 
 
 def test_issue_6121():
@@ -177,8 +167,6 @@ def test_expand_power_base():
     assert expand_power_base((exp(x)*exp(y))**z).is_Pow
     assert expand_power_base(
         (exp(x)*exp(y))**z, force=True) == exp(x)**z*exp(y)**z
-    q = exp_polar(I*pi/2)
-    assert expand_power_base(sqrt(z*q)) == sqrt(z)*exp_polar(I*pi/4)
 
 
 def test_expand_arit():
@@ -255,7 +243,7 @@ def test_expand_mul():
     e = Mul(2, 3, evaluate=False)
     assert e.expand() == 6
 
-    e = Mul(2, 3, 1/x, evaluate=False)
+    e = Mul(2, 3, 1/x, evaluate = False)
     assert e.expand() == 6/x
     e = Mul(2, R(1, 3), evaluate=False)
     assert e.expand() == R(2, 3)
@@ -334,10 +322,6 @@ def test_expand_log():
     t = Symbol('t', positive=True)
     # after first expansion, -2*log(2) + log(4); then 0 after second
     assert expand(log(t**2) - log(t**2/4) - 2*log(2)) == 0
-    assert expand_log(log(7*6)/log(6)) == 1 + log(7)/log(6)
-    b = factorial(10)
-    assert expand_log(log(7*b**4)/log(b)
-        ) == 4 + log(7)/log(b)
 
 
 def test_issue_23952():

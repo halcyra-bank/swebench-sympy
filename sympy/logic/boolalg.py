@@ -2,9 +2,6 @@
 Boolean algebra module for SymPy
 """
 
-from __future__ import annotations
-from typing import TYPE_CHECKING, overload, Any, Literal
-
 from collections import defaultdict
 from itertools import chain, combinations, product, permutations
 from sympy.core.add import Add
@@ -15,18 +12,12 @@ from sympy.core.decorators import sympify_method_args, sympify_return
 from sympy.core.function import Application, Derivative
 from sympy.core.kind import BooleanKind, NumberKind
 from sympy.core.numbers import Number
-from sympy.core.operations import AssocOp, LatticeOp
-from sympy.core.parameters import global_parameters
+from sympy.core.operations import LatticeOp
 from sympy.core.singleton import Singleton, S
 from sympy.core.sorting import ordered
 from sympy.core.sympify import _sympy_converter, _sympify, sympify
 from sympy.utilities.iterables import sift, ibin
 from sympy.utilities.misc import filldedent
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
-    from sympy.core.basic import _SupportsItems, Tbasic
-    from sympy.core.expr import Expr, Texpr
 
 
 def as_Boolean(e):
@@ -78,74 +69,35 @@ class Boolean(Basic):
 
     kind = BooleanKind
 
-    if TYPE_CHECKING:
-        from sympy.sets.sets import Set
-
-        def __new__(cls, *args: Basic | complex) -> Boolean:
-            ...
-
-        def __bool__(self) -> bool:
-            ...
-
-        @overload # type: ignore
-        def subs(self, arg1: _SupportsItems[Basic | complex, Boolean | complex]
-                 | Iterable[tuple[Basic | complex, Boolean | complex]],
-                 arg2: None=None, **kwargs: Any) -> Boolean: ...
-        @overload
-        def subs(self, arg1: Basic | complex, arg2: Boolean | complex, **kwargs: Any) -> Boolean: ...
-        @overload
-        def subs(self, arg1: _SupportsItems[Basic | complex, Basic | complex]
-                 | Iterable[tuple[Basic | complex, Basic | complex]],
-                 arg2: None=None, **kwargs: Any) -> Basic: ...
-        @overload
-        def subs(self, arg1: Basic | complex, arg2: Basic | complex, **kwargs: Any) -> Basic: ...
-
-        def subs(self, arg1: _SupportsItems[Basic | complex, Basic | complex] | Basic | complex, # type: ignore
-                 arg2: Basic | complex | None = None, **kwargs: Any) -> Basic:
-            ...
-
-        @overload
-        def xreplace(self, rule: Mapping[Texpr, Expr]) -> Boolean: ...
-        @overload
-        def xreplace(self, rule: Mapping[Tbasic, Boolean]) -> Boolean: ...
-        @overload
-        def xreplace(self, rule: Mapping[Tbasic, Basic]) -> Basic: ...
-
-        def xreplace(self, rule: Mapping[Tbasic, Basic]) -> Basic:
-            ...
-
-        def simplify(self, **kwargs) -> Boolean:
-            ...
-
     @sympify_return([('other', 'Boolean')], NotImplemented)
-    def __and__(self, other: Boolean | bool) -> Boolean:
+    def __and__(self, other):
         return And(self, other)
 
     __rand__ = __and__
 
     @sympify_return([('other', 'Boolean')], NotImplemented)
-    def __or__(self, other: Boolean | bool) -> Boolean:
+    def __or__(self, other):
         return Or(self, other)
 
     __ror__ = __or__
 
-    def __invert__(self) -> Boolean:
+    def __invert__(self):
         """Overloading for ~"""
         return Not(self)
 
     @sympify_return([('other', 'Boolean')], NotImplemented)
-    def __rshift__(self, other: Boolean | bool) -> Boolean:
+    def __rshift__(self, other):
         return Implies(self, other)
 
     @sympify_return([('other', 'Boolean')], NotImplemented)
-    def __lshift__(self, other: Boolean | bool) -> Boolean:
+    def __lshift__(self, other):
         return Implies(other, self)
 
     __rrshift__ = __lshift__
     __rlshift__ = __rshift__
 
     @sympify_return([('other', 'Boolean')], NotImplemented)
-    def __xor__(self, other: Boolean | bool) -> Boolean:
+    def __xor__(self, other):
         return Xor(self, other)
 
     __rxor__ = __xor__
@@ -176,11 +128,11 @@ class Boolean(Basic):
         return self.atoms() == other.atoms() and \
             not satisfiable(Not(Equivalent(self, other)))
 
-    def to_nnf(self, simplify=True, form=None):
+    def to_nnf(self, simplify=True):
         # override where necessary
         return self
 
-    def as_set(self) -> Set:
+    def as_set(self):
         """
         Rewrites Boolean expression in terms of real sets.
 
@@ -230,12 +182,13 @@ class Boolean(Basic):
                                       " expressions")
 
     @property
-    def binary_symbols(self) -> set[Basic]:
-        from sympy.core.symbol import Symbol
+    def binary_symbols(self):
+        from sympy.core.relational import Eq, Ne
         return set().union(*[i.binary_symbols for i in self.args
-                           if isinstance(i, (Boolean, Symbol))])
+                           if i.is_Boolean or i.is_Symbol
+                           or isinstance(i, (Eq, Ne))])
 
-    def _eval_refine(self, assumptions) -> Boolean | None:
+    def _eval_refine(self, assumptions):
         from sympy.assumptions import ask
         ret = ask(self, assumptions)
         if ret is True:
@@ -243,9 +196,6 @@ class Boolean(Basic):
         elif ret is False:
             return false
         return None
-
-    def _eval_as_set(self) -> Set:
-        raise NotImplementedError("Subclasses of Boolean should implement this")
 
 
 class BooleanAtom(Boolean):
@@ -283,6 +233,7 @@ class BooleanAtom(Boolean):
     __rmod__ = _noop
     _eval_power = _noop
 
+    # /// drop when Py2 is no longer supported
     def __lt__(self, other):
         raise TypeError(filldedent('''
             A Boolean argument can only be used in
@@ -372,7 +323,15 @@ class BooleanTrue(BooleanAtom, metaclass=Singleton):
     Python operators give a boolean result for true but a
     bitwise result for True
 
-    >>> ~true, ~True  # doctest: +SKIP
+    >>> ~true, ~True
+    (False, -2)
+    >>> true >> true, True >> True
+    (True, 0)
+
+    Python operators give a boolean result for true but a
+    bitwise result for True
+
+    >>> ~true, ~True
     (False, -2)
     >>> true >> true, True >> True
     (True, 0)
@@ -383,7 +342,7 @@ class BooleanTrue(BooleanAtom, metaclass=Singleton):
     sympy.logic.boolalg.BooleanFalse
 
     """
-    def __bool__(self) -> Literal[True]:
+    def __bool__(self):
         return True
 
     def __hash__(self):
@@ -447,7 +406,7 @@ class BooleanFalse(BooleanAtom, metaclass=Singleton):
     Python operators give a boolean result for false but a
     bitwise result for False
 
-    >>> ~false, ~False  # doctest: +SKIP
+    >>> ~false, ~False
     (True, -1)
     >>> false >> false, False >> False
     (True, 0)
@@ -458,7 +417,7 @@ class BooleanFalse(BooleanAtom, metaclass=Singleton):
     sympy.logic.boolalg.BooleanTrue
 
     """
-    def __bool__(self) -> Literal[False]:
+    def __bool__(self):
         return False
 
     def __hash__(self):
@@ -531,10 +490,28 @@ class BooleanFunction(Application, Boolean):
 
     @classmethod
     def binary_check_and_simplify(self, *args):
-        return [as_Boolean(i) for i in args]
+        from sympy.core.relational import Relational, Eq, Ne
+        args = [as_Boolean(i) for i in args]
+        bin_syms = set().union(*[i.binary_symbols for i in args])
+        rel = set().union(*[i.atoms(Relational) for i in args])
+        reps = {}
+        for x in bin_syms:
+            for r in rel:
+                if x in bin_syms and x in r.free_symbols:
+                    if isinstance(r, (Eq, Ne)):
+                        if not (
+                                true in r.args or
+                                false in r.args):
+                            reps[r] = false
+                    else:
+                        raise TypeError(filldedent('''
+                            Incompatible use of binary symbol `%s` as a
+                            real variable in `%s`
+                            ''' % (x, r)))
+        return [i.subs(reps) for i in args]
 
-    def to_nnf(self, simplify=True, form=None):
-        return self._to_nnf(*self.args, simplify=simplify, form=form)
+    def to_nnf(self, simplify=True):
+        return self._to_nnf(*self.args, simplify=simplify)
 
     def to_anf(self, deep=True):
         return self._to_anf(*self.args, deep=deep)
@@ -542,11 +519,10 @@ class BooleanFunction(Application, Boolean):
     @classmethod
     def _to_nnf(cls, *args, **kwargs):
         simplify = kwargs.get('simplify', True)
-        form = kwargs.get('form', None)
         argset = set()
         for arg in args:
             if not is_literal(arg):
-                arg = arg.to_nnf(simplify, form=form)
+                arg = arg.to_nnf(simplify)
             if simplify:
                 if isinstance(arg, cls):
                     arg = arg.args
@@ -563,13 +539,15 @@ class BooleanFunction(Application, Boolean):
     @classmethod
     def _to_anf(cls, *args, **kwargs):
         deep = kwargs.get('deep', True)
-        new_args = []
+        argset = set()
         for arg in args:
             if deep:
                 if not is_literal(arg) or isinstance(arg, Not):
                     arg = arg.to_anf(deep=deep)
-            new_args.append(arg)
-        return cls(*new_args, remove_true=False)
+                argset.add(arg)
+            else:
+                argset.add(arg)
+        return cls(*argset, remove_true=False)
 
     # the diff method below is copied from Expr class
     def diff(self, *symbols, **assumptions):
@@ -623,19 +601,6 @@ class And(LatticeOp, BooleanFunction):
 
     nargs = None
 
-    if TYPE_CHECKING:
-
-        def __new__(cls, *args: Boolean | bool, evaluate: bool | None = None) -> Boolean: # type: ignore
-            ...
-
-        @property
-        def args(self) -> tuple[Boolean, ...]:
-            ...
-
-    @classmethod
-    def _from_args(cls, args, is_commutative=None):
-        return super(AssocOp, cls).__new__(cls, *args)
-
     @classmethod
     def _new_args_filter(cls, args):
         args = BooleanFunction.binary_check_and_simplify(*args)
@@ -684,7 +649,7 @@ class And(LatticeOp, BooleanFunction):
 
     def _eval_simplify(self, **kwargs):
         from sympy.core.relational import Equality, Relational
-        from sympy.core.exprtools import linear_coeffs
+        from sympy.solvers.solveset import linear_coeffs
         # standard simplify
         rv = super()._eval_simplify(**kwargs)
         if not isinstance(rv, And):
@@ -715,7 +680,7 @@ class And(LatticeOp, BooleanFunction):
                     if (e.lhs != x or x in e.rhs.free_symbols) and x not in reps:
                         try:
                             m, b = linear_coeffs(
-                                Add(e.lhs, -e.rhs, evaluate=False), x)
+                                e.rewrite(Add, evaluate=False), x)
                             enew = e.func(x, -b/m)
                             if measure(enew) <= ratio*measure(e):
                                 e = enew
@@ -794,19 +759,6 @@ class Or(LatticeOp, BooleanFunction):
     zero = true
     identity = false
 
-    if TYPE_CHECKING:
-
-        def __new__(cls, *args: Boolean | bool, evaluate: bool | None = None) -> Boolean: # type: ignore
-            ...
-
-        @property
-        def args(self) -> tuple[Boolean, ...]:
-            ...
-
-    @classmethod
-    def _from_args(cls, args, is_commutative=None):
-        return super(AssocOp, cls).__new__(cls, *args)
-
     @classmethod
     def _new_args_filter(cls, args):
         newargs = []
@@ -879,7 +831,7 @@ class Or(LatticeOp, BooleanFunction):
         args = (combinations(self.args, j) for j in args)
         args = chain.from_iterable(args)  # powerset
         args = (And(*arg) for arg in args)
-        args = (to_anf(x, deep=deep) if deep else x for x in args)
+        args = map(lambda x: to_anf(x, deep=deep) if deep else x, args)
         return Xor(*list(args), remove_true=False)
 
 
@@ -922,11 +874,8 @@ class Not(BooleanFunction):
       value of True.  To avoid this issue, use the SymPy boolean types
       ``true`` and ``false``.
 
-    - As of Python 3.12, the bitwise not operator ``~`` used on a
-      Python ``bool`` is deprecated and will emit a warning.
-
     >>> from sympy import true
-    >>> ~True  # doctest: +SKIP
+    >>> ~True
     -2
     >>> ~true
     False
@@ -959,7 +908,7 @@ class Not(BooleanFunction):
         """
         return self.args[0].as_set().complement(S.Reals)
 
-    def to_nnf(self, simplify=True, form=None):
+    def to_nnf(self, simplify=True):
         if is_literal(self):
             return self
 
@@ -968,18 +917,18 @@ class Not(BooleanFunction):
         func, args = expr.func, expr.args
 
         if func == And:
-            return Or._to_nnf(*[Not(arg) for arg in args], simplify=simplify, form=form)
+            return Or._to_nnf(*[Not(arg) for arg in args], simplify=simplify)
 
         if func == Or:
-            return And._to_nnf(*[Not(arg) for arg in args], simplify=simplify, form=form)
+            return And._to_nnf(*[Not(arg) for arg in args], simplify=simplify)
 
         if func == Implies:
             a, b = args
-            return And._to_nnf(a, Not(b), simplify=simplify, form=form)
+            return And._to_nnf(a, Not(b), simplify=simplify)
 
         if func == Equivalent:
             return And._to_nnf(Or(*args), Or(*[Not(arg) for arg in args]),
-                               simplify=simplify, form=form)
+                               simplify=simplify)
 
         if func == Xor:
             result = []
@@ -987,11 +936,11 @@ class Not(BooleanFunction):
                 for neg in combinations(args, i):
                     clause = [Not(s) if s in neg else s for s in args]
                     result.append(Or(*clause))
-            return And._to_nnf(*result, simplify=simplify, form=form)
+            return And._to_nnf(*result, simplify=simplify)
 
         if func == ITE:
             a, b, c = args
-            return And._to_nnf(Or(a, Not(c)), Or(Not(a), Not(b)), simplify=simplify, form=form)
+            return And._to_nnf(Or(a, Not(c)), Or(Not(a), Not(b)), simplify=simplify)
 
         raise ValueError("Illegal operator %s in expression" % func)
 
@@ -1039,14 +988,10 @@ class Xor(BooleanFunction):
     x
 
     """
-    def __new__(cls, *args, remove_true=True, evaluate=None, **kwargs):
-        if evaluate is None:
-            evaluate = global_parameters.evaluate
-        if not evaluate:
-            return super().__new__(cls, *args, evaluate=evaluate, **kwargs)
-
+    def __new__(cls, *args, remove_true=True, **kwargs):
         argset = set()
-        for arg in map(_sympify, args):
+        obj = super().__new__(cls, *args, **kwargs)
+        for arg in obj._args:
             if isinstance(arg, Number) or arg in (True, False):
                 if arg:
                     arg = true
@@ -1067,7 +1012,7 @@ class Xor(BooleanFunction):
             for j in range(i + 1, len(rel)):
                 rj, cj = rel[j][:2]
                 if cj == nc:
-                    odd = not odd
+                    odd = ~odd
                     break
                 elif cj == c:
                     break
@@ -1086,23 +1031,25 @@ class Xor(BooleanFunction):
         elif True in argset and remove_true:
             argset.remove(True)
             return Not(Xor(*argset))
-        return super().__new__(cls, *ordered(argset))
-
-    def to_nnf(self, simplify=True, form=None):
-        if form == 'dnf':
-            terms = []
-            for mask in _get_odd_parity_terms(len(self.args)):
-                conj = [self.args[i] if mask[i] == 1 else Not(self.args[i])
-                        for i in range(len(self.args))]
-                terms.append(And(*conj, evaluate=False))
-            return Or._to_nnf(*terms, simplify=simplify)
         else:
-            args = []
-            for i in range(0, len(self.args)+1, 2):
-                for neg in combinations(self.args, i):
-                    clause = [Not(s) if s in neg else s for s in self.args]
-                    args.append(Or(*clause, evaluate=False))
-            return And._to_nnf(*args, simplify=simplify)
+            obj._args = tuple(ordered(argset))
+            obj._argset = frozenset(argset)
+            return obj
+
+    # XXX: This should be cached on the object rather than using cacheit
+    # Maybe it can be computed in __new__?
+    @property  # type: ignore
+    @cacheit
+    def args(self):
+        return tuple(ordered(self._argset))
+
+    def to_nnf(self, simplify=True):
+        args = []
+        for i in range(0, len(self.args)+1, 2):
+            for neg in combinations(self.args, i):
+                clause = [Not(s) if s in neg else s for s in self.args]
+                args.append(Or(*clause))
+        return And._to_nnf(*args, simplify=simplify)
 
     def _eval_rewrite_as_Or(self, *args, **kwargs):
         a = self.args
@@ -1119,7 +1066,6 @@ class Xor(BooleanFunction):
         # And and Or, we only simplify the partial expressions before using
         # patterns
         rv = self.func(*[a.simplify(**kwargs) for a in self.args])
-        rv = rv.to_anf()
         if not isinstance(rv, Xor):  # This shouldn't really happen here
             return rv
         patterns = _simplify_patterns_xor()
@@ -1306,9 +1252,9 @@ class Implies(BooleanFunction):
         else:
             return Basic.__new__(cls, *args)
 
-    def to_nnf(self, simplify=True, form=None):
+    def to_nnf(self, simplify=True):
         a, b = self.args
-        return Or._to_nnf(Not(a), b, simplify=simplify, form=form)
+        return Or._to_nnf(Not(a), b, simplify=simplify)
 
     def to_anf(self, deep=True):
         a, b = self.args
@@ -1339,12 +1285,7 @@ class Equivalent(BooleanFunction):
     True
 
     """
-    def __new__(cls, *args, evaluate=None, **kwargs):
-        if evaluate is None:
-            evaluate = global_parameters.evaluate
-        if not evaluate:
-            return super().__new__(cls, *args, evaluate=evaluate, **kwargs)
-
+    def __new__(cls, *args, **options):
         from sympy.core.relational import Relational
         args = [_sympify(arg) for arg in args]
 
@@ -1378,14 +1319,24 @@ class Equivalent(BooleanFunction):
         if False in argset:
             argset.discard(False)
             return And(*[Not(arg) for arg in argset])
-        return super().__new__(cls, *ordered(argset))
+        _args = frozenset(argset)
+        obj = super().__new__(cls, _args)
+        obj._argset = _args
+        return obj
 
-    def to_nnf(self, simplify=True, form=None):
+    # XXX: This should be cached on the object rather than using cacheit
+    # Maybe it can be computed in __new__?
+    @property  # type: ignore
+    @cacheit
+    def args(self):
+        return tuple(ordered(self._argset))
+
+    def to_nnf(self, simplify=True):
         args = []
         for a, b in zip(self.args, self.args[1:]):
             args.append(Or(Not(a), b))
         args.append(Or(Not(self.args[-1]), self.args[0]))
-        return And._to_nnf(*args, simplify=simplify, form=form)
+        return And._to_nnf(*args, simplify=simplify)
 
     def to_anf(self, deep=True):
         a = And(*self.args)
@@ -1499,9 +1450,9 @@ class ITE(BooleanFunction):
         if [a, b, c] != args:
             return cls(a, b, c, evaluate=False)
 
-    def to_nnf(self, simplify=True, form=None):
+    def to_nnf(self, simplify=True):
         a, b, c = self.args
-        return And._to_nnf(Or(Not(a), b), Or(a, c), simplify=simplify, form=form)
+        return And._to_nnf(Or(Not(a), b), Or(a, c), simplify=simplify)
 
     def _eval_as_set(self):
         return self.to_nnf().as_set()
@@ -1699,7 +1650,7 @@ def to_anf(expr, deep=True):
     return expr.to_anf(deep=deep)
 
 
-def to_nnf(expr, simplify=True, form=None):
+def to_nnf(expr, simplify=True):
     """
     Converts ``expr`` to Negation Normal Form (NNF).
 
@@ -1707,18 +1658,6 @@ def to_nnf(expr, simplify=True, form=None):
     contains only :py:class:`~.And`, :py:class:`~.Or` and :py:class:`~.Not`,
     and :py:class:`~.Not` is applied only to literals.
     If ``simplify`` is ``True``, the result contains no redundant clauses.
-
-    Parameters
-    ==========
-
-    expr : boolean expression
-        The expression to convert to NNF.
-    simplify : bool, optional
-        If True, simplify the result. Default is True.
-    form : str, optional
-        Target form hint: 'cnf' for conjunctive normal form bias,
-        'dnf' for disjunctive normal form bias, or None (default).
-        This hint optimizes XOR conversions.
 
     Examples
     ========
@@ -1733,7 +1672,7 @@ def to_nnf(expr, simplify=True, form=None):
     """
     if is_nnf(expr, simplify):
         return expr
-    return expr.to_nnf(simplify, form=form)
+    return expr.to_nnf(simplify)
 
 
 def to_cnf(expr, simplify=False, force=False):
@@ -1772,7 +1711,7 @@ def to_cnf(expr, simplify=False, force=False):
     if is_cnf(expr):
         return expr
 
-    expr = eliminate_implications(expr, form='cnf')
+    expr = eliminate_implications(expr)
     res = distribute_and_over_or(expr)
 
     return res
@@ -1814,7 +1753,7 @@ def to_dnf(expr, simplify=False, force=False):
     if is_dnf(expr):
         return expr
 
-    expr = eliminate_implications(expr, form='dnf')
+    expr = eliminate_implications(expr)
     return distribute_or_over_and(expr)
 
 
@@ -1985,21 +1924,13 @@ def _is_form(expr, function1, function2):
     return True
 
 
-def eliminate_implications(expr, form=None):
+def eliminate_implications(expr):
     """
     Change :py:class:`~.Implies` and :py:class:`~.Equivalent` into
     :py:class:`~.And`, :py:class:`~.Or`, and :py:class:`~.Not`.
     That is, return an expression that is equivalent to ``expr``, but has only
     ``&``, ``|``, and ``~`` as logical
     operators.
-
-    Parameters
-    ==========
-
-    expr : boolean expression
-        The expression to eliminate implications from.
-    form : str, optional
-        Target form hint: 'cnf' or 'dnf'. Passed to to_nnf for optimization.
 
     Examples
     ========
@@ -2015,7 +1946,7 @@ def eliminate_implications(expr, form=None):
     (A | ~C) & (B | ~A) & (C | ~B)
 
     """
-    return to_nnf(expr, simplify=False, form=form)
+    return to_nnf(expr, simplify=False)
 
 
 def is_literal(expr):
@@ -2235,8 +2166,7 @@ def _get_odd_parity_terms(n):
     Returns a list of lists, with all possible combinations of n zeros and ones
     with an odd number of ones.
     """
-    return [[1 if (mask >> i) & 1 else 0 for i in range(n)]
-            for mask in range(1 << n) if mask.bit_count() % 2 == 1]
+    return [e for e in [ibin(i, n) for i in range(2**n)] if sum(e) % 2 == 1]
 
 
 def _get_even_parity_terms(n):
@@ -2244,8 +2174,7 @@ def _get_even_parity_terms(n):
     Returns a list of lists, with all possible combinations of n zeros and ones
     with an even number of ones.
     """
-    return [[1 if (mask >> i) & 1 else 0 for i in range(n)]
-            for mask in range(1 << n) if mask.bit_count() % 2 == 0]
+    return [e for e in [ibin(i, n) for i in range(2**n)] if sum(e) % 2 == 0]
 
 
 def _simplified_pairs(terms):
@@ -2263,7 +2192,7 @@ def _simplified_pairs(terms):
     # is at most a difference of a single one
     termdict = defaultdict(list)
     for n, term in enumerate(terms):
-        ones = sum(1 for t in term if t == 1)
+        ones = sum([1 for t in term if t == 1])
         termdict[ones].append(n)
 
     variables = len(terms[0])
@@ -2832,7 +2761,7 @@ def simplify_logic(expr, form=None, deep=True, force=False, dontcare=None):
     Parameters
     ==========
 
-    expr : Boolean
+    expr : Boolean expression
 
     form : string (``'cnf'`` or ``'dnf'``) or ``None`` (default).
         If ``'cnf'`` or ``'dnf'``, the simplest expression in the corresponding
@@ -2851,7 +2780,7 @@ def simplify_logic(expr, form=None, deep=True, force=False, dontcare=None):
         made. By setting ``force`` to ``True``, this limit is removed. Be
         aware that this can lead to very long simplification times.
 
-    dontcare : Boolean
+    dontcare : Boolean expression
         Optimize expression under the assumption that inputs where this
         expression is true are don't care. This is useful in e.g. Piecewise
         conditions, where later conditions do not need to consider inputs that
@@ -2889,16 +2818,16 @@ def simplify_logic(expr, form=None, deep=True, force=False, dontcare=None):
         elif form == 'dnf':
             form_ok = is_dnf(expr)
 
-        if form_ok and dontcare is None and all(is_literal(a)
-               for a in expr.args):
-           return expr
+        if form_ok and all(is_literal(a)
+                for a in expr.args):
+            return expr
     from sympy.core.relational import Relational
     if deep:
         variables = expr.atoms(Relational)
         from sympy.simplify.simplify import simplify
         s = tuple(map(simplify, variables))
         expr = expr.xreplace(dict(zip(variables, s)))
-    if not isinstance(expr, BooleanFunction) and dontcare is None:
+    if not isinstance(expr, BooleanFunction):
         return expr
     # Replace Relationals with Dummys to possibly
     # reduce the number of variables
@@ -3240,8 +3169,8 @@ def _apply_patternbased_twoterm_simplification(Rel, patterns, func,
                                 results.append((costsaving, ([i, j], np)))
         if results:
             # Sort results based on complexity
-            results = sorted(results,
-                                           key=lambda pair: pair[0], reverse=True)
+            results = list(reversed(sorted(results,
+                                           key=lambda pair: pair[0])))
             # Replace the one providing most simplification
             replacement = results[0][1]
             idx, newrel = replacement
@@ -3308,8 +3237,8 @@ def _apply_patternbased_threeterm_simplification(Rel, patterns, func,
                                 results.append((costsaving, ([i, j, k], np)))
         if results:
             # Sort results based on complexity
-            results = sorted(results,
-                                           key=lambda pair: pair[0], reverse=True)
+            results = list(reversed(sorted(results,
+                                           key=lambda pair: pair[0])))
             # Replace the one providing most simplification
             replacement = results[0][1]
             idx, newrel = replacement
@@ -3547,13 +3476,13 @@ def simplify_univariate(expr):
             if b is S.Infinity:
                 c = true
             else:
-                if expr.subs(x, b) == True:
+                if c.subs(x, b) == True:
                     c = (x <= b)
                 else:
                     c = (x < b)
         else:
-            incl_a = (expr.subs(x, a) == True)
-            incl_b = (expr.subs(x, b) == True)
+            incl_a = (c.subs(x, a) == True)
+            incl_b = (c.subs(x, b) == True)
             if incl_a and incl_b:
                 if b.is_infinite:
                     c = (x >= a)

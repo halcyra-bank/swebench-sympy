@@ -1,5 +1,4 @@
-from __future__ import annotations
-from sympy import (diff, expand, sin, cos, sympify, eye, zeros,
+from sympy.core.backend import (diff, expand, sin, cos, sympify, eye, zeros,
                                 ImmutableMatrix as Matrix, MatrixBase)
 from sympy.core.symbol import Symbol
 from sympy.simplify.trigsimp import trigsimp
@@ -61,9 +60,6 @@ class CoordinateSym(Symbol):
         obj._id = (frame, index)
         return obj
 
-    def __getnewargs_ex__(self):
-        return (self.name, *self._id), {}
-
     @property
     def frame(self):
         return self._id[0]
@@ -80,7 +76,7 @@ class CoordinateSym(Symbol):
         return not self == other
 
     def __hash__(self):
-        return (self._id[0].__hash__(), self._id[1]).__hash__()
+        return tuple((self._id[0].__hash__(), self._id[1])).__hash__()
 
 
 class ReferenceFrame:
@@ -148,30 +144,6 @@ class ReferenceFrame:
         E['2']
         >>> type(A) == type(D)
         True
-
-        Unit dyads for the ReferenceFrame can be accessed through the attributes ``xx``, ``xy``, etc. For example:
-
-        >>> from sympy.physics.vector import ReferenceFrame
-        >>> N = ReferenceFrame('N')
-        >>> N.yz
-        (N.y|N.z)
-        >>> N.zx
-        (N.z|N.x)
-        >>> P = ReferenceFrame('P', indices=['1', '2', '3'])
-        >>> P.xx
-        (P['1']|P['1'])
-        >>> P.zy
-        (P['3']|P['2'])
-
-        Unit dyadic is also accessible via the ``u`` attribute:
-
-        >>> from sympy.physics.vector import ReferenceFrame
-        >>> N = ReferenceFrame('N')
-        >>> N.u
-        (N.x|N.x) + (N.y|N.y) + (N.z|N.z)
-        >>> P = ReferenceFrame('P', indices=['1', '2', '3'])
-        >>> P.u
-        (P['1']|P['1']) + (P['2']|P['2']) + (P['3']|P['3'])
 
         """
 
@@ -335,7 +307,7 @@ class ReferenceFrame:
         possible_connecting_paths = [[self]]
         oldlist = [[]]
         while possible_connecting_paths != oldlist:
-            oldlist = possible_connecting_paths.copy()
+            oldlist = possible_connecting_paths[:]  # make a copy
             for frame_list in possible_connecting_paths:
                 frames_adjacent_to_last = frame_list[-1]._dlist[num].keys()
                 for adjacent_frame in frames_adjacent_to_last:
@@ -709,8 +681,8 @@ class ReferenceFrame:
         self._var_dict = {}
 
     def orient_explicit(self, parent, dcm):
-        """Sets the orientation of this reference frame relative to another (parent) reference frame
-        using a direction cosine matrix that describes the rotation from the parent to the child.
+        """Sets the orientation of this reference frame relative to a parent
+        reference frame by explicitly setting the direction cosine matrix.
 
         Parameters
         ==========
@@ -774,69 +746,6 @@ class ReferenceFrame:
         [0, -sin(q1), cos(q1)]])
 
         """
-        _check_frame(parent)
-        # amounts must be a Matrix type object
-        # (e.g. sympy.matrices.dense.MutableDenseMatrix).
-        if not isinstance(dcm, MatrixBase):
-            raise TypeError("Amounts must be a SymPy Matrix type object.")
-
-        self.orient_dcm(parent, dcm.T)
-
-    def orient_dcm(self, parent, dcm):
-        """Sets the orientation of this reference frame relative to another (parent) reference frame
-        using a direction cosine matrix that describes the rotation from the child to the parent.
-
-        Parameters
-        ==========
-
-        parent : ReferenceFrame
-            Reference frame that this reference frame will be rotated relative
-            to.
-        dcm : Matrix, shape(3, 3)
-            Direction cosine matrix that specifies the relative rotation
-            between the two reference frames.
-
-        Warns
-        ======
-
-        UserWarning
-            If the orientation creates a kinematic loop.
-
-        Examples
-        ========
-
-        Setup variables for the examples:
-
-        >>> from sympy import symbols, Matrix, sin, cos
-        >>> from sympy.physics.vector import ReferenceFrame
-        >>> q1 = symbols('q1')
-        >>> A = ReferenceFrame('A')
-        >>> B = ReferenceFrame('B')
-        >>> N = ReferenceFrame('N')
-
-        A simple rotation of ``A`` relative to ``N`` about ``N.x`` is defined
-        by the following direction cosine matrix:
-
-        >>> dcm = Matrix([[1, 0, 0],
-        ...               [0,  cos(q1), sin(q1)],
-        ...               [0, -sin(q1), cos(q1)]])
-        >>> A.orient_dcm(N, dcm)
-        >>> A.dcm(N)
-        Matrix([
-        [1,       0,      0],
-        [0,  cos(q1), sin(q1)],
-        [0, -sin(q1), cos(q1)]])
-
-        This is equivalent to using ``orient_axis()``:
-
-        >>> B.orient_axis(N, N.x, q1)
-        >>> B.dcm(N)
-        Matrix([
-        [1,       0,      0],
-        [0,  cos(q1), sin(q1)],
-        [0, -sin(q1), cos(q1)]])
-
-        """
 
         _check_frame(parent)
         # amounts must be a Matrix type object
@@ -844,7 +753,9 @@ class ReferenceFrame:
         if not isinstance(dcm, MatrixBase):
             raise TypeError("Amounts must be a SymPy Matrix type object.")
 
-        self._dcm(parent, dcm.T)
+        parent_orient_dcm = dcm
+
+        self._dcm(parent, parent_orient_dcm)
 
         wvec = self._w_diff_dcm(parent)
         self._ang_vel_dict.update({parent: wvec})
@@ -963,9 +874,9 @@ class ReferenceFrame:
         >>> B.orient_body_fixed(N, (q1, q2, q3), 'XYX')
         >>> B.dcm(N)
         Matrix([
-        [        cos(q2),                            sin(q1)*sin(q2),                          -sin(q2)*cos(q1)],
-        [sin(q2)*sin(q3),  cos(q1)*cos(q3) - sin(q1)*sin(q3)*cos(q2), sin(q1)*cos(q3) + sin(q3)*cos(q1)*cos(q2)],
-        [sin(q2)*cos(q3), -sin(q1)*cos(q2)*cos(q3) - sin(q3)*cos(q1), cos(q1)*cos(q2)*cos(q3) - sin(q1)*sin(q3)]])
+        [        cos(q2),                            sin(q1)*sin(q2),                           -sin(q2)*cos(q1)],
+        [sin(q2)*sin(q3), -sin(q1)*sin(q3)*cos(q2) + cos(q1)*cos(q3),  sin(q1)*cos(q3) + sin(q3)*cos(q1)*cos(q2)],
+        [sin(q2)*cos(q3), -sin(q1)*cos(q2)*cos(q3) - sin(q3)*cos(q1), -sin(q1)*sin(q3) + cos(q1)*cos(q2)*cos(q3)]])
 
         This rotates reference frame B relative to reference frame N through
         ``q1`` about ``N.x``, then rotates B again through ``q2`` about
@@ -977,9 +888,9 @@ class ReferenceFrame:
         >>> B3.orient_axis(B2, B2.x, q3)
         >>> B3.dcm(N)
         Matrix([
-        [        cos(q2),                            sin(q1)*sin(q2),                          -sin(q2)*cos(q1)],
-        [sin(q2)*sin(q3),  cos(q1)*cos(q3) - sin(q1)*sin(q3)*cos(q2), sin(q1)*cos(q3) + sin(q3)*cos(q1)*cos(q2)],
-        [sin(q2)*cos(q3), -sin(q1)*cos(q2)*cos(q3) - sin(q3)*cos(q1), cos(q1)*cos(q2)*cos(q3) - sin(q1)*sin(q3)]])
+        [        cos(q2),                            sin(q1)*sin(q2),                           -sin(q2)*cos(q1)],
+        [sin(q2)*sin(q3), -sin(q1)*sin(q3)*cos(q2) + cos(q1)*cos(q3),  sin(q1)*cos(q3) + sin(q3)*cos(q1)*cos(q2)],
+        [sin(q2)*cos(q3), -sin(q1)*cos(q2)*cos(q3) - sin(q3)*cos(q1), -sin(q1)*sin(q3) + cos(q1)*cos(q2)*cos(q3)]])
 
         Acceptable rotation orders are of length 3, expressed in as a string
         ``'XYZ'`` or ``'123'`` or integer ``123``. Rotations about an axis
@@ -1054,9 +965,9 @@ class ReferenceFrame:
         >>> B.orient_space_fixed(N, (q1, q2, q3), '312')
         >>> B.dcm(N)
         Matrix([
-        [sin(q1)*sin(q2)*sin(q3) + cos(q1)*cos(q3), sin(q1)*cos(q2), sin(q1)*sin(q2)*cos(q3) - sin(q3)*cos(q1)],
-        [sin(q2)*sin(q3)*cos(q1) - sin(q1)*cos(q3), cos(q1)*cos(q2), sin(q1)*sin(q3) + sin(q2)*cos(q1)*cos(q3)],
-        [                          sin(q3)*cos(q2),        -sin(q2),                           cos(q2)*cos(q3)]])
+        [ sin(q1)*sin(q2)*sin(q3) + cos(q1)*cos(q3), sin(q1)*cos(q2), sin(q1)*sin(q2)*cos(q3) - sin(q3)*cos(q1)],
+        [-sin(q1)*cos(q3) + sin(q2)*sin(q3)*cos(q1), cos(q1)*cos(q2), sin(q1)*sin(q3) + sin(q2)*cos(q1)*cos(q3)],
+        [                           sin(q3)*cos(q2),        -sin(q2),                           cos(q2)*cos(q3)]])
 
         is equivalent to:
 
@@ -1065,9 +976,9 @@ class ReferenceFrame:
         >>> B3.orient_axis(B2, N.y, q3)
         >>> B3.dcm(N).simplify()
         Matrix([
-        [sin(q1)*sin(q2)*sin(q3) + cos(q1)*cos(q3), sin(q1)*cos(q2), sin(q1)*sin(q2)*cos(q3) - sin(q3)*cos(q1)],
-        [sin(q2)*sin(q3)*cos(q1) - sin(q1)*cos(q3), cos(q1)*cos(q2), sin(q1)*sin(q3) + sin(q2)*cos(q1)*cos(q3)],
-        [                          sin(q3)*cos(q2),        -sin(q2),                           cos(q2)*cos(q3)]])
+        [ sin(q1)*sin(q2)*sin(q3) + cos(q1)*cos(q3), sin(q1)*cos(q2), sin(q1)*sin(q2)*cos(q3) - sin(q3)*cos(q1)],
+        [-sin(q1)*cos(q3) + sin(q2)*sin(q3)*cos(q1), cos(q1)*cos(q2), sin(q1)*sin(q3) + sin(q2)*cos(q1)*cos(q3)],
+        [                           sin(q3)*cos(q2),        -sin(q2),                           cos(q2)*cos(q3)]])
 
         It is worth noting that space-fixed and body-fixed rotations are
         related by the order of the rotations, i.e. the reverse order of body
@@ -1076,16 +987,16 @@ class ReferenceFrame:
         >>> B.orient_space_fixed(N, (q1, q2, q3), '231')
         >>> B.dcm(N)
         Matrix([
-        [cos(q1)*cos(q2), sin(q1)*sin(q3) + sin(q2)*cos(q1)*cos(q3), sin(q2)*sin(q3)*cos(q1) - sin(q1)*cos(q3)],
-        [       -sin(q2),                           cos(q2)*cos(q3),                           sin(q3)*cos(q2)],
-        [sin(q1)*cos(q2), sin(q1)*sin(q2)*cos(q3) - sin(q3)*cos(q1), sin(q1)*sin(q2)*sin(q3) + cos(q1)*cos(q3)]])
+        [cos(q1)*cos(q2), sin(q1)*sin(q3) + sin(q2)*cos(q1)*cos(q3), -sin(q1)*cos(q3) + sin(q2)*sin(q3)*cos(q1)],
+        [       -sin(q2),                           cos(q2)*cos(q3),                            sin(q3)*cos(q2)],
+        [sin(q1)*cos(q2), sin(q1)*sin(q2)*cos(q3) - sin(q3)*cos(q1),  sin(q1)*sin(q2)*sin(q3) + cos(q1)*cos(q3)]])
 
         >>> B.orient_body_fixed(N, (q3, q2, q1), '132')
         >>> B.dcm(N)
         Matrix([
-        [cos(q1)*cos(q2), sin(q1)*sin(q3) + sin(q2)*cos(q1)*cos(q3), sin(q2)*sin(q3)*cos(q1) - sin(q1)*cos(q3)],
-        [       -sin(q2),                           cos(q2)*cos(q3),                           sin(q3)*cos(q2)],
-        [sin(q1)*cos(q2), sin(q1)*sin(q2)*cos(q3) - sin(q3)*cos(q1), sin(q1)*sin(q2)*sin(q3) + cos(q1)*cos(q3)]])
+        [cos(q1)*cos(q2), sin(q1)*sin(q3) + sin(q2)*cos(q1)*cos(q3), -sin(q1)*cos(q3) + sin(q2)*sin(q3)*cos(q1)],
+        [       -sin(q2),                           cos(q2)*cos(q3),                            sin(q3)*cos(q2)],
+        [sin(q1)*cos(q2), sin(q1)*sin(q2)*cos(q3) - sin(q3)*cos(q1),  sin(q1)*sin(q2)*sin(q3) + cos(q1)*cos(q3)]])
 
         """
         from sympy.physics.vector.functions import dynamicsymbols
@@ -1153,9 +1064,9 @@ class ReferenceFrame:
         >>> B.orient_quaternion(N, (q0, q1, q2, q3))
         >>> B.dcm(N)
         Matrix([
-        [q0**2 + q1**2 - q2**2 - q3**2,             2*q0*q3 + 2*q1*q2,             2*q1*q3 - 2*q0*q2],
-        [            2*q1*q2 - 2*q0*q3, q0**2 - q1**2 + q2**2 - q3**2,             2*q0*q1 + 2*q2*q3],
-        [            2*q0*q2 + 2*q1*q3,             2*q2*q3 - 2*q0*q1, q0**2 - q1**2 - q2**2 + q3**2]])
+        [q0**2 + q1**2 - q2**2 - q3**2,             2*q0*q3 + 2*q1*q2,            -2*q0*q2 + 2*q1*q3],
+        [           -2*q0*q3 + 2*q1*q2, q0**2 - q1**2 + q2**2 - q3**2,             2*q0*q1 + 2*q2*q3],
+        [            2*q0*q2 + 2*q1*q3,            -2*q0*q1 + 2*q2*q3, q0**2 - q1**2 - q2**2 + q3**2]])
 
         """
 
@@ -1477,56 +1388,6 @@ class ReferenceFrame:
         """The basis Vector for the ReferenceFrame, in the z direction. """
         return self._z
 
-    @property
-    def xx(self):
-        """Unit dyad of basis Vectors x and x for the ReferenceFrame."""
-        return Vector.outer(self.x, self.x)
-
-    @property
-    def xy(self):
-        """Unit dyad of basis Vectors x and y for the ReferenceFrame."""
-        return Vector.outer(self.x, self.y)
-
-    @property
-    def xz(self):
-        """Unit dyad of basis Vectors x and z for the ReferenceFrame."""
-        return Vector.outer(self.x, self.z)
-
-    @property
-    def yx(self):
-        """Unit dyad of basis Vectors y and x for the ReferenceFrame."""
-        return Vector.outer(self.y, self.x)
-
-    @property
-    def yy(self):
-        """Unit dyad of basis Vectors y and y for the ReferenceFrame."""
-        return Vector.outer(self.y, self.y)
-
-    @property
-    def yz(self):
-        """Unit dyad of basis Vectors y and z for the ReferenceFrame."""
-        return Vector.outer(self.y, self.z)
-
-    @property
-    def zx(self):
-        """Unit dyad of basis Vectors z and x for the ReferenceFrame."""
-        return Vector.outer(self.z, self.x)
-
-    @property
-    def zy(self):
-        """Unit dyad of basis Vectors z and y for the ReferenceFrame."""
-        return Vector.outer(self.z, self.y)
-
-    @property
-    def zz(self):
-        """Unit dyad of basis Vectors z and z for the ReferenceFrame."""
-        return Vector.outer(self.z, self.z)
-
-    @property
-    def u(self):
-        """Unit dyadic for the ReferenceFrame."""
-        return self.xx + self.yy + self.zz
-
     def partial_velocity(self, frame, *gen_speeds):
         """Returns the partial angular velocities of this frame in the given
         frame with respect to one or more provided generalized speeds.
@@ -1559,10 +1420,8 @@ class ReferenceFrame:
 
         """
 
-        from sympy.physics.vector.functions import partial_velocity
-
-        vel = self.ang_vel_in(frame)
-        partials = partial_velocity([vel], gen_speeds, frame)[0]
+        partials = [self.ang_vel_in(frame).diff(speed, frame, var_in_dcm=False)
+                    for speed in gen_speeds]
 
         if len(partials) == 1:
             return partials[0]

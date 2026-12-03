@@ -1,13 +1,11 @@
-from __future__ import annotations
 from math import prod
 
 from sympy.core import Add, S, Dummy, expand_func
 from sympy.core.expr import Expr
-from sympy.core.function import DefinedFunction, ArgumentIndexError, PoleError
+from sympy.core.function import Function, ArgumentIndexError, PoleError
 from sympy.core.logic import fuzzy_and, fuzzy_not
 from sympy.core.numbers import Rational, pi, oo, I
 from sympy.core.power import Pow
-from sympy.external.mpmath import prec_to_dps, local_workprec
 from sympy.functions.special.zeta_functions import zeta
 from sympy.functions.special.error_functions import erf, erfc, Ei
 from sympy.functions.elementary.complexes import re, unpolarify
@@ -19,6 +17,8 @@ from sympy.functions.combinatorial.numbers import bernoulli, harmonic
 from sympy.functions.combinatorial.factorials import factorial, rf, RisingFactorial
 from sympy.utilities.misc import as_int
 
+from mpmath import mp, workprec
+from mpmath.libmp.libmpf import prec_to_dps
 
 def intlike(n):
     try:
@@ -31,7 +31,7 @@ def intlike(n):
 ############################ COMPLETE GAMMA FUNCTION ##########################
 ###############################################################################
 
-class gamma(DefinedFunction):
+class gamma(Function):
     r"""
     The gamma function
 
@@ -77,7 +77,7 @@ class gamma(DefinedFunction):
 
     >>> from sympy import series
     >>> series(gamma(x), x, 0, 3)
-    1/x - EulerGamma + x*(EulerGamma**2/2 + pi**2/12) + x**2*(-EulerGamma**3/6 - EulerGamma*pi**2/12 - zeta(3)/3) + O(x**3)
+    1/x - EulerGamma + x*(EulerGamma**2/2 + pi**2/12) + x**2*(-EulerGamma*pi**2/12 - zeta(3)/3 - EulerGamma**3/6) + O(x**3)
 
     We can numerically evaluate the ``gamma`` function to arbitrary precision
     on the whole complex plane:
@@ -96,15 +96,15 @@ class gamma(DefinedFunction):
     loggamma: Log Gamma function.
     digamma: Digamma function.
     trigamma: Trigamma function.
-    sympy.functions.special.beta_functions.beta: Euler Beta function.
+    beta: Euler Beta function.
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Gamma_function
-    .. [2] https://dlmf.nist.gov/5
-    .. [3] https://mathworld.wolfram.com/GammaFunction.html
-    .. [4] https://functions.wolfram.com/GammaBetaErf/Gamma/
+    .. [2] http://dlmf.nist.gov/5
+    .. [3] http://mathworld.wolfram.com/GammaFunction.html
+    .. [4] http://functions.wolfram.com/GammaBetaErf/Gamma/
 
     """
 
@@ -202,7 +202,7 @@ class gamma(DefinedFunction):
         t = self.args[0] - x0
         return (self.func(t + 1)/rf(self.args[0], -x0 + 1))._eval_nseries(x, n, logx)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         arg = self.args[0]
         x0 = arg.subs(x, 0)
 
@@ -219,7 +219,7 @@ class gamma(DefinedFunction):
 ################## LOWER and UPPER INCOMPLETE GAMMA FUNCTIONS #################
 ###############################################################################
 
-class lowergamma(DefinedFunction):
+class lowergamma(Function):
     r"""
     The lower incomplete gamma function.
 
@@ -246,7 +246,7 @@ class lowergamma(DefinedFunction):
     >>> lowergamma(s, x)
     lowergamma(s, x)
     >>> lowergamma(3, x)
-    2 - 2*(x**2/2 + x + 1)*exp(-x)
+    -2*(x**2/2 + x + 1)*exp(-x) + 2
     >>> lowergamma(-S(1)/2, x)
     -2*sqrt(pi)*erf(sqrt(x)) - 2*exp(-x)/sqrt(x)
 
@@ -259,18 +259,18 @@ class lowergamma(DefinedFunction):
     loggamma: Log Gamma function.
     digamma: Digamma function.
     trigamma: Trigamma function.
-    sympy.functions.special.beta_functions.beta: Euler Beta function.
+    beta: Euler Beta function.
 
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Incomplete_gamma_function#Lower_incomplete_gamma_function
+    .. [1] https://en.wikipedia.org/wiki/Incomplete_gamma_function#Lower_incomplete_Gamma_function
     .. [2] Abramowitz, Milton; Stegun, Irene A., eds. (1965), Chapter 6,
            Section 5, Handbook of Mathematical Functions with Formulas, Graphs,
            and Mathematical Tables
-    .. [3] https://dlmf.nist.gov/8
-    .. [4] https://functions.wolfram.com/GammaBetaErf/Gamma2/
-    .. [5] https://functions.wolfram.com/GammaBetaErf/Gamma3/
+    .. [3] http://dlmf.nist.gov/8
+    .. [4] http://functions.wolfram.com/GammaBetaErf/Gamma2/
+    .. [5] http://functions.wolfram.com/GammaBetaErf/Gamma3/
 
     """
 
@@ -342,8 +342,8 @@ class lowergamma(DefinedFunction):
         if all(x.is_number for x in self.args):
             a = self.args[0]._to_mpmath(prec)
             z = self.args[1]._to_mpmath(prec)
-            with local_workprec(prec) as ctx:
-                res = ctx.gammainc(a, 0, z)
+            with workprec(prec):
+                res = mp.gammainc(a, 0, z)
             return Expr._from_mpmath(res, prec)
         else:
             return self
@@ -395,7 +395,7 @@ class lowergamma(DefinedFunction):
             return True
 
 
-class uppergamma(DefinedFunction):
+class uppergamma(Function):
     r"""
     The upper incomplete gamma function.
 
@@ -431,7 +431,7 @@ class uppergamma(DefinedFunction):
     >>> uppergamma(3, x)
     2*(x**2/2 + x + 1)*exp(-x)
     >>> uppergamma(-S(1)/2, x)
-    2*exp(-x)/sqrt(x) - 2*sqrt(pi)*erfc(sqrt(x))
+    -2*sqrt(pi)*erfc(sqrt(x)) + 2*exp(-x)/sqrt(x)
     >>> uppergamma(-2, x)
     expint(3, x)/x**2
 
@@ -444,18 +444,18 @@ class uppergamma(DefinedFunction):
     loggamma: Log Gamma function.
     digamma: Digamma function.
     trigamma: Trigamma function.
-    sympy.functions.special.beta_functions.beta: Euler Beta function.
+    beta: Euler Beta function.
 
     References
     ==========
 
-    .. [1] https://en.wikipedia.org/wiki/Incomplete_gamma_function#Upper_incomplete_gamma_function
+    .. [1] https://en.wikipedia.org/wiki/Incomplete_gamma_function#Upper_incomplete_Gamma_function
     .. [2] Abramowitz, Milton; Stegun, Irene A., eds. (1965), Chapter 6,
            Section 5, Handbook of Mathematical Functions with Formulas, Graphs,
            and Mathematical Tables
-    .. [3] https://dlmf.nist.gov/8
-    .. [4] https://functions.wolfram.com/GammaBetaErf/Gamma2/
-    .. [5] https://functions.wolfram.com/GammaBetaErf/Gamma3/
+    .. [3] http://dlmf.nist.gov/8
+    .. [4] http://functions.wolfram.com/GammaBetaErf/Gamma2/
+    .. [5] http://functions.wolfram.com/GammaBetaErf/Gamma3/
     .. [6] https://en.wikipedia.org/wiki/Exponential_integral#Relation_with_other_functions
 
     """
@@ -476,8 +476,8 @@ class uppergamma(DefinedFunction):
         if all(x.is_number for x in self.args):
             a = self.args[0]._to_mpmath(prec)
             z = self.args[1]._to_mpmath(prec)
-            with local_workprec(prec) as ctx:
-                res = ctx.gammainc(a, z, ctx.inf)
+            with workprec(prec):
+                res = mp.gammainc(a, z, mp.inf)
             return Expr._from_mpmath(res, prec)
         return self
 
@@ -561,7 +561,7 @@ class uppergamma(DefinedFunction):
 ###################### POLYGAMMA and LOGGAMMA FUNCTIONS #######################
 ###############################################################################
 
-class polygamma(DefinedFunction):
+class polygamma(Function):
     r"""
     The function ``polygamma(n, z)`` returns ``log(gamma(z)).diff(n + 1)``.
 
@@ -589,11 +589,11 @@ class polygamma(DefinedFunction):
     >>> polygamma(0, 1)
     -EulerGamma
     >>> polygamma(0, 1/S(2))
-    -EulerGamma - 2*log(2)
+    -2*log(2) - EulerGamma
     >>> polygamma(0, 1/S(3))
-    -sqrt(3)*pi/6 - EulerGamma - log(3) - log(sqrt(3))
+    -log(3) - sqrt(3)*pi/6 - EulerGamma - log(sqrt(3))
     >>> polygamma(0, 1/S(4))
-    -EulerGamma - pi/2 - log(2) - log(4)
+    -pi/2 - log(4) - log(2) - EulerGamma
     >>> polygamma(0, 2)
     1 - EulerGamma
     >>> polygamma(0, 23)
@@ -643,7 +643,7 @@ class polygamma(DefinedFunction):
     2*harmonic(x - 1, 3) - 2*zeta(3)
     >>> ni = Symbol("n", integer=True)
     >>> polygamma(ni, x).rewrite(harmonic)
-    (-1)**(n + 1)*(zeta(n + 1) - harmonic(x - 1, n + 1))*factorial(n)
+    (-1)**(n + 1)*(-harmonic(x - 1, n + 1) + zeta(n + 1))*factorial(n)
 
     See Also
     ========
@@ -654,15 +654,15 @@ class polygamma(DefinedFunction):
     loggamma: Log Gamma function.
     digamma: Digamma function.
     trigamma: Trigamma function.
-    sympy.functions.special.beta_functions.beta: Euler Beta function.
+    beta: Euler Beta function.
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Polygamma_function
-    .. [2] https://mathworld.wolfram.com/PolygammaFunction.html
-    .. [3] https://functions.wolfram.com/GammaBetaErf/PolyGamma/
-    .. [4] https://functions.wolfram.com/GammaBetaErf/PolyGamma2/
+    .. [2] http://mathworld.wolfram.com/PolygammaFunction.html
+    .. [3] http://functions.wolfram.com/GammaBetaErf/PolyGamma/
+    .. [4] http://functions.wolfram.com/GammaBetaErf/PolyGamma2/
     .. [5] O. Espinosa and V. Moll, "A generalized polygamma function",
            *Integral Transforms and Special Functions* (2004), 101-115.
 
@@ -787,7 +787,7 @@ class polygamma(DefinedFunction):
             else:
                 return S.NegativeOne**(n+1) * factorial(n) * (zeta(n+1) - harmonic(z-1, n+1))
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         from sympy.series.order import Order
         n, z = [a.as_leading_term(x) for a in self.args]
         o = Order(z, x)
@@ -850,22 +850,19 @@ class polygamma(DefinedFunction):
             return
         s = self.args[0]._to_mpmath(prec+12)
         z = self.args[1]._to_mpmath(prec+12)
-        with local_workprec(prec+12) as mp:
-            if mp.isint(z) and z <= 0:
-                return S.ComplexInfinity
+        if mp.isint(z) and z <= 0:
+            return S.ComplexInfinity
+        with workprec(prec+12):
             if mp.isint(s) and s >= 0:
                 res = mp.polygamma(s, z)
             else:
-                zt = mp.zeta(mp.fadd(s,1), z)
-                dzt = mp.zeta(mp.fadd(s,1), z, 1)
-                res = mp.fmul(
-                    mp.fadd(dzt, mp.fmul(mp.fadd(mp.euler, mp.digamma(mp.fneg(s))), zt)),
-                    mp.rgamma(mp.fneg(s))
-                )
+                zt = mp.zeta(s+1, z)
+                dzt = mp.zeta(s+1, z, 1)
+                res = (dzt + (mp.euler + mp.digamma(-s)) * zt) * mp.rgamma(-s)
         return Expr._from_mpmath(res, prec)
 
 
-class loggamma(DefinedFunction):
+class loggamma(Function):
     r"""
     The ``loggamma`` function implements the logarithm of the
     gamma function (i.e., $\log\Gamma(x)$).
@@ -910,13 +907,13 @@ class loggamma(DefinedFunction):
     >>> from sympy import expand_func
     >>> L = loggamma(S(16)/3)
     >>> expand_func(L).doit()
-    -5*log(3) + log(4) + log(7) + log(10) + log(13) + loggamma(1/3)
+    -5*log(3) + loggamma(1/3) + log(4) + log(7) + log(10) + log(13)
     >>> L = loggamma(S(19)/4)
     >>> expand_func(L).doit()
-    log(3) - 4*log(4) + log(7) + log(11) + log(15) + loggamma(3/4)
+    -4*log(4) + loggamma(3/4) + log(3) + log(7) + log(11) + log(15)
     >>> L = loggamma(S(23)/7)
     >>> expand_func(L).doit()
-    log(2) - 3*log(7) + log(9) + log(16) + loggamma(2/7)
+    -3*log(7) + log(2) + loggamma(2/7) + log(9) + log(16)
 
     The ``loggamma`` function has the following limits towards infinity:
 
@@ -964,15 +961,15 @@ class loggamma(DefinedFunction):
     polygamma: Polygamma function.
     digamma: Digamma function.
     trigamma: Trigamma function.
-    sympy.functions.special.beta_functions.beta: Euler Beta function.
+    beta: Euler Beta function.
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Gamma_function
-    .. [2] https://dlmf.nist.gov/5
-    .. [3] https://mathworld.wolfram.com/LogGammaFunction.html
-    .. [4] https://functions.wolfram.com/GammaBetaErf/LogGamma/
+    .. [2] http://dlmf.nist.gov/5
+    .. [3] http://mathworld.wolfram.com/LogGammaFunction.html
+    .. [4] http://functions.wolfram.com/GammaBetaErf/LogGamma/
 
     """
     @classmethod
@@ -1060,7 +1057,7 @@ class loggamma(DefinedFunction):
             raise ArgumentIndexError(self, argindex)
 
 
-class digamma(DefinedFunction):
+class digamma(Function):
     r"""
     The ``digamma`` function is the first derivative of the ``loggamma``
     function
@@ -1098,14 +1095,14 @@ class digamma(DefinedFunction):
     polygamma: Polygamma function.
     loggamma: Log Gamma function.
     trigamma: Trigamma function.
-    sympy.functions.special.beta_functions.beta: Euler Beta function.
+    beta: Euler Beta function.
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Digamma_function
-    .. [2] https://mathworld.wolfram.com/DigammaFunction.html
-    .. [3] https://functions.wolfram.com/GammaBetaErf/PolyGamma2/
+    .. [2] http://mathworld.wolfram.com/DigammaFunction.html
+    .. [3] http://functions.wolfram.com/GammaBetaErf/PolyGamma2/
 
     """
     def _eval_evalf(self, prec):
@@ -1148,13 +1145,13 @@ class digamma(DefinedFunction):
     def _eval_rewrite_as_polygamma(self, z, **kwargs):
         return polygamma(0, z)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         z = self.args[0]
         return polygamma(0, z).as_leading_term(x)
 
 
 
-class trigamma(DefinedFunction):
+class trigamma(Function):
     r"""
     The ``trigamma`` function is the second derivative of the ``loggamma``
     function
@@ -1192,14 +1189,14 @@ class trigamma(DefinedFunction):
     polygamma: Polygamma function.
     loggamma: Log Gamma function.
     digamma: Digamma function.
-    sympy.functions.special.beta_functions.beta: Euler Beta function.
+    beta: Euler Beta function.
 
     References
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Trigamma_function
-    .. [2] https://mathworld.wolfram.com/TrigammaFunction.html
-    .. [3] https://functions.wolfram.com/GammaBetaErf/PolyGamma2/
+    .. [2] http://mathworld.wolfram.com/TrigammaFunction.html
+    .. [3] http://functions.wolfram.com/GammaBetaErf/PolyGamma2/
 
     """
     def _eval_evalf(self, prec):
@@ -1245,7 +1242,7 @@ class trigamma(DefinedFunction):
     def _eval_rewrite_as_harmonic(self, z, **kwargs):
         return -harmonic(z - 1, 2) + pi**2 / 6
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         z = self.args[0]
         return polygamma(1, z).as_leading_term(x)
 
@@ -1255,7 +1252,7 @@ class trigamma(DefinedFunction):
 ###############################################################################
 
 
-class multigamma(DefinedFunction):
+class multigamma(Function):
     r"""
     The multivariate gamma function is a generalization of the gamma function
 
@@ -1304,7 +1301,7 @@ class multigamma(DefinedFunction):
     ========
 
     gamma, lowergamma, uppergamma, polygamma, loggamma, digamma, trigamma,
-    sympy.functions.special.beta_functions.beta
+    beta
 
     References
     ==========

@@ -1,12 +1,11 @@
-from __future__ import annotations
 from functools import reduce
 import operator
 
 from sympy.core import Basic, sympify
 from sympy.core.add import add, Add, _could_extract_minus_sign
 from sympy.core.sorting import default_sort_key
-from sympy.functions import adjoint, conjugate
-from sympy.matrices.matrixbase import MatrixBase
+from sympy.functions import adjoint
+from sympy.matrices.matrices import MatrixBase
 from sympy.matrices.expressions.transpose import transpose
 from sympy.strategies import (rm_id, unpack, flatten, sort, condition,
     exhaust, do_one, glom)
@@ -89,9 +88,6 @@ class MatAdd(MatrixExpr, Add):
     def _eval_adjoint(self):
         return MatAdd(*[adjoint(arg) for arg in self.args]).doit()
 
-    def _eval_conjugate(self):
-        return MatAdd(*[conjugate(arg) for arg in self.args]).doit()
-
     def _eval_trace(self):
         from .trace import trace
         return Add(*[trace(arg) for arg in self.args]).doit()
@@ -104,8 +100,9 @@ class MatAdd(MatrixExpr, Add):
             args = self.args
         return canonicalize(MatAdd(*args))
 
-    def _eval_derivative(self, x):
-        return MatAdd(*[arg.diff(x) for arg in self.args]).doit()
+    def _eval_derivative_matrix_lines(self, x):
+        add_lines = [arg._eval_derivative_matrix_lines(x) for arg in self.args]
+        return [j for i in add_lines for j in i]
 
 add.register_handlerclass((Add, MatAdd), MatAdd)
 

@@ -79,10 +79,9 @@ therefore attempt to lay the objects out along a line.
 References
 ==========
 
-.. [Xypic] https://xy-pic.sourceforge.net/
+.. [Xypic] http://xy-pic.sourceforge.net/
 
 """
-from __future__ import annotations
 from sympy.categories import (CompositeMorphism, IdentityMorphism,
                               NamedMorphism, Diagram)
 from sympy.core import Dict, Symbol, default_sort_key
@@ -1029,7 +1028,9 @@ class DiagramGrid:
         returns the adjacency lists of the underlying undirected
         graph.
         """
-        adjlists = {obj: [] for obj in objects}
+        adjlists = {}
+        for obj in objects:
+            adjlists[obj] = []
 
         for morphism in merged_morphisms:
             adjlists[morphism.domain].append(morphism.codomain)
@@ -1057,7 +1058,16 @@ class DiagramGrid:
         # graph of ``merged_morphisms``.
         adjlists = DiagramGrid._get_undirected_graph(objects, merged_morphisms)
 
-        root = min(sorted_objects, key=lambda x: len(adjlists[x]))
+        # Find an object with the minimal degree.  This is going to be
+        # the root.
+        root = sorted_objects[0]
+        mindegree = len(adjlists[root])
+        for obj in sorted_objects:
+            current_degree = len(adjlists[obj])
+            if current_degree < mindegree:
+                root = obj
+                mindegree = current_degree
+
         grid = _GrowableGrid(1, 1)
         grid[0, 0] = root
 
@@ -1446,7 +1456,7 @@ class ArrowStringDescription:
     References
     ==========
 
-    .. [Xypic] https://xy-pic.sourceforge.net/
+    .. [Xypic] http://xy-pic.sourceforge.net/
     """
     def __init__(self, unit, curving, curving_amount, looping_start,
                  looping_end, horizontal_direction, vertical_direction,

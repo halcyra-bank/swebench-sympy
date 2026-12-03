@@ -6,8 +6,7 @@ from typing import Any, Callable, TYPE_CHECKING
 
 import itertools
 
-from sympy.core import (
-    Add, Float, Mod, Mul, Number, S, Symbol, Expr, UnevaluatedExpr)
+from sympy.core import Add, Float, Mod, Mul, Number, S, Symbol, Expr
 from sympy.core.alphabets import greeks
 from sympy.core.containers import Tuple
 from sympy.core.function import Function, AppliedUndef, Derivative
@@ -15,23 +14,22 @@ from sympy.core.operations import AssocOp
 from sympy.core.power import Pow
 from sympy.core.sorting import default_sort_key
 from sympy.core.sympify import SympifyError
-from sympy.external.mpmath import prec_to_dps, to_str as mlib_to_str
 from sympy.logic.boolalg import true, BooleanTrue, BooleanFalse
-
+from sympy.tensor.array import NDimArray
 
 # sympy.printing imports
 from sympy.printing.precedence import precedence_traditional
 from sympy.printing.printer import Printer, print_function
-from sympy.printing.conventions import split_super_sub, requires_partial, \
-    elementwise_function
+from sympy.printing.conventions import split_super_sub, requires_partial
 from sympy.printing.precedence import precedence, PRECEDENCE
+
+from mpmath.libmp.libmpf import prec_to_dps, to_str as mlib_to_str
 
 from sympy.utilities.iterables import has_variety, sift
 
 import re
 
 if TYPE_CHECKING:
-    from sympy.tensor.array import NDimArray
     from sympy.vector.basisdependent import BasisDependent
 
 # Hand-picked functions which can be used directly in both LaTeX and MathJax
@@ -41,7 +39,7 @@ if TYPE_CHECKING:
 accepted_latex_functions = ['arcsin', 'arccos', 'arctan', 'sin', 'cos', 'tan',
                             'sinh', 'cosh', 'tanh', 'sqrt', 'ln', 'log', 'sec',
                             'csc', 'cot', 'coth', 're', 'im', 'frac', 'root',
-                            'arg', 'exp',
+                            'arg',
                             ]
 
 tex_greek_dictionary = {
@@ -121,7 +119,7 @@ greek_letters_set = frozenset(greeks)
 
 _between_two_numbers_p = (
     re.compile(r'[0-9][} ]*$'),  # search
-    re.compile(r'(\d|\\frac{\d+}{\d+})'),  # match
+    re.compile(r'[0-9]'),  # match
 )
 
 
@@ -168,10 +166,6 @@ class LatexPrinter(Printer):
         "min": None,
         "max": None,
         "diff_operator": "d",
-        "adjoint_style": "dagger",
-        "disable_split_super_sub": False,
-        "open_delim": ("(",")"),
-        "closed_delim": ("[","]"),
     }
 
     def __init__(self, settings=None):
@@ -326,10 +320,6 @@ class LatexPrinter(Printer):
         from sympy.concrete.summations import Sum
         from sympy.integrals.integrals import Integral
 
-        if isinstance(expr, UnevaluatedExpr):
-            e = expr.args[0]
-            if e.is_Mul and e.could_extract_minus_sign():
-                return True
         if expr.is_Mul:
             if not first and expr.could_extract_minus_sign():
                 return True
@@ -353,9 +343,6 @@ class LatexPrinter(Printer):
         printed as part of an Add, False otherwise.  This is False for most
         things.
         """
-        if isinstance(expr, UnevaluatedExpr):
-            if expr.args[0].is_Add:
-                return True
         if expr.is_Relational:
             return True
         if any(expr.has(x) for x in (Mod,)):
@@ -532,13 +519,8 @@ class LatexPrinter(Printer):
         separator: str = self._settings['mul_symbol_latex']
         numbersep: str = self._settings['mul_symbol_latex_numbers']
 
-        is_Add = lambda e: (e.is_Add or (
-            isinstance(e, UnevaluatedExpr) and e.args[0].is_Add))
-        is_Mul = lambda e: (e.is_Mul or (
-            isinstance(e, UnevaluatedExpr) and e.args[0].is_Mul))
-
         def convert(expr) -> str:
-            if not is_Mul(expr):
+            if not expr.is_Mul:
                 return str(self._print(expr))
             else:
                 if self.order not in ('old', 'none'):
@@ -564,7 +546,7 @@ class LatexPrinter(Printer):
                         term_tex = r"\left(%s\right)" % term_tex
 
                     if  _between_two_numbers_p[0].search(last_term_tex) and \
-                        _between_two_numbers_p[1].match(term_tex):
+                        _between_two_numbers_p[1].match(str(term)):
                         # between two numbers
                         _tex += numbersep
                     elif _tex:
@@ -590,9 +572,8 @@ class LatexPrinter(Printer):
         if expr.could_extract_minus_sign():
             expr = -expr
             tex = "- "
-            if is_Add(expr) or (isinstance(expr, UnevaluatedExpr) \
-                    and expr.args[0].is_Number and expr.args[0].is_negative):
-                tex += r"\left("
+            if expr.is_Add:
+                tex += "("
                 include_parens = True
         else:
             tex = ""
@@ -622,10 +603,10 @@ class LatexPrinter(Printer):
                 if self._needs_mul_brackets(numer, last=True):
                     tex += r"\frac{1}{%s}%s\left(%s\right)" \
                         % (sdenom, separator, snumer)
-                elif isinstance(numer, Mul):
+                elif numer.is_Mul:
                     # split a long numerator
-                    a: Expr = S.One
-                    b: Expr = S.One
+                    a = S.One
+                    b = S.One
                     for x in numer.args:
                         if self._needs_mul_brackets(x, last=False) or \
                                 len(convert(a*x).split()) > ratio*ldenom or \
@@ -645,7 +626,7 @@ class LatexPrinter(Printer):
                 tex += r"\frac{%s}{%s}" % (snumer, sdenom)
 
         if include_parens:
-            tex += r"\right)"
+            tex += ")"
         return tex
 
     def _print_AlgebraicNumber(self, expr):
@@ -681,7 +662,7 @@ class LatexPrinter(Printer):
             elif self._settings['fold_frac_powers'] and q != 1:
                 base = self.parenthesize(expr.base, PRECEDENCE['Pow'])
                 # issue #12886: add parentheses for superscripts raised to powers
-                if expr.base.is_Symbol or (expr.base.is_Float and not expr.base.is_negative):
+                if expr.base.is_Symbol:
                     base = self.parenthesize_super(base)
                 if expr.base.is_Function:
                     return self._print(expr.base, exp="%s/%s" % (p, q))
@@ -689,8 +670,6 @@ class LatexPrinter(Printer):
             elif expr.exp.is_negative and expr.base.is_commutative:
                 # special case for 1^(-x), issue 9216
                 if expr.base == 1:
-                    if expr.exp == -1:
-                        return r"\frac{1}{1}"
                     return r"%s^{%s}" % (expr.base, expr.exp)
                 # special case for (1/x)^(-y) and (-1/-x)^(-y), issue 20252
                 if expr.base.is_Rational:
@@ -701,18 +680,8 @@ class LatexPrinter(Printer):
                             return r"\frac{1}{\frac{%s}{%s}}" % (base_p, base_q)
                         else:
                             return r"\frac{1}{(\frac{%s}{%s})^{%s}}" % (base_p, base_q, abs(expr.exp))
-                # things like 1/x^y
-                if expr.exp == -1:
-                    if self._settings.get('fold_short_frac', False):
-                        tex = self.parenthesize(expr.base, PRECEDENCE["Pow"])
-                        return r"1 / %s" % tex
-                    else:
-                        base_tex = self._print(expr.base)
-                        return r"\frac{1}{%s}" % base_tex
-                pos_pow = Pow(expr.base, abs(expr.exp), evaluate=False)
-                tex = self._helper_print_standard_power(pos_pow, r"%s^{%s}")
-                return r"\frac{1}{%s}" % tex
-
+                # things like 1/x
+                return self._print_Mul(expr)
         if expr.base.is_Function:
             return self._print(expr.base, exp=self._print(expr.exp))
         tex = r"%s^{%s}"
@@ -720,15 +689,11 @@ class LatexPrinter(Printer):
 
     def _helper_print_standard_power(self, expr, template: str) -> str:
         exp = self._print(expr.exp)
-        if expr.exp.is_Pow:
-            exp = self.parenthesize_super(exp)
         # issue #12886: add parentheses around superscripts raised
         # to powers
         base = self.parenthesize(expr.base, PRECEDENCE['Pow'])
         if expr.base.is_Symbol:
             base = self.parenthesize_super(base)
-        elif expr.base.is_Float:
-            base = r"{%s}" % base
         elif (isinstance(expr.base, Derivative)
             and base.startswith(r'\left(')
             and re.match(r'\\left\(\\d?d?dot', base)
@@ -825,7 +790,7 @@ class LatexPrinter(Printer):
                 lower = self._print(expr.lower)
             else:
                 lower = self._print(S.Zero)
-            interval = '{lower}\\mathrel{{..}}{upper}'.format(
+            interval = '{lower}\\mathrel{{..}}\\nobreak {upper}'.format(
                     lower = lower, upper = upper)
             return '{{{label}}}_{{{interval}}}'.format(
                 label = label, interval = interval)
@@ -854,19 +819,14 @@ class LatexPrinter(Printer):
         else:
             tex = r"\frac{%s^{%s}}{%s}" % (diff_symbol, self._print(dim), tex)
 
-        precedence = PRECEDENCE["Mul"]
-        if (self._settings['mul_symbol'] or
-                precedence_traditional(expr.expr) == precedence):
-            # Nudge up the precedence so d/dx (f(x) * g(x)) also gets parenthesized
-            precedence += 1
         if any(i.could_extract_minus_sign() for i in expr.args):
             return r"%s %s" % (tex, self.parenthesize(expr.expr,
-                                                  precedence,
+                                                  PRECEDENCE["Mul"],
                                                   is_neg=True,
                                                   strict=True))
 
         return r"%s %s" % (tex, self.parenthesize(expr.expr,
-                                                  precedence,
+                                                  PRECEDENCE["Mul"],
                                                   is_neg=False,
                                                   strict=True))
 
@@ -1043,11 +1003,9 @@ class LatexPrinter(Printer):
 
     def _print_ElementwiseApplyFunction(self, expr):
         return r"{%s}_{\circ}\left({%s}\right)" % (
-            self._print(elementwise_function(expr.function)),
+            self._print(expr.function),
             self._print(expr.expr),
         )
-
-    _print_ArrayElementwiseApplyFunc = _print_ElementwiseApplyFunction
 
     @property
     def _special_function_classes(self):
@@ -1113,14 +1071,7 @@ class LatexPrinter(Printer):
             return tex
 
     def _print_log(self, expr, exp=None):
-        if len(expr.args) == 2:
-            argument = self._print(expr.args[0])
-            base = self._print(expr.args[1])
-            if len(base) == 1:
-                tex = r"\log_%s{\left(%s \right)}" % (base, argument)
-            else:
-                tex = r"\log_{%s}{\left(%s \right)}" % (base, argument)
-        elif not self._settings["ln_notation"]:
+        if not self._settings["ln_notation"]:
             tex = r"\log{\left(%s \right)}" % self._print(expr.args[0])
         else:
             tex = r"\ln{\left(%s \right)}" % self._print(expr.args[0])
@@ -1156,16 +1107,14 @@ class LatexPrinter(Printer):
 
     def _print_Not(self, e):
         from sympy.logic.boolalg import (Equivalent, Implies)
-        from sympy.sets.contains import Contains
-        arg = e.args[0]
-        if isinstance(arg, Equivalent):
-            return self._print_Equivalent(arg, r"\not\Leftrightarrow")
-        if isinstance(arg, Implies):
-            return self._print_Implies(arg, r"\not\Rightarrow")
-        if (arg.is_Boolean or arg.is_Relational or isinstance(arg, Contains)) and not arg.is_Not:
-            return r"\neg \left(%s\right)" % self._print(arg)
+        if isinstance(e.args[0], Equivalent):
+            return self._print_Equivalent(e.args[0], r"\not\Leftrightarrow")
+        if isinstance(e.args[0], Implies):
+            return self._print_Implies(e.args[0], r"\not\Rightarrow")
+        if (e.args[0].is_Boolean):
+            return r"\neg \left(%s\right)" % self._print(e.args[0])
         else:
-            return r"\neg %s" % self._print(arg)
+            return r"\neg %s" % self._print(e.args[0])
 
     def _print_LogOp(self, args, char):
         arg = args[0]
@@ -1266,21 +1215,11 @@ class LatexPrinter(Printer):
         else:
             return r"\Pi%s" % tex
 
-    def _print_jtheta(self, expr, exp=None):
-        n, z, q = expr.args[:3]
-        tex = r"\vartheta_{%s}" % self._print(n)
-        if len(expr.args) == 4:
-            tex += r"^{(%s)}" % self._print(expr.args[3])
-        tex += r"\left(%s, %s\right)" % (self._print(z), self._print(q))
-        if exp is not None:
-            return r"\left(%s\right)^{%s}" % (tex, exp)
-        return tex
-
     def _print_beta(self, expr, exp=None):
         x = expr.args[0]
         # Deal with unevaluated single argument beta
         y = expr.args[0] if len(expr.args) == 1 else expr.args[1]
-        tex = r"\left(%s, %s\right)" % (self._print(x), self._print(y))
+        tex = rf"\left({x}, {y}\right)"
 
         if exp is not None:
             return r"\operatorname{B}^{%s}%s" % (exp, tex)
@@ -1359,15 +1298,6 @@ class LatexPrinter(Printer):
             return r"C^{%s}%s" % (exp, tex)
         else:
             return r"C%s" % tex
-
-    def _print_owens_t(self, expr, exp=None):
-        tex = r"\left(%s, %s\right)" % (self._print(expr.args[0]),
-                                         self._print(expr.args[1]))
-
-        if exp is not None:
-            return r"T^{%s}%s" % (exp, tex)
-        else:
-            return r"T%s" % tex
 
     def _print_subfactorial(self, expr, exp=None):
         tex = r"!%s" % self.parenthesize(expr.args[0], PRECEDENCE["Func"])
@@ -1696,20 +1626,15 @@ class LatexPrinter(Printer):
 
     _print_RandomSymbol = _print_Symbol
 
-    def _split_super_sub(self, name: str) -> tuple[str, list[str], list[str]]:
-        if name is None or '{' in name:
-            return (name, [], [])
-        elif self._settings["disable_split_super_sub"]:
-            name, supers, subs = (name.replace('_', '\\_').replace('^', '\\^'), [], [])
-        else:
-            name, supers, subs = split_super_sub(name)
-        name = translate(name)
-        supers = [translate(sup) for sup in supers]
-        subs = [translate(sub) for sub in subs]
-        return (name, supers, subs)
-
     def _deal_with_super_sub(self, string: str, style='plain') -> str:
-        name, supers, subs = self._split_super_sub(string)
+        if '{' in string:
+            name, supers, subs = string, [], []
+        else:
+            name, supers, subs = split_super_sub(string)
+
+            name = translate(name)
+            supers = [translate(sup) for sup in supers]
+            subs = [translate(sub) for sub in subs]
 
         # apply the style only to the name
         if style == 'bold':
@@ -1788,9 +1713,8 @@ class LatexPrinter(Printer):
         return out_str
 
     def _print_MatrixElement(self, expr):
-        matrix_part = self.parenthesize(expr.parent, PRECEDENCE['Atom'], strict=True)
-        index_part = f"{self._print(expr.i)},{self._print(expr.j)}"
-        return f"{{{matrix_part}}}_{{{index_part}}}"
+        return self.parenthesize(expr.parent, PRECEDENCE["Atom"], strict=True)\
+            + '_{%s, %s}' % (self._print(expr.i), self._print(expr.j))
 
     def _print_MatrixSlice(self, expr):
         def latexslice(x, dim):
@@ -1827,26 +1751,17 @@ class LatexPrinter(Printer):
         return r"\operatorname{tr}\left(%s \right)" % self._print(mat)
 
     def _print_Adjoint(self, expr):
-        style_to_latex = {
-            "dagger"   : r"\dagger",
-            "star"     : r"\ast",
-            "hermitian": r"\mathsf{H}"
-        }
-        adjoint_style = style_to_latex.get(self._settings["adjoint_style"], r"\dagger")
         mat = expr.arg
         from sympy.matrices import MatrixSymbol, BlockMatrix
         if (not isinstance(mat, MatrixSymbol) and
             not isinstance(mat, BlockMatrix) and mat.is_MatrixExpr):
-            return r"\left(%s\right)^{%s}" % (self._print(mat), adjoint_style)
+            return r"\left(%s\right)^{\dagger}" % self._print(mat)
         else:
             s = self.parenthesize(mat, precedence_traditional(expr), True)
             if '^' in s:
-                return r"\left(%s\right)^{%s}" % (s, adjoint_style)
+                return r"\left(%s\right)^{\dagger}" % s
             else:
-                return r"%s^{%s}" % (s, adjoint_style)
-
-    def _print_Conjugate(self, expr, exp=None):
-        return self._print_conjugate(expr, exp=exp)
+                return r"%s^{\dagger}" % s
 
     def _print_MatMul(self, expr):
         from sympy import MatMul
@@ -1864,11 +1779,6 @@ class LatexPrinter(Printer):
             return '- ' + ' '.join(map(parens, args))
         else:
             return ' '.join(map(parens, args))
-
-    def _print_DotProduct(self, expr):
-        level = precedence_traditional(expr)
-        left, right = expr.args
-        return rf"{self.parenthesize(left, level)} \cdot {self.parenthesize(right, level)}"
 
     def _print_Determinant(self, expr):
         mat = expr.arg
@@ -1901,7 +1811,7 @@ class LatexPrinter(Printer):
         parens = self.parenthesize
 
         return r' \circ '.join(
-            (parens(arg, prec, strict=True) for arg in args))
+            map(lambda arg: parens(arg, prec, strict=True), args))
 
     def _print_HadamardPower(self, expr):
         if precedence_traditional(expr.exp) < PRECEDENCE["Mul"]:
@@ -1916,7 +1826,7 @@ class LatexPrinter(Printer):
         parens = self.parenthesize
 
         return r' \otimes '.join(
-            (parens(arg, prec, strict=True) for arg in args))
+            map(lambda arg: parens(arg, prec, strict=True), args))
 
     def _print_MatPow(self, expr):
         base, exp = expr.base, expr.exp
@@ -1935,10 +1845,6 @@ class LatexPrinter(Printer):
         return self._print_Symbol(expr, style=self._settings[
             'mat_symbol_style'])
 
-    def _print_MatrixUnit(self, E):
-        return "E_{%s,%s}" % (self._print(E._i), self._print(E._j)) \
-            if self._settings['mat_symbol_style'] == 'plain' else r"\mathcal{E}_{%s,%s}" % (self._print(E._i), self._print(E._j))
-
     def _print_ZeroMatrix(self, Z):
         return "0" if self._settings[
             'mat_symbol_style'] == 'plain' else r"\mathbf{0}"
@@ -1955,12 +1861,9 @@ class LatexPrinter(Printer):
         perm_str = self._print(P.args[0])
         return "P_{%s}" % perm_str
 
-    def _print_CharacterTable(self, P):
-        return self._print(P.as_matrix())
-
     def _print_NDimArray(self, expr: NDimArray):
 
-        if expr.ndim == 0:
+        if expr.rank() == 0:
             return self._print(expr[()])
 
         mat_str = self._settings['mat_str']
@@ -1968,33 +1871,29 @@ class LatexPrinter(Printer):
             if self._settings['mode'] == 'inline':
                 mat_str = 'smallmatrix'
             else:
-                if (expr.ndim == 0) or (expr.shape[-1] <= 10):
+                if (expr.rank() == 0) or (expr.shape[-1] <= 10):
                     mat_str = 'matrix'
                 else:
                     mat_str = 'array'
         block_str = r'\begin{%MATSTR%}%s\end{%MATSTR%}'
         block_str = block_str.replace('%MATSTR%', mat_str)
         if mat_str == 'array':
-            block_str = block_str.replace('%s', '{%COLS%}%s')
-
+            block_str= block_str.replace('%s','{}%s')
         if self._settings['mat_delim']:
             left_delim: str = self._settings['mat_delim']
             right_delim = self._delim_dict[left_delim]
             block_str = r'\left' + left_delim + block_str + \
                         r'\right' + right_delim
 
-        def block(content, ncols):
-            return block_str.replace('%COLS%', 'c'*ncols) % content
+        if expr.rank() == 0:
+            return block_str % ""
 
-        if 0 in expr.shape:
-            return block("", 0)
-
-        level_str: list[list[str]] = [[] for i in range(expr.ndim + 1)]
+        level_str: list[list[str]] = [[] for i in range(expr.rank() + 1)]
         shape_ranges = [list(range(i)) for i in expr.shape]
         for outer_i in itertools.product(*shape_ranges):
             level_str[-1].append(self._print(expr[outer_i]))
             even = True
-            for back_outer_i in range(expr.ndim-1, -1, -1):
+            for back_outer_i in range(expr.rank()-1, -1, -1):
                 if len(level_str[back_outer_i+1]) < expr.shape[back_outer_i]:
                     break
                 if even:
@@ -2002,8 +1901,7 @@ class LatexPrinter(Printer):
                         r" & ".join(level_str[back_outer_i+1]))
                 else:
                     level_str[back_outer_i].append(
-                        block(r"\\".join(level_str[back_outer_i+1]),
-                              expr.shape[back_outer_i+1]))
+                        block_str % (r"\\".join(level_str[back_outer_i+1])))
                     if len(level_str[back_outer_i+1]) == 1:
                         level_str[back_outer_i][-1] = r"\left[" + \
                             level_str[back_outer_i][-1] + r"\right]"
@@ -2012,8 +1910,8 @@ class LatexPrinter(Printer):
 
         out_str = level_str[0][0]
 
-        if expr.ndim % 2 == 1:
-            out_str = block(out_str, expr.shape[0])
+        if expr.rank() % 2 == 1:
+            out_str = block_str % out_str
 
         return out_str
 
@@ -2132,21 +2030,6 @@ class LatexPrinter(Printer):
     def _print_WedgeProduct(self, expr):
         elements = [self._print(a) for a in expr.args]
         return r' \wedge '.join(elements)
-
-    def _print_ArrayTensorProduct(self, expr):
-        from sympy.tensor.array.expressions.array_expressions import ArrayAdd
-        elements = []
-        for a in expr.args:
-            s = self._print(a)
-            if isinstance(a, (Add, ArrayAdd)):
-                s = r"\left(%s\right)" % s
-            elements.append(s)
-        # \boxtimes is the notation for the tensor product of arrays used in
-        # the documentation (\otimes is the Kronecker product):
-        return r' \boxtimes '.join(elements)
-
-    def _print_ArrayAdd(self, expr):
-        return ' + '.join([self._print(a) for a in expr.args])
 
     def _print_Tuple(self, expr):
         return self._print_tuple(expr)
@@ -2336,11 +2219,6 @@ class LatexPrinter(Printer):
     def _print_tribonacci(self, expr, exp=None):
         return self.__print_number_polynomial(expr, "T", exp)
 
-    def _print_mobius(self, expr, exp=None):
-        if exp is None:
-            return r'\mu\left(%s\right)' % self._print(expr.args[0])
-        return r'\mu^{%s}\left(%s\right)' % (exp, self._print(expr.args[0]))
-
     def _print_SeqFormula(self, s):
         dots = object()
         if len(s.start.free_symbols) > 0 or len(s.stop.free_symbols) > 0:
@@ -2374,14 +2252,14 @@ class LatexPrinter(Printer):
 
         else:
             if i.left_open:
-                left = self._settings['open_delim'][0]
+                left = '('
             else:
-                left = self._settings['closed_delim'][0]
+                left = '['
 
             if i.right_open:
-                right = self._settings['open_delim'][1]
+                right = ')'
             else:
-                right = self._settings['closed_delim'][1]
+                right = ']'
 
             return r"\left%s%s, %s\right%s" % \
                    (left, self._print(i.start), self._print(i.end), right)
@@ -2594,43 +2472,24 @@ class LatexPrinter(Printer):
             return r"\operatorname{%s} {\left(%s\right)}" % (cls,
                                                              ", ".join(args))
 
-    def _print_OrdinalZero(self, expr):
-        return r"0"
-
     def _print_OrdinalOmega(self, expr):
         return r"\omega"
 
     def _print_OmegaPower(self, expr):
         exp, mul = expr.args
-        if exp == 0:
-            return f"{mul}"
         if mul != 1:
             if exp != 1:
-                return r"\omega^{{{}}} {}".format(self._print(exp), mul)
+                return r"{} \omega^{{{}}}".format(mul, exp)
             else:
-                return r"\omega {}".format(mul)
+                return r"{} \omega".format(mul)
         else:
             if exp != 1:
-                return r"\omega^{{{}}}".format(self._print(exp))
+                return r"\omega^{{{}}}".format(exp)
             else:
                 return r"\omega"
 
     def _print_Ordinal(self, expr):
         return " + ".join([self._print(arg) for arg in expr.args])
-
-    def _print_FreeGroupElement(self, elm):
-        if elm.is_identity:
-            return "1"
-
-        str_form = []
-        for g, power in elm.array_form:
-            s = str(g)
-            if power == 1:
-                str_form.append(s)
-            else:
-                str_form.append(s + "^{" + str(power) + "}")
-        mul_symbol = self._settings['mul_symbol_latex'] or ""
-        return mul_symbol.join(str_form)
 
     def _print_PolyElement(self, poly):
         mul_symbol = self._settings['mul_symbol_latex']
@@ -2738,12 +2597,6 @@ class LatexPrinter(Printer):
         num, den = self._print(expr.num), self._print(expr.den)
         return r"\frac{%s}{%s}" % (num, den)
 
-    def _print_DiscreteTransferFunction(self, expr):
-        num, den = self._print(expr.num), self._print(expr.den)
-        sampling_time = self._print(expr.sampling_time)
-        return r"\frac{%s}{%s} \text{ [st: } {%s} \text{]}" % \
-            (num, den, sampling_time)
-
     def _print_Series(self, expr):
         args = list(expr.args)
         parens = lambda x: self.parenthesize(x, precedence_traditional(expr),
@@ -2778,7 +2631,7 @@ class LatexPrinter(Printer):
             if expr.sys2 == tf:
                 den_term_2 = Series(*num_arg_list)
             else:
-                den_term_2 = Series(*num_arg_list, expr.sys2)
+                den_term_2 = tf, Series(*num_arg_list, expr.sys2)
         elif isinstance(num, TransferFunction) and isinstance(expr.sys2, Series):
             if num == tf:
                 den_term_2 = Series(*den_arg_list)
@@ -2804,17 +2657,11 @@ class LatexPrinter(Printer):
         inv_mat = self._print(MIMOSeries(expr.sys2, expr.sys1))
         sys1 = self._print(expr.sys1)
         _sign = "+" if expr.sign == -1 else "-"
-        return r"\left(I_{\tau} %s %s\right)^{-1} \cdot %s" % (_sign, inv_mat,
-                                                               sys1)
+        return r"\left(I_{\tau} %s %s\right)^{-1} \cdot %s" % (_sign, inv_mat, sys1)
 
     def _print_TransferFunctionMatrix(self, expr):
         mat = self._print(expr._expr_mat)
-        if expr.sampling_time == 0:
-            print_mat = r"%s_\tau" % mat
-        else:
-            print_mat = r"\underset{[st:\ {%s}]}{%s_k}" %\
-                        (expr.sampling_time, mat)
-        return print_mat
+        return r"%s_\tau" % mat
 
     def _print_DFT(self, expr):
         return r"\text{{{}}}_{{{}}}".format(expr.__class__.__name__, expr.n)
@@ -2883,34 +2730,20 @@ class LatexPrinter(Printer):
             '{' + self._print(x) + '}' for x in m))
 
     def _print_SubModule(self, m):
-        gens = [[self._print(m.ring.to_sympy(x)) for x in g] for g in m.gens]
-        curly = lambda o: r"{" + o + r"}"
-        square = lambda o: r"\left[ " + o + r" \right]"
-        gens_latex = ",".join(curly(square(",".join(curly(x) for x in g))) for g in gens)
-        return r"\left\langle {} \right\rangle".format(gens_latex)
-
-    def _print_SubQuotientModule(self, m):
-        gens_latex = ",".join(["{" + self._print(g) + "}" for g in m.gens])
-        return r"\left\langle {} \right\rangle".format(gens_latex)
+        return r"\left\langle {} \right\rangle".format(",".join(
+            '{' + self._print(x) + '}' for x in m.gens))
 
     def _print_ModuleImplementedIdeal(self, m):
-        gens = [m.ring.to_sympy(x) for [x] in m._module.gens]
-        gens_latex = ",".join('{' + self._print(x) + '}' for x in gens)
-        return r"\left\langle {} \right\rangle".format(gens_latex)
+        return r"\left\langle {} \right\rangle".format(",".join(
+            '{' + self._print(x) + '}' for [x] in m._module.gens))
 
     def _print_Quaternion(self, expr):
         # TODO: This expression is potentially confusing,
         # shall we print it as `Quaternion( ... )`?
-        tex = ""
-        for c, unit in zip(expr.args, ("", " i", " j", " k")):
-            neg = c.could_extract_minus_sign()
-            term = self.parenthesize(-c if neg else c, PRECEDENCE["Mul"],
-                                     strict=True) + unit
-            if tex:
-                tex += (" - " if neg else " + ") + term
-            else:
-                tex = ("- " if neg else "") + term
-        return tex
+        s = [self.parenthesize(i, PRECEDENCE["Mul"], strict=True)
+             for i in expr.args]
+        a = [s[0]] + [i+" "+j for i, j in zip(s[1:], "ijk")]
+        return " + ".join(a)
 
     def _print_QuotientRing(self, R):
         # TODO nicer fractions for few generators...
@@ -2918,15 +2751,11 @@ class LatexPrinter(Printer):
                  self._print(R.base_ideal))
 
     def _print_QuotientRingElement(self, x):
-        x_latex = self._print(x.ring.to_sympy(x))
-        return r"{{{}}} + {{{}}}".format(x_latex,
+        return r"{{{}}} + {{{}}}".format(self._print(x.data),
                  self._print(x.ring.base_ideal))
 
     def _print_QuotientModuleElement(self, m):
-        data = [m.module.ring.to_sympy(x) for x in m.data]
-        data_latex = r"\left[ {} \right]".format(",".join(
-            '{' + self._print(x) + '}' for x in data))
-        return r"{{{}}} + {{{}}}".format(data_latex,
+        return r"{{{}}} + {{{}}}".format(self._print(m.data),
                  self._print(m.module.killed_module))
 
     def _print_QuotientModule(self, M):
@@ -2939,7 +2768,15 @@ class LatexPrinter(Printer):
             self._print(h.domain), self._print(h.codomain))
 
     def _print_Manifold(self, manifold):
-        name, supers, subs = self._split_super_sub(manifold.name.name)
+        string = manifold.name.name
+        if '{' in string:
+            name, supers, subs = string, [], []
+        else:
+            name, supers, subs = split_super_sub(string)
+
+            name = translate(name)
+            supers = [translate(sup) for sup in supers]
+            subs = [translate(sub) for sub in subs]
 
         name = r'\text{%s}' % name
         if supers:
@@ -2959,14 +2796,6 @@ class LatexPrinter(Printer):
 
     def _print_CovarDerivativeOp(self, cvd):
         return r'\mathbb{\nabla}_{%s}' % self._print(cvd._wrt)
-
-    def _print_BaseScalar(self, expr):
-        coord_sys_name, scalar_name = expr.name.split(".")
-        if scalar_name in greek_letters_set:
-            scalar_name = r"\%s" % scalar_name
-        elif scalar_name in tex_greek_dictionary:
-            scalar_name = tex_greek_dictionary[scalar_name]
-        return r"\boldsymbol{%s}_{\textbf{%s}}" % (scalar_name, coord_sys_name)
 
     def _print_BaseScalarField(self, field):
         string = field._coord_sys.symbols[field._index].name
@@ -3049,14 +2878,6 @@ class LatexPrinter(Printer):
     def _print_mpq(self, expr):
         return str(expr)
 
-    _print_PythonMPQ = _print_mpq
-
-    def _print_fmpz(self, expr):
-        return str(expr)
-
-    def _print_fmpq(self, expr):
-        return str(expr)
-
     def _print_Predicate(self, expr):
         return r"\operatorname{{Q}}_{{\text{{{}}}}}".format(latex_escape(str(expr.name)))
 
@@ -3111,8 +2932,8 @@ def latex(expr, **settings):
 
     Parameters
     ==========
-    full_prec : boolean, optional
-        If set to ``True``, a floating point number is printed with full precision.
+    full_prec: boolean, optional
+        If set to True, a floating point number is printed with full precision.
     fold_frac_powers : boolean, optional
         Emit ``^{p/q}`` instead of ``^{\frac{p}{q}}`` for fractional powers.
     fold_func_brackets : boolean, optional
@@ -3142,7 +2963,7 @@ def latex(expr, **settings):
         ``'matrix'``, ``'array'``, etc. Defaults to ``'smallmatrix'`` for
         inline mode, ``'matrix'`` for matrices of no more than 10 columns, and
         ``'array'`` otherwise.
-    mode : string, optional
+    mode: string, optional
         Specifies how the generated code will be delimited. ``mode`` can be one
         of ``'plain'``, ``'inline'``, ``'equation'`` or ``'equation*'``.  If
         ``mode`` is set to ``'plain'``, then the resulting code will not be
@@ -3155,21 +2976,21 @@ def latex(expr, **settings):
     mul_symbol : string or None, optional
         The symbol to use for multiplication. Can be one of ``None``,
         ``'ldot'``, ``'dot'``, or ``'times'``.
-    order : string, optional
+    order: string, optional
         Any of the supported monomial orderings (currently ``'lex'``,
         ``'grlex'``, or ``'grevlex'``), ``'old'``, and ``'none'``. This
-        parameter does nothing for :class:`~.Mul` objects. Setting order to ``'old'``
-        uses the compatibility ordering for :class:`~.Add` defined in Printer. For
+        parameter does nothing for `~.Mul` objects. Setting order to ``'old'``
+        uses the compatibility ordering for ``~.Add`` defined in Printer. For
         very large expressions, set the ``order`` keyword to ``'none'`` if
         speed is a concern.
     symbol_names : dictionary of strings mapped to symbols, optional
         Dictionary of symbols and the custom strings they should be emitted as.
     root_notation : boolean, optional
-        If set to ``False``, exponents of the form ``1/n`` are printed in fractional
+        If set to ``False``, exponents of the form 1/n are printed in fractonal
         form. Default is ``True``, to print exponent in root form.
     mat_symbol_style : string, optional
         Can be either ``'plain'`` (default) or ``'bold'``. If set to
-        ``'bold'``, a :class:`~.MatrixSymbol` ``A`` will be printed as ``\mathbf{A}``,
+        ``'bold'``, a `~.MatrixSymbol` A will be printed as ``\mathbf{A}``,
         otherwise as ``A``.
     imaginary_unit : string, optional
         String to use for the imaginary unit. Defined options are ``'i'``
@@ -3183,29 +3004,20 @@ def latex(expr, **settings):
         Specifies what separator to use to separate the whole and fractional parts of a
         floating point number as in `2.5` for the default, ``period`` or `2{,}5`
         when ``comma`` is specified. Lists, sets, and tuple are printed with semicolon
-        separating the elements when ``comma`` is chosen. For example, `[1; 2; 3]` when
-        ``comma`` is chosen and `[1,2,3]` for when ``period`` is chosen.
+        separating the elements when ``comma`` is chosen. For example, [1; 2; 3] when
+        ``comma`` is chosen and [1,2,3] for when ``period`` is chosen.
     parenthesize_super : boolean, optional
         If set to ``False``, superscripted expressions will not be parenthesized when
         powered. Default is ``True``, which parenthesizes the expression when powered.
-    min : Integer or None, optional
+    min: Integer or None, optional
         Sets the lower bound for the exponent to print floating point numbers in
         fixed-point format.
-    max : Integer or None, optional
+    max: Integer or None, optional
         Sets the upper bound for the exponent to print floating point numbers in
         fixed-point format.
-    diff_operator : string, optional
+    diff_operator: string, optional
         String to use for differential operator. Default is ``'d'``, to print in italic
         form. ``'rd'``, ``'td'`` are shortcuts for ``\mathrm{d}`` and ``\text{d}``.
-    adjoint_style : string, optional
-        String to use for the adjoint symbol. Defined options are ``'dagger'``
-        (default), ``'star'``, and ``'hermitian'``.
-    open_delim : tuple[string, string], optional
-        Strings to use for the left and right delimiters of an open interval.
-        Default is ``('(', ')')`` but a french teacher might prefer ``(']', '[')``.
-    closed_delim : tuple[string, string], optional
-        Strings to use for the left and right delimiters of a closed interval.
-        Default is ``('[', ']')``.
 
     Notes
     =====

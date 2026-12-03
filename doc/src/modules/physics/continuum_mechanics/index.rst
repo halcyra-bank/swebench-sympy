@@ -13,15 +13,7 @@ Beam
    :titlesonly:
 
    beam.rst
-
-Column
-======
-
-.. toctree::
-   :titlesonly:
-
-   column.rst
-
+   beam_problems.rst
 
 Truss
 =====
@@ -30,19 +22,3 @@ Truss
    :titlesonly:
 
    truss.rst
-
-Cable
-=====
-
-.. toctree::
-   :titlesonly:
-
-   cable.rst
-
-Arch
-====
-
-.. toctree::
-   :titlesonly:
-
-   arches.rst

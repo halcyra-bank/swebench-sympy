@@ -36,13 +36,12 @@ from sympy.core.cache import cacheit
 from sympy.core.containers import Tuple
 from sympy.core.exprtools import factor_terms
 from sympy.core.function import (expand, expand_mul, expand_power_base,
-                                 expand_trig, DefinedFunction, Function)
+                                 expand_trig, Function)
 from sympy.core.mul import Mul
-from sympy.core.intfunc import ilcm
-from sympy.core.numbers import Rational, pi
+from sympy.core.numbers import ilcm, Rational, pi
 from sympy.core.relational import Eq, Ne, _canonical_coeff
 from sympy.core.sorting import default_sort_key, ordered
-from sympy.core.symbol import Dummy, symbols, Wild, Symbol
+from sympy.core.symbol import Dummy, symbols, Wild
 from sympy.core.sympify import sympify
 from sympy.functions.combinatorial.factorials import factorial
 from sympy.functions.elementary.complexes import (re, im, arg, Abs, sign,
@@ -69,7 +68,6 @@ from sympy.logic.boolalg import And, Or, BooleanAtom, Not, BooleanFunction
 from sympy.polys import cancel, factor
 from sympy.utilities.iterables import multiset_partitions
 from sympy.utilities.misc import debug as _debug
-from sympy.utilities.misc import debugf as _debugf
 
 # keep this at top for easy reference
 z = Dummy('z')
@@ -106,7 +104,7 @@ def _create_lookup_table(table):
     table[()] = [(a, constant(a), True, True)]
 
     # [P], Section 8.
-    class IsNonPositiveInteger(DefinedFunction):
+    class IsNonPositiveInteger(Function):
 
         @classmethod
         def eval(cls, arg):
@@ -294,23 +292,22 @@ def _create_lookup_table(table):
 ####################################################################
 
 from sympy.utilities.timeutils import timethis
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from sympy.core.basic import Basic
 timeit = timethis('meijerg')
 
 
-def _mytype(f: Basic, x: Symbol) -> tuple[type[Basic], ...]:
+def _mytype(f, x):
     """ Create a hashable entity describing the type of f. """
-    def key(x: type[Basic]) -> tuple[int, int, str]:
-        return x.class_key()
-
     if x not in f.free_symbols:
         return ()
     elif f.is_Function:
-        return type(f),
-    return tuple(sorted((t for a in f.args for t in _mytype(a, x)), key=key))
+        return (type(f),)
+    else:
+        types = [_mytype(a, x) for a in f.args]
+        res = []
+        for t in types:
+            res += list(t)
+        res.sort()
+        return tuple(res)
 
 
 class _CoeffExpValueError(ValueError):
@@ -411,18 +408,21 @@ def _find_splitting_points(expr, x):
     {-3, 0}
     """
     p, q = [Wild(n, exclude=[x]) for n in 'pq']
-    res = set()
-    stack = [expr]
-    while stack:
-        expr = stack.pop()
+
+    def compute_innermost(expr, res):
         if not isinstance(expr, Expr):
-            continue
+            return
         m = expr.match(p*x + q)
         if m and m[p] != 0:
             res.add(-m[q]/m[p])
-        elif not expr.is_Atom:
-            stack.extend(expr.args)
-    return res
+            return
+        if expr.is_Atom:
+            return
+        for argument in expr.args:
+            compute_innermost(argument, res)
+    innermost = set()
+    compute_innermost(expr, innermost)
+    return innermost
 
 
 def _split_mul(f, x):
@@ -568,7 +568,6 @@ def _inflate_fox_h(g, a):
     bs = [(n + 1)/p for n in range(p)]
     return D, meijerg(g.an, g.aother, g.bm, list(g.bother) + bs, z)
 
-
 _dummies: dict[tuple[str, str], Dummy]  = {}
 
 
@@ -589,6 +588,7 @@ def _dummy_(name, token, **kwargs):
     Return a dummy associated to name and token. Same effect as declaring
     it globally.
     """
+    global _dummies
     if not (name, token) in _dummies:
         _dummies[(name, token)] = Dummy(name, **kwargs)
     return _dummies[(name, token)]
@@ -658,7 +658,7 @@ def _condsimp(cond, first=True):
         (Ne(p, 2) & (cos(Abs(arg(p)))*Abs(p) > 2), Abs(p) > 2),  # 13
         ((Abs(arg(p)) < pi/2) & (cos(Abs(arg(p)))*sqrt(Abs(p**2)) > 1), p**2 > 1),  # 14
     ]
-    cond = cond.func(*[_condsimp(_, first) for _ in cond.args])
+    cond = cond.func(*list(map(lambda _: _condsimp(_, first), cond.args)))
     change = True
     while change:
         change = False
@@ -802,15 +802,12 @@ def _check_antecedents_1(g, x, helper=False):
     def debug(*msg):
         _debug(*msg)
 
-    def debugf(string, arg):
-        _debugf(string, arg)
-
     debug('Checking antecedents for 1 function:')
-    debugf('  delta=%s, eta=%s, m=%s, n=%s, p=%s, q=%s',
-           (delta, eta, m, n, p, q))
-    debugf('  ap = %s, %s', (list(g.an), list(g.aother)))
-    debugf('  bq = %s, %s', (list(g.bm), list(g.bother)))
-    debugf('  cond_3=%s, cond_3*=%s, cond_4=%s', (cond_3, cond_3_star, cond_4))
+    debug('  delta=%s, eta=%s, m=%s, n=%s, p=%s, q=%s'
+          % (delta, eta, m, n, p, q))
+    debug('  ap = %s, %s' % (list(g.an), list(g.aother)))
+    debug('  bq = %s, %s' % (list(g.bm), list(g.bother)))
+    debug('  cond_3=%s, cond_3*=%s, cond_4=%s' % (cond_3, cond_3_star, cond_4))
 
     conds = []
 
@@ -853,7 +850,7 @@ def _check_antecedents_1(g, x, helper=False):
 
     # extra case from wofram functions site:
     # (reproduced verbatim from Prudnikov, section 2.24.2)
-    # https://functions.wolfram.com/HypergeometricFunctions/MeijerG/21/02/01/
+    # http://functions.wolfram.com/HypergeometricFunctions/MeijerG/21/02/01/
     case_extra = []
     case_extra += [Eq(p, q), Eq(delta, 0), Eq(unbranched_argument(eta), 0), Ne(eta, 0)]
     if not helper:
@@ -992,7 +989,7 @@ def _check_antecedents(g1, g2, x):
     # [P], Section 2.24.1
     #
     # They are also reproduced (verbatim!) at
-    # https://functions.wolfram.com/HypergeometricFunctions/MeijerG/21/02/03/
+    # http://functions.wolfram.com/HypergeometricFunctions/MeijerG/21/02/03/
     #
     # Note: k=l=r=alpha=1
     sigma, _ = _get_coeff_exp(g1.argument, x)
@@ -1009,11 +1006,11 @@ def _check_antecedents(g1, g2, x):
     theta = (pi*(v - s - t) + Abs(unbranched_argument(sigma)))/(v - u)
 
     _debug('Checking antecedents:')
-    _debugf('  sigma=%s, s=%s, t=%s, u=%s, v=%s, b*=%s, rho=%s',
-            (sigma, s, t, u, v, bstar, rho))
-    _debugf('  omega=%s, m=%s, n=%s, p=%s, q=%s, c*=%s, mu=%s,',
-            (omega, m, n, p, q, cstar, mu))
-    _debugf('  phi=%s, eta=%s, psi=%s, theta=%s', (phi, eta, psi, theta))
+    _debug('  sigma=%s, s=%s, t=%s, u=%s, v=%s, b*=%s, rho=%s'
+           % (sigma, s, t, u, v, bstar, rho))
+    _debug('  omega=%s, m=%s, n=%s, p=%s, q=%s, c*=%s, mu=%s,'
+           % (omega, m, n, p, q, cstar, mu))
+    _debug('  phi=%s, eta=%s, psi=%s, theta=%s' % (phi, eta, psi, theta))
 
     def _c1():
         for g in [g1, g2]:
@@ -1048,7 +1045,7 @@ def _check_antecedents(g1, g2, x):
     #   https://reduce-algebra.svn.sourceforge.net/svnroot/reduce-algebra/trunk/packages/defint/definta.red
     #   (search for tst14)
     # The Wolfram alpha version:
-    #   https://functions.wolfram.com/HypergeometricFunctions/MeijerG/21/02/03/03/0014/
+    #   http://functions.wolfram.com/HypergeometricFunctions/MeijerG/21/02/03/03/0014/
     z0 = exp(-(bstar + cstar)*pi*S.ImaginaryUnit)
     zos = unpolarify(z0*omega/sigma)
     zso = unpolarify(z0*sigma/omega)
@@ -1124,13 +1121,13 @@ def _check_antecedents(g1, g2, x):
     for cond, i in [(c1, 1), (c2, 2), (c3, 3), (c4, 4), (c5, 5), (c6, 6),
                     (c7, 7), (c8, 8), (c9, 9), (c10, 10), (c11, 11),
                     (c12, 12), (c13, 13), (c14, 14), (c15, 15)]:
-        _debugf('  c%s: %s', (i, cond))
+        _debug('  c%s:' % i, cond)
 
     # We will return Or(*conds)
     conds = []
 
     def pr(count):
-        _debugf('  case %s: %s', (count, conds[-1]))
+        _debug('  case %s:' % count, conds[-1])
     conds += [And(m*n*s*t != 0, bstar.is_positive is True, cstar.is_positive is True, c1, c2, c3, c10,
                   c12)]  # 1
     pr(1)
@@ -1300,7 +1297,7 @@ def _int0oo(g1, g2, x):
     >>> g1 = meijerg([], [], [-S(1)/2, 0], [], s**2*t/4)
     >>> g2 = meijerg([], [], [m/2], [-m/2], t/4)
     >>> _int0oo(g1, g2, t)
-    4*meijerg(((0, 1/2), ()), ((m/2,), (-m/2,)), s**(-2))/s**2
+    4*meijerg(((1/2, 0), ()), ((m/2,), (-m/2,)), s**(-2))/s**2
     """
     # See: [L, section 5.6.2, equation (1)]
     eta, _ = _get_coeff_exp(g1.argument, x)
@@ -1375,9 +1372,9 @@ def _check_antecedents_inversion(g, x):
         epsilon = S.NaN
     theta = ((1 - sigma)/2 + Add(*g.bq) - Add(*g.ap))/sigma
     delta = g.delta
-    _debugf('  m=%s, n=%s, p=%s, q=%s, tau=%s, nu=%s, rho=%s, sigma=%s',
-            (m, n, p, q, tau, nu, rho, sigma))
-    _debugf('  epsilon=%s, theta=%s, delta=%s', (epsilon, theta, delta))
+    _debug('  m=%s, n=%s, p=%s, q=%s, tau=%s, nu=%s, rho=%s, sigma=%s' % (
+        m, n, p, q, tau, nu, rho, sigma))
+    _debug('  epsilon=%s, theta=%s, delta=%s' % (epsilon, theta, delta))
 
     # First check if the computation is valid.
     if not (g.delta >= e/2 or (p >= 1 and p >= q)):
@@ -1706,8 +1703,8 @@ def _meijerint_indefinite_1(f, x):
         c += s
 
         # we do a substitution t=a*x**b, get integrand fac*t**rho*g
-        fac_ = fac * C * x**(1 + c) / b
-        rho = (c + 1)/b
+        fac_ = fac * C / (b*a**((1 + c)/b))
+        rho = (c + 1)/b - 1
 
         # we now use t**rho*G(params, t) = G(params + rho, t)
         # [L, page 150, equation (4)]
@@ -1720,13 +1717,13 @@ def _meijerint_indefinite_1(f, x):
         t = _dummy('t', 'meijerint-indefinite', S.One)
 
         def tr(p):
-            return [a + rho for a in p]
+            return [a + rho + 1 for a in p]
         if any(b.is_integer and (b <= 0) == True for b in tr(g.bm)):
             r = -meijerg(
-                list(g.an), list(g.aother) + [1-rho], list(g.bm) + [-rho], list(g.bother), t)
+                tr(g.an), tr(g.aother) + [1], tr(g.bm) + [0], tr(g.bother), t)
         else:
             r = meijerg(
-                list(g.an) + [1-rho], list(g.aother), list(g.bm), list(g.bother) + [-rho], t)
+                tr(g.an) + [1], tr(g.aother), tr(g.bm), tr(g.bother) + [0], t)
         # The antiderivative is most often expected to be defined
         # in the neighborhood of  x = 0.
         if b.is_extended_nonnegative and not f.subs(x, 0).has(S.NaN, S.ComplexInfinity):
@@ -1807,7 +1804,7 @@ def meijerint_definite(f, x, a, b):
     #
     # There are usually several ways of doing this, and we want to try all.
     # This function does (1), calls _meijerint_definite_2 for step (2).
-    _debugf('Integrating %s wrt %s from %s to %s.', (f, x, a, b))
+    _debug('Integrating', f, 'wrt %s from %s to %s.' % (x, a, b))
     f = sympify(f)
     if f.has(DiracDelta):
         _debug('Integrand has DiracDelta terms - giving up.')
@@ -1875,7 +1872,7 @@ def meijerint_definite(f, x, a, b):
         if b is S.Infinity:
             for split in _find_splitting_points(f, x):
                 if (a - split >= 0) == True:
-                    _debugf('Trying x -> x + %s', split)
+                    _debug('Trying x -> x + %s' % split)
                     res = _meijerint_definite_2(f.subs(x, x + split)
                                                 *Heaviside(x + split - a), x)
                     if res:
@@ -2070,9 +2067,9 @@ def _meijerint_definite_4(f, x, only_double=False):
                 break
             cond = _my_unpolarify(cond)
             if cond == False:
-                _debugf('But cond is always False (full_pb=%s).', full_pb)
+                _debug('But cond is always False (full_pb=%s).' % full_pb)
             else:
-                _debugf('Result before branch substitutions is: %s', (res, ))
+                _debug('Result before branch substitutions is:', res)
                 if only_double:
                     return res, cond
                 return _my_unpolarify(hyperexpand(res)), cond

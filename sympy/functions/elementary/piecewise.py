@@ -1,9 +1,5 @@
-from __future__ import annotations
-from typing import TYPE_CHECKING, overload
-
-from sympy.core import S, diff, Tuple, Dummy, Mul
+from sympy.core import S, Function, diff, Tuple, Dummy, Mul
 from sympy.core.basic import Basic, as_Basic
-from sympy.core.function import DefinedFunction
 from sympy.core.numbers import Rational, NumberSymbol, _illegal
 from sympy.core.parameters import global_parameters
 from sympy.core.relational import (Lt, Gt, Eq, Ne, Relational,
@@ -17,24 +13,10 @@ from sympy.utilities.misc import filldedent, func_name
 
 from itertools import product
 
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
-    from collections.abc import Iterator, Sequence
-    from typing import TypeVar
-    from sympy.core.numbers import NaN
-
-    T = TypeVar('T')
-
-Undefined: NaN = S.NaN  # Piecewise()
+Undefined = S.NaN  # Piecewise()
 
 class ExprCondPair(Tuple):
     """Represents an expression, condition pair."""
-
-    if TYPE_CHECKING:
-
-        @property
-        def args(self) -> tuple[Basic, Boolean]:
-            ...
 
     def __new__(cls, expr, cond):
         expr = as_Basic(expr)
@@ -54,14 +36,14 @@ class ExprCondPair(Tuple):
         return Tuple.__new__(cls, expr, cond)
 
     @property
-    def expr(self) -> Basic:
+    def expr(self):
         """
         Returns the expression of this pair.
         """
         return self.args[0]
 
     @property
-    def cond(self) -> Boolean:
+    def cond(self):
         """
         Returns the condition of this pair.
         """
@@ -71,15 +53,14 @@ class ExprCondPair(Tuple):
     def is_commutative(self):
         return self.expr.is_commutative
 
-    def __iter__(self) -> Iterator[Basic]:
+    def __iter__(self):
         yield self.expr
         yield self.cond
 
     def _eval_simplify(self, **kwargs):
         return self.func(*[a.simplify(**kwargs) for a in self.args])
 
-
-class Piecewise(DefinedFunction):
+class Piecewise(Function):
     """
     Represents a piecewise function.
 
@@ -145,48 +126,24 @@ class Piecewise(DefinedFunction):
     nargs = None
     is_Piecewise = True
 
-    if TYPE_CHECKING:
-
-        @property
-        def args(self) -> tuple[ExprCondPair, ...]:
-            ...
-
-    @overload
-    def __new__(  # type: ignore
-        cls, *args: tuple[Expr | complex, Boolean | bool | int],
-        evaluate: bool | None = True,
-    ) -> Expr: ...
-
-    @overload
-    def __new__(  # type: ignore
-        cls, *args: tuple[Basic | complex, Boolean | bool | int],
-        evaluate: bool | None = True,
-    ) -> Basic: ...
-
-    @overload
-    def __new__(  # type: ignore
-        cls, *args: tuple[Expr | complex, Boolean | bool | int] | ExprCondPair | tuple[Basic | complex, Boolean | bool | int],
-        evaluate: bool | None = True,
-    ) -> Basic: ...
-
-    def __new__(cls, *args: tuple[Expr | complex, Boolean | bool | int] | ExprCondPair | tuple[Basic | complex, Boolean | bool | int], **options: bool | None) -> Expr | Basic:  # type: ignore
+    def __new__(cls, *args, **options):
         if len(args) == 0:
             raise TypeError("At least one (expr, cond) pair expected.")
         # (Try to) sympify args first
-        newargs: list[ExprCondPair] = []
+        newargs = []
         for ec in args:
             # ec could be a ExprCondPair or a tuple
-            pair: ExprCondPair = ExprCondPair(*getattr(ec, 'args', ec))
-            cond: Boolean = pair.cond
+            pair = ExprCondPair(*getattr(ec, 'args', ec))
+            cond = pair.cond
             if cond is false:
                 continue
             newargs.append(pair)
             if cond is true:
                 break
 
-        eval: bool | None = options.pop('evaluate', global_parameters.evaluate)
+        eval = options.pop('evaluate', global_parameters.evaluate)
         if eval:
-            r: Basic | None = cls.eval(*newargs)
+            r = cls.eval(*newargs)
             if r is not None:
                 return r
         elif len(newargs) == 1 and newargs[0].cond == True:
@@ -263,7 +220,7 @@ class Piecewise(DefinedFunction):
     def _eval_simplify(self, **kwargs):
         return piecewise_simplify(self, **kwargs)
 
-    def _eval_as_leading_term(self, x, logx, cdir):
+    def _eval_as_leading_term(self, x, logx=None, cdir=0):
         for e, c in self.args:
             if c == True or c.subs(x, 0) == True:
                 return e.as_leading_term(x)
@@ -279,25 +236,6 @@ class Piecewise(DefinedFunction):
 
     def _eval_evalf(self, prec):
         return self.func(*[(e._evalf(prec), c) for e, c in self.args])
-
-    def _eval_is_meromorphic(self, x, a):
-        # Conditions often implicitly assume that the argument is real.
-        # Hence, there needs to be some check for as_set.
-        if not a.is_real:
-            return None
-
-        # Then, scan ExprCondPairs in the given order to find a piece that would contain a,
-        # possibly as a boundary point.
-        for e, c in self.args:
-            cond = c.subs(x, a)
-
-            if cond.is_Relational:
-                return None
-            if a in c.as_set().boundary:
-                return None
-            # Apply expression if a is an interior point of the domain of e.
-            if cond:
-                return e._eval_is_meromorphic(x, a)
 
     def piecewise_integrate(self, x, **kwargs):
         """Return the Piecewise with each expression being
@@ -618,12 +556,8 @@ class Piecewise(DefinedFunction):
                     return Undefined
                 # TODO simplify hi <= upto
                 return Piecewise((sum, hi <= upto), (Undefined, True))
-            k = abei[i][-2]._eval_interval(x, a, b)
-            if k is Undefined:
-                return Piecewise((sum, hi <= upto), (Undefined, True))
-            else:
-                sum += k
-                upto = b
+            sum += abei[i][-2]._eval_interval(x, a, b)
+            upto = b
         return sum
 
     def _intervals(self, sym, err_on_Eq=False):
@@ -780,7 +714,7 @@ class Piecewise(DefinedFunction):
             else:
                 return False, 'unrecognized condition: %s' % cond
 
-            upper = Max(lower, upper)
+            lower, upper = lower, Max(lower, upper)
             if err_on_Eq and lower == upper:
                 return False, 'encountered Eq condition'
             if (lower >= upper) is not S.true:
@@ -793,7 +727,7 @@ class Piecewise(DefinedFunction):
         return True, list(uniq(int_expr))
 
     def _eval_nseries(self, x, n, logx, cdir=0):
-        args = [(ec.expr._eval_nseries(x, n, logx, cdir=cdir), ec.cond) for ec in self.args]
+        args = [(ec.expr._eval_nseries(x, n, logx), ec.cond) for ec in self.args]
         return self.func(*args)
 
     def _eval_power(self, s):
@@ -855,9 +789,9 @@ class Piecewise(DefinedFunction):
     _eval_is_positive = lambda self: self._eval_template_is_attr('is_positive')
     _eval_is_extended_real = lambda self: self._eval_template_is_attr(
             'is_extended_real')
-    _eval_is_extended_positive = lambda self: self._eval_template_is_attr( # type: ignore
+    _eval_is_extended_positive = lambda self: self._eval_template_is_attr(
             'is_extended_positive')
-    _eval_is_extended_negative = lambda self: self._eval_template_is_attr( # type: ignore
+    _eval_is_extended_negative = lambda self: self._eval_template_is_attr(
             'is_extended_negative')
     _eval_is_extended_nonzero = lambda self: self._eval_template_is_attr(
             'is_extended_nonzero')
@@ -976,7 +910,7 @@ class Piecewise(DefinedFunction):
             last = ITE(c, a, last)
         return _canonical(last)
 
-    def _eval_rewrite_as_KroneckerDelta(self, *args, **kwargs):
+    def _eval_rewrite_as_KroneckerDelta(self, *args):
         from sympy.functions.special.tensor_functions import KroneckerDelta
 
         rules = {
@@ -1031,27 +965,7 @@ class Piecewise(DefinedFunction):
             return result
 
 
-@overload
-def piecewise_fold(expr: Expr, evaluate: bool | None = True) -> Expr: ...
-
-
-@overload
-def piecewise_fold(expr: Boolean, evaluate: bool | None = True) -> Boolean | Piecewise: ...
-
-
-@overload
-def piecewise_fold(expr: Expr | Boolean, evaluate: bool | None = True) -> Expr | Boolean: ...
-
-
-@overload
-def piecewise_fold(expr: Basic, evaluate: bool | None = True) -> Basic: ...
-
-
-@overload
-def piecewise_fold(expr: T, evaluate: bool | None = True) -> T: ...
-
-
-def piecewise_fold(expr: Basic | T, evaluate: bool | None = True) -> Basic | T:
+def piecewise_fold(expr, evaluate=True):
     """
     Takes an expression containing a piecewise function and returns the
     expression in piecewise form. In addition, any ITE conditions are
@@ -1080,11 +994,9 @@ def piecewise_fold(expr: Basic | T, evaluate: bool | None = True) -> Basic | T:
     if not isinstance(expr, Basic) or not expr.has(Piecewise):
         return expr
 
-    new_args: list[tuple[Basic, Boolean]] = []
-    if isinstance(expr, Piecewise):
-        for pair in expr.args:
-            e: Basic = pair.expr
-            c: Boolean = pair.cond
+    new_args = []
+    if isinstance(expr, (ExprCondPair, Piecewise)):
+        for e, c in expr.args:
             if not isinstance(e, Piecewise):
                 e = piecewise_fold(e)
             # we don't keep Piecewise in condition because
@@ -1095,8 +1007,8 @@ def piecewise_fold(expr: Basic | T, evaluate: bool | None = True) -> Basic | T:
                 c = c.to_nnf()
                 c = simplify_logic(c, form='cnf')
             if isinstance(e, Piecewise):
-                new_args.extend([(piecewise_fold(p.expr), And(p.cond, c))
-                    for p in e.args])
+                new_args.extend([(piecewise_fold(ei), And(ci, c))
+                    for ei, ci in e.args])
             else:
                 new_args.append((e, c))
     else:
@@ -1113,24 +1025,22 @@ def piecewise_fold(expr: Basic | T, evaluate: bool | None = True) -> Basic | T:
         # we do that grouping before the more generic folding.
         # The following applies this idea when f = Add or f = Mul
         # (and the expression is commutative).
-        args: list[Basic]
         if expr.is_Add or expr.is_Mul and expr.is_commutative:
-            p: list[Piecewise]
             p, args = sift(expr.args, lambda x: x.is_Piecewise, binary=True)
-            pc: dict[tuple[Boolean, ...], list[Piecewise]] = sift(p, lambda x: tuple([c for e,c in x.args]))
-            for conditions in list(ordered(pc)):
-                if len(pc[conditions]) > 1:
-                    pargs: list[list[ExprCondPair]] = [list(i.args) for i in pc[conditions]]
+            pc = sift(p, lambda x: tuple([c for e,c in x.args]))
+            for c in list(ordered(pc)):
+                if len(pc[c]) > 1:
+                    pargs = [list(i.args) for i in pc[c]]
                     # the first one is the same; there may be more
-                    com: Sequence[Boolean] = common_prefix(*[
+                    com = common_prefix(*[
                         [i.cond for i in j] for j in pargs])
-                    n: int = len(com)
-                    collected: list[tuple[Basic, Boolean]] = []
+                    n = len(com)
+                    collected = []
                     for i in range(n):
                         collected.append((
                             expr.func(*[ai[i].expr for ai in pargs]),
                             com[i]))
-                    remains: list[Basic] = []
+                    remains = []
                     for a in pargs:
                         if n == len(a):  # no more args
                             continue
@@ -1140,29 +1050,26 @@ def piecewise_fold(expr: Basic | T, evaluate: bool | None = True) -> Basic | T:
                             remains.append(
                                 Piecewise(*a[n:], evaluate=False))
                     if remains:
-                        collected.append((expr.func(*remains), S.true))
+                        collected.append((expr.func(*remains), True))
                     args.append(Piecewise(*collected, evaluate=False))
                     continue
-                args.extend(pc[conditions])
+                args.extend(pc[c])
         else:
-            args = list(expr.args)
+            args = expr.args
         # fold
-        folded: list[Basic] = list(map(piecewise_fold, args))
-        exprs: tuple[Basic, ...]
-        conds: tuple[Boolean, ...]
+        folded = list(map(piecewise_fold, args))
         for ec in product(*[
                 (i.args if isinstance(i, Piecewise) else
                  [(i, true)]) for i in folded]):
-            exprs, conds = zip(*ec)
-            new_args.append((expr.func(*exprs), And(*conds)))
+            e, c = zip(*ec)
+            new_args.append((expr.func(*e), And(*c)))
 
     if evaluate is None:
         # don't return duplicate conditions, otherwise don't evaluate
         new_args = list(reversed([(e, c) for c, e in {
             c: e for e, c in reversed(new_args)}.items()]))
-    rv: Basic = Piecewise(*new_args, evaluate=evaluate)
-    if (evaluate is None and isinstance(rv, Piecewise) and len(rv.args) == 1
-            and rv.args[0].cond == True):
+    rv = Piecewise(*new_args, evaluate=evaluate)
+    if evaluate is None and len(rv.args) == 1 and rv.args[0].cond == True:
         return rv.args[0].expr
     if any(s.expr.has(Piecewise) for p in rv.atoms(Piecewise) for s in p.args):
         return piecewise_fold(rv)
@@ -1194,7 +1101,7 @@ def _clip(A, B, k):
     a, b = B
     c, d = A
     c, d = Min(Max(c, a), b), Min(Max(d, a), b)
-    a = Min(a, b)
+    a, b = Min(a, b), b
     p = []
     if a != c:
         p.append((a, c, -1))
@@ -1245,35 +1152,25 @@ def piecewise_simplify_arguments(expr, **kwargs):
                 cset = iv - covered
                 if not cset:
                     continue
-                try:
-                    a = cset.inf
-                except NotImplementedError:
-                    pass # continue with the given `a`
-                else:
-                    incl_a = include(c, x, a)
                 if incl_a and incl_b:
                     if a.is_infinite and b.is_infinite:
                         c = S.true
                     elif b.is_infinite:
-                        c = (x > a) if a in covered else (x >= a)
-                    elif a.is_infinite:
+                        c = (x >= a)
+                    elif a in covered or a.is_infinite:
                         c = (x <= b)
-                    elif a in covered:
-                        c = And(a < x, x <= b)
                     else:
                         c = And(a <= x, x <= b)
                 elif incl_a:
-                    if a.is_infinite:
+                    if a in covered or a.is_infinite:
                         c = (x < b)
-                    elif a in covered:
-                        c = And(a < x, x < b)
                     else:
                         c = And(a <= x, x < b)
                 elif incl_b:
                     if b.is_infinite:
                         c = (x > a)
                     else:
-                        c = And(a < x, x <= b)
+                        c = (x <= b)
                 else:
                     if a in covered:
                         c = (x < b)

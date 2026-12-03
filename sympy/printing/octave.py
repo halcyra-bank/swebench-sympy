@@ -13,9 +13,8 @@ complete source code files.
 from __future__ import annotations
 from typing import Any
 
-from sympy.core import Mul, S
+from sympy.core import Mul, Pow, S, Rational
 from sympy.core.mul import _keep_coeff
-from sympy.core.numbers import equal_valued
 from sympy.printing.codeprinter import CodePrinter
 from sympy.printing.precedence import precedence, PRECEDENCE
 from re import search
@@ -75,12 +74,16 @@ class OctaveCodePrinter(CodePrinter):
         'not': '~',
     }
 
-    _default_settings: dict[str, Any] = dict(CodePrinter._default_settings, **{
+    _default_settings: dict[str, Any] = {
+        'order': None,
+        'full_prec': 'auto',
         'precision': 17,
         'user_functions': {},
+        'human': True,
+        'allow_unknown_functions': False,
         'contract': True,
         'inline': True,
-    })
+    }
     # Note: contract is for expressing tensors as loops (if True), or just
     # assignment (if False).  FIXME: this should be looked a more carefully
     # for Octave.
@@ -148,12 +151,36 @@ class OctaveCodePrinter(CodePrinter):
         else:
             sign = ""
 
+        a = []  # items in the numerator
+        b = []  # items that are in the denominator (if any)
+
+        pow_paren = []  # Will collect all pow with more than one base element and exp = -1
+
         if self.order not in ('old', 'none'):
             args = expr.as_ordered_factors()
         else:
+            # use make_args in case expr was something like -x -> x
             args = Mul.make_args(expr)
 
-        a, b, pow_paren = self._mul_factors(args, rational='split')
+        # Gather args for numerator/denominator
+        for item in args:
+            if (item.is_commutative and item.is_Pow and item.exp.is_Rational
+                    and item.exp.is_negative):
+                if item.exp != -1:
+                    b.append(Pow(item.base, -item.exp, evaluate=False))
+                else:
+                    if len(item.args[0].args) != 1 and isinstance(item.base, Mul):   # To avoid situations like #14160
+                        pow_paren.append(item)
+                    b.append(Pow(item.base, -item.exp))
+            elif item.is_Rational and item is not S.Infinity:
+                if item.p != 1:
+                    a.append(Rational(item.p))
+                if item.q != 1:
+                    b.append(Rational(item.q))
+            else:
+                a.append(item)
+
+        a = a or [S.One]
 
         a_str = [self.parenthesize(x, prec) for x in a]
         b_str = [self.parenthesize(x, prec) for x in b]
@@ -175,7 +202,6 @@ class OctaveCodePrinter(CodePrinter):
         if not b:
             return sign + multjoin(a, a_str)
         elif len(b) == 1:
-            b_str[0] = self._parenthesize_mul_denominator(b[0], b_str[0])
             divsym = '/' if b[0].is_number else './'
             return sign + multjoin(a, a_str) + divsym + b_str[0]
         else:
@@ -194,14 +220,14 @@ class OctaveCodePrinter(CodePrinter):
 
         PREC = precedence(expr)
 
-        if equal_valued(expr.exp, 0.5):
+        if expr.exp == S.Half:
             return "sqrt(%s)" % self._print(expr.base)
 
         if expr.is_commutative:
-            if equal_valued(expr.exp, -0.5):
+            if expr.exp == -S.Half:
                 sym = '/' if expr.base.is_number else './'
                 return "1" + sym + "sqrt(%s)" % self._print(expr.base)
-            if equal_valued(expr.exp, -1):
+            if expr.exp == -S.One:
                 sym = '/' if expr.base.is_number else './'
                 return "1" + sym + "%s" % self.parenthesize(expr.base, PREC)
 
@@ -316,7 +342,7 @@ class OctaveCodePrinter(CodePrinter):
 
     def _print_SparseRepMatrix(self, A):
         from sympy.matrices import Matrix
-        L = A.col_list()
+        L = A.col_list();
         # make row vectors of the indices and entries
         I = Matrix([[k[0] + 1 for k in L]])
         J = Matrix([[k[1] + 1 for k in L]])
@@ -354,6 +380,10 @@ class OctaveCodePrinter(CodePrinter):
     def _print_Indexed(self, expr):
         inds = [ self._print(i) for i in expr.indices ]
         return "%s(%s)" % (self._print(expr.base.label), ", ".join(inds))
+
+
+    def _print_Idx(self, expr):
+        return self._print(expr.label)
 
 
     def _print_KroneckerDelta(self, expr):

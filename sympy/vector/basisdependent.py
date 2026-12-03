@@ -79,7 +79,7 @@ class BasisDependent(Expr):
 
     evalf.__doc__ += Expr.evalf.__doc__  # type: ignore
 
-    n = evalf # type: ignore
+    n = evalf
 
     def simplify(self, **kwargs):
         """
@@ -149,12 +149,13 @@ class BasisDependent(Expr):
     factor.__doc__ += fctr.__doc__  # type: ignore
 
     def as_coeff_Mul(self, rational=False):
-        """Efficiently extract the coefficient of a product."""
+        """Efficiently extract the coefficient of a product. """
         return (S.One, self)
 
     def as_coeff_add(self, *deps):
-        """Efficiently extract the coefficient of a summation."""
-        return 0, tuple(x * self.components[x] for x in self.components)
+        """Efficiently extract the coefficient of a summation. """
+        l = [x * self.components[x] for x in self.components]
+        return 0, tuple(l)
 
     def diff(self, *args, **kwargs):
         """
@@ -190,7 +191,7 @@ class BasisDependentAdd(BasisDependent, Add):
         components = {}
 
         # Check each arg and simultaneously learn the components
-        for arg in args:
+        for i, arg in enumerate(args):
             if not isinstance(arg, cls._expr_type):
                 if isinstance(arg, Mul):
                     arg = cls._mul_func(*(arg.args))
@@ -203,8 +204,9 @@ class BasisDependentAdd(BasisDependent, Add):
             if arg == cls.zero:
                 continue
             # Else, update components accordingly
-            for x in arg.components:
-                components[x] = components.get(x, 0) + arg.components[x]
+            if hasattr(arg, "components"):
+                for x in arg.components:
+                    components[x] = components.get(x, 0) + arg.components[x]
 
         temp = list(components.keys())
         for x in temp:
@@ -234,17 +236,6 @@ class BasisDependentMul(BasisDependent, Mul):
     """
 
     def __new__(cls, *args, **options):
-        obj = cls._new(*args, **options)
-        return obj
-
-    def _new_rawargs(self, *args):
-        # XXX: This is needed because Add.flatten() uses it but the default
-        # implementation does not work for Vectors because they assign
-        # attributes outside of .args.
-        return type(self)(*args)
-
-    @classmethod
-    def _new(cls, *args, **options):
         from sympy.vector import Cross, Dot, Curl, Gradient
         count = 0
         measure_number = S.One
@@ -258,7 +249,7 @@ class BasisDependentMul(BasisDependent, Mul):
             if isinstance(arg, cls._zero_func):
                 count += 1
                 zeroflag = True
-            elif arg == S.Zero or arg == 0.0:
+            elif arg == S.Zero:
                 zeroflag = True
             elif isinstance(arg, (cls._base_func, cls._mul_func)):
                 count += 1
@@ -321,7 +312,7 @@ class BasisDependentZero(BasisDependent):
         obj = super().__new__(cls)
         # Pre-compute a specific hash value for the zero vector
         # Use the same one always
-        obj._hash = (S.Zero, cls).__hash__()
+        obj._hash = tuple([S.Zero, cls]).__hash__()
         return obj
 
     def __hash__(self):

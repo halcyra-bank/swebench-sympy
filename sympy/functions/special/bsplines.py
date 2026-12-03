@@ -1,5 +1,3 @@
-from __future__ import annotations
-from itertools import pairwise
 from sympy.core import S, sympify
 from sympy.core.symbol import (Dummy, symbols)
 from sympy.functions import Piecewise, piecewise_fold
@@ -312,7 +310,7 @@ def interpolating_spline(d, x, X, Y):
         raise ValueError("Number of X and Y coordinates must be the same.")
     if len(X) < d + 1:
         raise ValueError("Degree must be less than the number of control points.")
-    if not all(a < b for a, b in pairwise(X)):
+    if not all(a < b for a, b in zip(X, X[1:])):
         raise ValueError("The x-coordinates must be strictly increasing.")
     X = [sympify(i) for i in X]
 
@@ -338,7 +336,10 @@ def interpolating_spline(d, x, X, Y):
 
     # Sorting the intervals
     #  ival contains the end-points of each interval
-    intervals = sorted(intervals, key=lambda c: _ivl(c, x))
+    ival = [_ivl(c, x) for c in intervals]
+    com = zip(ival, intervals)
+    com = sorted(com, key=lambda x: x[0])
+    intervals = [y for x, y in com]
 
     basis_dicts = [{c: e for (e, c) in b.args} for b in basis]
     spline = []

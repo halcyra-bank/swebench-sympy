@@ -59,8 +59,9 @@ This is where the meat of code generation is; the translation of SymPy
 actually more like a lightweight version of codegen for Python, and
 Python (:py:func:`sympy.printing.pycode.pycode`), and
 :py:func:`sympy.printing.lambdarepr.lambdarepr`, which supports many libraries
-(like NumPy). The code printers are special cases of the other prints
-in SymPy (str printer, pretty printer, etc.).
+(like NumPy), and Aesara
+(:py:func:`sympy.printing.aesaracode.aesara_function`). The code printers are
+special cases of the other prints in SymPy (str printer, pretty printer, etc.).
 
 An important distinction is that the code printer has to deal with assignments
 (using the :class:`sympy.codegen.ast.Assignment` object). This serves as
@@ -80,10 +81,10 @@ Here is another simple example of printing a C version of a SymPy expression::
     ────────
       2⋅r
     >>> ccode(expr)
-    -(1.0/2.0)*Z*pow(e, 2)*k/r
+    -1.0/2.0*Z*pow(e, 2)*k/r
     >>> from sympy.codegen.ast import real, float80
     >>> ccode(expr, assign_to="E", type_aliases={real: float80})
-    E = -(1.0L/2.0L)*Z*powl(e, 2)*k/r;
+    E = -1.0L/2.0L*Z*powl(e, 2)*k/r;
 
 To generate code with some math functions provided by e.g. the C99 standard we need
 to import functions from :mod:`sympy.codegen.cfunctions`::
@@ -155,15 +156,16 @@ An example of Mathematica code printer::
     >>> expr = x_(n*T) * sin((t - n*T) / T)
     >>> expr = expr / ((-T*n + t) / T)
     >>> expr
-                ⎛t - T⋅n⎞
-    T⋅x(T⋅n)⋅sin⎜───────⎟
-                ⎝   T   ⎠
-    ─────────────────────
-           t - T⋅n
+                ⎛-T⋅n + t⎞
+    T⋅x(T⋅n)⋅sin⎜────────⎟
+                ⎝   T    ⎠
+    ──────────────────────
+           -T⋅n + t
 
     >>> expr = summation(expr, (n, -1, 1))
     >>> mathematica_code(expr)
-    T*(x[-T]*Sin[(T + t)/T]/(T + t) + x[T]*Sin[(t - T)/T]/(t - T) + x[0]*Sin[t/T]/t)
+    T*(x[-T]*Sin[(T + t)/T]/(T + t) + x[T]*Sin[(-T + t)/T]/(-T + t) + x[0]*Sin[t/T
+    ]/t)
 
 We can go through a common expression in different languages we support and see
 how it works::
@@ -484,7 +486,7 @@ implies 'Universal functions' and follows an ideology set by NumPy. The main
 point of ufuncify as compared to autowrap is that it allows arrays as arguments
 and can operate in an element-by-element fashion. The core operation done
 element-wise is in accordance to Numpy's array broadcasting rules. See `this
-<https://numpy.org/doc/stable/reference/ufuncs.html>`_ for more.
+<https://docs.scipy.org/doc/numpy/reference/ufuncs.html>`_ for more.
 
     >>> from sympy import *
     >>> from sympy.abc import x

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from threading import RLock
 
 # it is sufficient to import "pyglet" here once
@@ -6,7 +5,7 @@ try:
     import pyglet.gl as pgl
 except ImportError:
     raise ImportError("pyglet is required for plotting.\n "
-                      "visit https://pyglet.org/")
+                      "visit http://www.pyglet.org/")
 
 from sympy.core.numbers import Integer
 from sympy.external.gmpy import SYMPY_INTS
@@ -315,7 +314,7 @@ class PygletPlot:
                 args = [args]
             if len(args) == 0:
                 return  # no arguments given
-            kwargs = {"bounds_callback": self.adjust_all_bounds}
+            kwargs = dict(bounds_callback=self.adjust_all_bounds)
             f = PlotMode(*args, **kwargs)
 
         if f:
@@ -364,7 +363,7 @@ class PygletPlot:
         """
         Allows iteration of the function list.
         """
-        return iter(self._functions.values())
+        return self._functions.itervalues()
 
     def __repr__(self):
         return str(self)

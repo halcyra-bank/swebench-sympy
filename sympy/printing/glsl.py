@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from sympy.core import Basic, S
 from sympy.core.function import Lambda
-from sympy.core.numbers import equal_valued
 from sympy.printing.codeprinter import CodePrinter
 from sympy.printing.precedence import precedence
 from functools import reduce
@@ -38,7 +37,7 @@ class GLSLPrinter(CodePrinter):
     printmethod = "_glsl"
     language = "GLSL"
 
-    _default_settings = dict(CodePrinter._default_settings, **{
+    _default_settings = {
         'use_operators': True,
         'zero': 0,
         'mat_nested': False,
@@ -47,10 +46,16 @@ class GLSLPrinter(CodePrinter):
         'array_type': 'float',
         'glsl_types': True,
 
+        'order': None,
+        'full_prec': 'auto',
         'precision': 9,
         'user_functions': {},
+        'human': True,
+        'allow_unknown_functions': False,
         'contract': True,
-    })
+        'error_on_reserved': False,
+        'reserved_word_suffix': '_',
+    }
 
     def __init__(self, settings={}):
         CodePrinter.__init__(self, settings)
@@ -112,7 +117,7 @@ class GLSLPrinter(CodePrinter):
         array_constructor = "{}[{}]".format(array_type, array_size)
 
         if A.cols == 1:
-            return self._print(A[0])
+            return self._print(A[0]);
         if A.rows <= 4 and A.cols <= 4 and glsl_types:
             if A.rows == 1:
                 return "vec{}{}".format(
@@ -160,9 +165,9 @@ class GLSLPrinter(CodePrinter):
 
     def _print_MatrixElement(self, expr):
         # print('begin _print_MatrixElement')
-        nest = self._settings['mat_nested']
-        glsl_types = self._settings['glsl_types']
-        mat_transpose = self._settings['mat_transpose']
+        nest = self._settings['mat_nested'];
+        glsl_types = self._settings['glsl_types'];
+        mat_transpose = self._settings['mat_transpose'];
         if mat_transpose:
             cols,rows = expr.parent.shape
             i,j = expr.j,expr.i
@@ -258,6 +263,9 @@ class GLSLPrinter(CodePrinter):
             last_line = ": (\n%s\n)" % self._print(expr.args[-1].expr)
             return ": ".join(ecpairs) + last_line + " ".join([")"*len(ecpairs)])
 
+    def _print_Idx(self, expr):
+        return self._print(expr.label)
+
     def _print_Indexed(self, expr):
         # calculate index for 1d array
         dims = expr.shape
@@ -273,9 +281,9 @@ class GLSLPrinter(CodePrinter):
 
     def _print_Pow(self, expr):
         PREC = precedence(expr)
-        if equal_valued(expr.exp, -1):
+        if expr.exp == -1:
             return '1.0/%s' % (self.parenthesize(expr.base, PREC))
-        elif equal_valued(expr.exp, 0.5):
+        elif expr.exp == 0.5:
             return 'sqrt(%s)' % self._print(expr.base)
         else:
             try:
@@ -312,13 +320,13 @@ class GLSLPrinter(CodePrinter):
             # return self.known_functions['add']+'(%s, %s)' % (a,b)
         neg, pos = partition(lambda arg: arg.could_extract_minus_sign(), terms)
         if pos:
-            s = pos = reduce(lambda a,b: add(a,b), (self._print(t) for t in pos))
+            s = pos = reduce(lambda a,b: add(a,b), map(lambda t: self._print(t),pos))
         else:
             s = pos = self._print(self._settings['zero'])
 
         if neg:
             # sum the absolute values of the negative terms
-            neg = reduce(lambda a,b: add(a,b), (self._print(-n) for n in neg))
+            neg = reduce(lambda a,b: add(a,b), map(lambda n: self._print(-n),neg))
             # then subtract them from the positive terms
             s = self._print_Function_with_args('sub', (pos,neg))
             # s = self.known_functions['sub']+'(%s, %s)' % (pos,neg)
@@ -332,7 +340,7 @@ class GLSLPrinter(CodePrinter):
             # return self.known_functions['mul']+'(%s, %s)' % (a,b)
             return self._print_Function_with_args('mul', (a,b))
 
-        s = reduce(lambda a,b: mul(a,b), (self._print(t) for t in terms))
+        s = reduce(lambda a,b: mul(a,b), map(lambda t: self._print(t), terms))
         return s
 
 def glsl_code(expr,assign_to=None,**settings):

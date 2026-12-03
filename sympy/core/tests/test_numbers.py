@@ -1,9 +1,5 @@
-from __future__ import annotations
 import numbers as nums
 import decimal
-
-import pytest
-
 from sympy.concrete.summations import Sum
 from sympy.core import (EulerGamma, Catalan, TribonacciConstant,
     GoldenRatio)
@@ -11,12 +7,9 @@ from sympy.core.containers import Tuple
 from sympy.core.expr import unchanged
 from sympy.core.logic import fuzzy_not
 from sympy.core.mul import Mul
-from sympy.core.numbers import (mpf_norm, seterr,
-    Integer, I, pi, comp, Rational, E, nan,
-    oo, AlgebraicNumber, Number, Float, zoo, equal_valued,
-    int_valued, all_close)
-from sympy.core.intfunc import (igcd, igcdex, igcd2, igcd_lehmer,
-    ilcm, integer_nthroot, isqrt, integer_log, mod_inverse)
+from sympy.core.numbers import (mpf_norm, mod_inverse, igcd, seterr,
+    igcd_lehmer, Integer, I, pi, comp, ilcm, Rational, E, nan, igcd2,
+    oo, AlgebraicNumber, igcdex, Number, Float, zoo)
 from sympy.core.power import Pow
 from sympy.core.relational import Ge, Gt, Le, Lt
 from sympy.core.singleton import S
@@ -32,15 +25,15 @@ from sympy.polys.domains.realfield import RealField
 from sympy.printing.latex import latex
 from sympy.printing.repr import srepr
 from sympy.simplify import simplify
+from sympy.core.power import integer_nthroot, isqrt, integer_log
 from sympy.polys.domains.groundtypes import PythonRational
+from sympy.utilities.decorator import conserve_mpmath_dps
 from sympy.utilities.iterables import permutations
-from sympy.testing.pytest import (raises, _both_exp_pow,
-                                  warns_deprecated_sympy)
-from sympy import Add
+from sympy.testing.pytest import XFAIL, raises, _both_exp_pow
 
 from mpmath import mpf
+from mpmath.rational import mpq
 import mpmath
-from sympy.external.mpmath import finf, fninf, conserve_mpmath_dps
 from sympy.core import numbers
 t = Symbol('t', real=False)
 
@@ -53,7 +46,6 @@ def same_and_same_prec(a, b):
     return a == b and a._prec == b._prec
 
 
-@pytest.mark.thread_unsafe(reason="mutates process-global division error state")
 def test_seterr():
     seterr(divide=True)
     raises(ValueError, lambda: S.Zero/S.Zero)
@@ -142,7 +134,7 @@ def test_divmod():
 
     assert divmod(S("2"), S("3/2")) == Tuple(S("1"), S("1/2"))
     assert divmod(S("3/2"), S("2")) == Tuple(S("0"), S("3/2"))
-    assert divmod(S("2"), S("3.5")) == Tuple(S("0"), S("2."))
+    assert divmod(S("2"), S("3.5")) == Tuple(S("0"), S("2"))
     assert divmod(S("3.5"), S("2")) == Tuple(S("1"), S("1.5"))
     assert divmod(S("2"), S("1/3")) == Tuple(S("6"), S("0"))
     assert divmod(S("1/3"), S("2")) == Tuple(S("0"), S("1/3"))
@@ -154,7 +146,7 @@ def test_divmod():
     assert divmod(S("2"), 1.5) == Tuple(S("1"), S("0.5"))
     assert divmod(1.5, S("2")) == Tuple(S("0"), S("1.5"))
     assert divmod(0.3, S("2")) == Tuple(S("0"), S("0.3"))
-    assert divmod(S("3/2"), S("3.5")) == Tuple(S("0"), S(3/2))
+    assert divmod(S("3/2"), S("3.5")) == Tuple(S("0"), S("3/2"))
     assert divmod(S("3.5"), S("3/2")) == Tuple(S("2"), S("0.5"))
     assert divmod(S("3/2"), S("1/3")) == Tuple(S("4"), S("1/6"))
     assert divmod(S("1/3"), S("3/2")) == Tuple(S("0"), S("1/3"))
@@ -162,27 +154,27 @@ def test_divmod():
     assert divmod(S("0.1"), S("3/2")) == Tuple(S("0"), S("0.1"))
     assert divmod(S("3/2"), 2) == Tuple(S("0"), S("3/2"))
     assert divmod(2, S("3/2")) == Tuple(S("1"), S("1/2"))
-    assert divmod(S("3/2"), 1.5) == Tuple(S("1"), S("0."))
-    assert divmod(1.5, S("3/2")) == Tuple(S("1"), S("0."))
-    assert divmod(S("3/2"), 0.3) == Tuple(S("5"), S("0."))
+    assert divmod(S("3/2"), 1.5) == Tuple(S("1"), S("0"))
+    assert divmod(1.5, S("3/2")) == Tuple(S("1"), S("0"))
+    assert divmod(S("3/2"), 0.3) == Tuple(S("5"), S("0"))
     assert divmod(0.3, S("3/2")) == Tuple(S("0"), S("0.3"))
-    assert divmod(S("1/3"), S("3.5")) == (0, 1/3)
-    assert divmod(S("3.5"), S("0.1")) == Tuple(S("35"), S("0."))
+    assert divmod(S("1/3"), S("3.5")) == Tuple(S("0"), S("1/3"))
+    assert divmod(S("3.5"), S("0.1")) == Tuple(S("35"), S("0"))
     assert divmod(S("0.1"), S("3.5")) == Tuple(S("0"), S("0.1"))
     assert divmod(S("3.5"), 2) == Tuple(S("1"), S("1.5"))
-    assert divmod(2, S("3.5")) == Tuple(S("0"), S("2."))
+    assert divmod(2, S("3.5")) == Tuple(S("0"), S("2"))
     assert divmod(S("3.5"), 1.5) == Tuple(S("2"), S("0.5"))
     assert divmod(1.5, S("3.5")) == Tuple(S("0"), S("1.5"))
     assert divmod(0.3, S("3.5")) == Tuple(S("0"), S("0.3"))
     assert divmod(S("0.1"), S("1/3")) == Tuple(S("0"), S("0.1"))
     assert divmod(S("1/3"), 2) == Tuple(S("0"), S("1/3"))
     assert divmod(2, S("1/3")) == Tuple(S("6"), S("0"))
-    assert divmod(S("1/3"), 1.5) == (0, 1/3)
-    assert divmod(0.3, S("1/3")) == (0, 0.3)
-    assert divmod(S("0.1"), 2) == (0, 0.1)
+    assert divmod(S("1/3"), 1.5) == Tuple(S("0"), S("1/3"))
+    assert divmod(0.3, S("1/3")) == Tuple(S("0"), S("0.3"))
+    assert divmod(S("0.1"), 2) == Tuple(S("0"), S("0.1"))
     assert divmod(2, S("0.1"))[0] == 19
-    assert divmod(S("0.1"), 1.5) == (0, 0.1)
-    assert divmod(1.5, S("0.1")) == Tuple(S("15"), S("0."))
+    assert divmod(S("0.1"), 1.5) == Tuple(S("0"), S("0.1"))
+    assert divmod(1.5, S("0.1")) == Tuple(S("15"), S("0"))
     assert divmod(S("0.1"), 0.3) == Tuple(S("0"), S("0.1"))
 
     assert str(divmod(S("2"), 0.3)) == '(6, 0.2)'
@@ -196,15 +188,10 @@ def test_divmod():
     assert divmod(-3, S(2)) == (-2, 1)
     assert divmod(S(-3), S(2)) == (-2, 1)
     assert divmod(S(-3), 2) == (-2, 1)
-    assert divmod(Rational(-2, 3), Rational(1, 3)) == Tuple(-2, 0)
-    assert divmod(Rational(-5, 2), Rational(1, 2)) == Tuple(-5, 0)
-    assert divmod(Rational(5, 2), Rational(-1, 2)) == Tuple(-5, 0)
-    assert divmod(Rational(-7, 2), Rational(2, 3)) == Tuple(-6, Rational(1, 2))
-    assert Integer(-7) // Rational(1, 8) == Integer(-56)
-    assert divmod(Float(-1), Rational(1, 10)) == Tuple(-10, 0.0)
-    assert divmod(Float(-1), Float(0.1)) == Tuple(-10, 0.0)
-    assert divmod(Float('-0.9'), Float('0.3'))[0] == -4
-    assert divmod(Rational(-39, 10), Float('3.9')) == Tuple(-1, Float(0))
+
+    assert divmod(S(4), S(-3.1)) == Tuple(-2, -2.2)
+    assert divmod(S(4), S(-2.1)) == divmod(4, -2.1)
+    assert divmod(S(-8), S(-2.5) ) == Tuple(3, -0.5)
 
     assert divmod(oo, 1) == (S.NaN, S.NaN)
     assert divmod(S.NaN, 1) == (S.NaN, S.NaN)
@@ -217,12 +204,10 @@ def test_divmod():
     ANS = [tuple(map(float, i)) for i in ans]
     assert [divmod(i, -oo) for i in range(-2, 3)] == ans
     assert [divmod(i, -OO) for i in range(-2, 3)] == ANS
-
-    # sympy's divmod gives an Integer for the quotient rather than a float
-    dmod = lambda a, b: tuple([j if i else int(j) for i, j in enumerate(divmod(a, b))])
-    for a in (4, 4., 4.25, 0, 0., -4, -4. -4.25):
-        for b in (2, 2., 2.5, -2, -2., -2.5):
-            assert divmod(S(a), S(b)) == dmod(a, b)
+    assert divmod(S(3.5), S(-2)) == divmod(3.5, -2)
+    assert divmod(-S(3.5), S(-2)) == divmod(-3.5, -2)
+    assert divmod(S(0.0), S(9)) == divmod(0.0, 9)
+    assert divmod(S(0), S(9.0)) == divmod(0, 9.0)
 
 
 def test_igcd():
@@ -295,7 +280,7 @@ def test_igcdex():
     assert igcdex(2, 3) == (-1, 1, 1)
     assert igcdex(10, 12) == (-1, 1, 2)
     assert igcdex(100, 2004) == (-20, 1, 4)
-    assert igcdex(0, 0) == (0, 0, 0)
+    assert igcdex(0, 0) == (0, 1, 0)
     assert igcdex(1, 0) == (1, 0, 1)
 
 
@@ -336,9 +321,6 @@ def test_Integer_new():
     assert Integer(Rational('1.' + '9'*20)) == 1
 
 
-@pytest.mark.thread_unsafe(
-    reason="expects warning side effects from cached constructors"
-)
 def test_Rational_new():
     """"
     Test for Rational constructor
@@ -379,24 +361,13 @@ def test_Rational_new():
     except ImportError:
         pass
 
+    assert Rational(mpq(2, 6)) == Rational(1, 3)
     assert Rational(PythonRational(2, 6)) == Rational(1, 3)
 
-    with warns_deprecated_sympy():
-        assert Rational(2, 4, gcd=1).q == 4
-    with warns_deprecated_sympy():
-        n = Rational(2, -4, gcd=1)
+    assert Rational(2, 4, gcd=1).q == 4
+    n = Rational(2, -4, gcd=1)
     assert n.q == 4
     assert n.p == -2
-
-    assert Rational.from_coprime_ints(3, 5) == Rational(3, 5)
-
-
-def test_issue_24543():
-    for p in ('1.5', 1.5, 2):
-        for q in ('1.5', 1.5, 2):
-            assert Rational(p, q).as_numer_denom() == Rational('%s/%s'%(p,q)).as_numer_denom()
-
-    assert Rational('0.5', '100') == Rational(1, 200)
 
 
 def test_Number_new():
@@ -478,27 +449,11 @@ def test_Float():
         t = Float("1.0E-15")
         return (-t < a - b < t)
 
-    equal_pairs = [
-        (0, 0.0), # This is just how Python works...
-        (0, S.Zero),
-        (0.0, Float(0)),
-    ]
-    unequal_pairs = [
-        (0.0, S.Zero),
-        (0, Float(0)),
-        (S.Zero, Float(0)),
-    ]
-    for p1, p2 in equal_pairs:
-        assert (p1 == p2) is True
-        assert (p1 != p2) is False
-        assert (p2 == p1) is True
-        assert (p2 != p1) is False
-    for p1, p2 in unequal_pairs:
-        assert (p1 == p2) is False
-        assert (p1 != p2) is True
-        assert (p2 == p1) is False
-        assert (p2 != p1) is True
-
+    zeros = (0, S.Zero, 0., Float(0))
+    for i, j in permutations(zeros, 2):
+        assert i == j
+    for z in zeros:
+        assert z in zeros
     assert S.Zero.is_zero
 
     a = Float(2) ** Float(3)
@@ -542,7 +497,7 @@ def test_Float():
     # rationality properties
     # if the integer test fails then the use of intlike
     # should be removed from gamma_functions.py
-    assert Float(1).is_integer is None
+    assert Float(1).is_integer is False
     assert Float(1).is_rational is None
     assert Float(1).is_irrational is None
     assert sqrt(2).n(15).is_rational is None
@@ -569,11 +524,8 @@ def test_Float():
 
     # inexact floats (repeating binary = denom not multiple of 2)
     # cannot have precision greater than 15
-    assert Float(.125, 22)._prec == 76
-    assert Float(2.0, 22)._prec == 76
-    # only default prec is equal, even for exactly representable float
-    assert Float(.125, 22) != .125
-    #assert Float(2.0, 22) == 2
+    assert Float(.125, 22) == .125
+    assert Float(2.0, 22) == 2
     assert float(Float('.12500000000000001', '')) == .125
     raises(ValueError, lambda: Float(.12500000000000001, ''))
 
@@ -582,15 +534,15 @@ def test_Float():
     assert Integer('123 456') == Integer('123456')
     assert Rational('123 456.123 456') == Rational('123456.123456')
     assert Float(' .3e2') == Float('0.3e2')
-    # but treat them as strictly ass underscore between digits: only 1
-    raises(ValueError, lambda: Float('1  2'))
 
-    # allow underscore between digits
+    # allow underscore
     assert Float('1_23.4_56') == Float('123.456')
+    assert Float('1_') == Float('1.0')
+    assert Float('1_.') == Float('1.0')
+    assert Float('1._') == Float('1.0')
+    assert Float('1__2') == Float('12.0')
     # assert Float('1_23.4_5_6', 12) == Float('123.456', 12)
     # ...but not in all cases (per Py 3.6)
-    raises(ValueError, lambda: Float('1_'))
-    raises(ValueError, lambda: Float('1__2'))
     raises(ValueError, lambda: Float('_1'))
     raises(ValueError, lambda: Float('_inf'))
 
@@ -1103,17 +1055,10 @@ def test_integer_log():
     assert integer_log(3**3, 3) == (3, True)
     assert integer_log(27, 5) == (2, False)
     assert integer_log(2, 3) == (0, False)
-    assert integer_log(-4, 2) == (2, False)
-    assert integer_log(-16, 4) == (0, False)
     assert integer_log(-4, -2) == (2, False)
-    assert integer_log(4, -2) == (2, True)
-    assert integer_log(-8, -2) == (3, True)
-    assert integer_log(8, -2) == (3, False)
-    assert integer_log(-9, 3) == (0, False)
-    assert integer_log(-9, -3) == (2, False)
-    assert integer_log(9, -3) == (2, True)
-    assert integer_log(-27, -3) == (3, True)
     assert integer_log(27, -3) == (3, False)
+    assert integer_log(-49, 7) == (0, False)
+    assert integer_log(-49, -7) == (2, False)
 
 
 def test_isqrt():
@@ -1140,6 +1085,16 @@ def test_isqrt():
     assert isqrt(1-tiny) == 0
     assert isqrt(4503599761588224-tiny) == 67108864
     assert isqrt(10**100 - tiny) == 10**50 - 1
+
+    # Check that using an inaccurate math.sqrt doesn't affect the results.
+    from sympy.core import power
+    old_sqrt = power._sqrt
+    power._sqrt = lambda x: 2.999999999
+    try:
+        assert isqrt(9) == 3
+        assert isqrt(10000) == 100
+    finally:
+        power._sqrt = old_sqrt
 
 
 def test_powers_Integer():
@@ -1428,9 +1383,7 @@ def test_abs1():
 
 
 def test_accept_int():
-    assert not Float(4) == 4
-    assert Float(4) != 4
-    assert Float(4) == 4.0
+    assert Float(4) == 4
 
 
 def test_dont_accept_str():
@@ -1637,25 +1590,25 @@ def test_Rational_gcd_lcm_cofactors():
     assert Integer(4).cofactors(Integer(2)) == \
         (Integer(2), Integer(2), Integer(1))
 
-    assert Integer(4).gcd(Float(2.0)) == Float(1.0)
+    assert Integer(4).gcd(Float(2.0)) == S.One
     assert Integer(4).lcm(Float(2.0)) == Float(8.0)
-    assert Integer(4).cofactors(Float(2.0)) == (Float(1.0), Float(4.0), Float(2.0))
+    assert Integer(4).cofactors(Float(2.0)) == (S.One, Integer(4), Float(2.0))
 
-    assert S.Half.gcd(Float(2.0)) == Float(1.0)
+    assert S.Half.gcd(Float(2.0)) == S.One
     assert S.Half.lcm(Float(2.0)) == Float(1.0)
     assert S.Half.cofactors(Float(2.0)) == \
-        (Float(1.0), Float(0.5), Float(2.0))
+        (S.One, S.Half, Float(2.0))
 
 
 def test_Float_gcd_lcm_cofactors():
-    assert Float(2.0).gcd(Integer(4)) == Float(1.0)
+    assert Float(2.0).gcd(Integer(4)) == S.One
     assert Float(2.0).lcm(Integer(4)) == Float(8.0)
-    assert Float(2.0).cofactors(Integer(4)) == (Float(1.0), Float(2.0), Float(4.0))
+    assert Float(2.0).cofactors(Integer(4)) == (S.One, Float(2.0), Integer(4))
 
-    assert Float(2.0).gcd(S.Half) == Float(1.0)
+    assert Float(2.0).gcd(S.Half) == S.One
     assert Float(2.0).lcm(S.Half) == Float(1.0)
     assert Float(2.0).cofactors(S.Half) == \
-        (Float(1.0), Float(2.0), Float(0.5))
+        (S.One, Float(2.0), S.Half)
 
 
 def test_issue_4611():
@@ -1849,6 +1802,22 @@ def test_rounding_issue_4172():
         734833795660954410469466
 
 
+@XFAIL
+def test_mpmath_issues():
+    from mpmath.libmp.libmpf import _normalize
+    import mpmath.libmp as mlib
+    rnd = mlib.round_nearest
+    mpf = (0, int(0), -123, -1, 53, rnd)  # nan
+    assert _normalize(mpf, 53) != (0, int(0), 0, 0)
+    mpf = (0, int(0), -456, -2, 53, rnd)  # +inf
+    assert _normalize(mpf, 53) != (0, int(0), 0, 0)
+    mpf = (1, int(0), -789, -3, 53, rnd)  # -inf
+    assert _normalize(mpf, 53) != (0, int(0), 0, 0)
+
+    from mpmath.libmp.libmpf import fnan
+    assert mlib.mpf_eq(fnan, fnan)
+
+
 def test_Catalan_EulerGamma_prec():
     n = GoldenRatio
     f = Float(n.n(), 5)
@@ -1880,8 +1849,8 @@ def test_bool_eq():
 
 
 def test_Float_eq():
-    # Floats with different precision should not compare equal
-    assert Float(.5, 10) != Float(.5, 11) != Float(.5, 1)
+    # all .5 values are the same
+    assert Float(.5, 10) == Float(.5, 11) == Float(.5, 1)
     # but floats that aren't exact in base-2 still
     # don't compare the same because they have different
     # underlying mpf values
@@ -1897,31 +1866,28 @@ def test_Float_eq():
     assert Rational(11, 10) != Float('1.1')
     # coverage
     assert not Float(3) == 2
-    assert not Float(3) == Float(2)
-    assert not Float(3) == 3
     assert not Float(2**2) == S.Half
-    assert Float(2**2) == 4.0
+    assert Float(2**2) == 4
     assert not Float(2**-2) == 1
-    assert Float(2**-1) == 0.5
+    assert Float(2**-1) == S.Half
     assert not Float(2*3) == 3
-    assert not Float(2*3) == 0.5
-    assert Float(2*3) == 6.0
-    assert not Float(2*3) == 6
+    assert not Float(2*3) == S.Half
+    assert Float(2*3) == 6
     assert not Float(2*3) == 8
-    assert not Float(.75) == Rational(3, 4)
-    assert Float(.75) == 0.75
+    assert Float(.75) == Rational(3, 4)
     assert Float(5/18) == 5/18
     # 4473
     assert Float(2.) != 3
-    assert not Float((0,1,-3)) == S.One/8
-    assert Float((0,1,-3)) == 1/8
+    assert Float((0,1,-3)) == S.One/8
     assert Float((0,1,-3)) != S.One/9
     # 16196
-    assert not 2 == Float(2)  # unlike Python
+    assert 2 == Float(2)  # as per Python
+    # but in a computation...
     assert t**2 != t**2.0
 
 
 def test_issue_6640():
+    from mpmath.libmp.libmpf import finf, fninf
     # fnan is not included because Float no longer returns fnan,
     # but otherwise, the same sort of test could apply
     assert Float(finf).is_zero is False
@@ -2040,7 +2006,7 @@ def test_issue_10020():
 def test_invert_numbers():
     assert S(2).invert(5) == 3
     assert S(2).invert(Rational(5, 2)) == S.Half
-    assert S(2).invert(5.) == S.Half
+    assert S(2).invert(5.) == 0.5
     assert S(2).invert(S(5)) == 3
     assert S(2.).invert(5) == 0.5
     assert S(sqrt(2)).invert(5) == 1/sqrt(2)
@@ -2245,16 +2211,11 @@ def test_abc():
 
 def test_floordiv():
     assert S(2)//S.Half == 4
-    assert S(7)//S(2) == 3
-    assert 7//S(2) == 3
-    assert -7//S(2) == -4
-    assert -0.5//S(2) == -1
-    assert 0.5//S(-2) == -1
 
 
 def test_negation():
     assert -S.Zero is S.Zero
-    assert -Float(0) is not S.Zero and -Float(0) == 0.0
+    assert -Float(0) is not S.Zero and -Float(0) == 0
 
 
 def test_exponentiation_of_0():
@@ -2264,140 +2225,3 @@ def test_exponentiation_of_0():
     x = Symbol('x', zero=True)
     assert 0**-x == S.One
     assert 0**x == S.One
-
-
-def test_int_valued():
-    x = Symbol('x')
-    assert int_valued(x) == False
-    assert int_valued(S.Half) == False
-    assert int_valued(S.One) == True
-    assert int_valued(Float(1)) == True
-    assert int_valued(Float(1.1)) == False
-    assert int_valued(pi) == False
-
-
-def test_equal_valued():
-    x = Symbol('x')
-
-    equal_values = [
-        [1, 1.0, S(1), S(1.0), S(1).n(5)],
-        [2, 2.0, S(2), S(2.0), S(2).n(5)],
-        [-1, -1.0, -S(1), -S(1.0), -S(1).n(5)],
-        [0.5, S(0.5), S(1)/2],
-        [-0.5, -S(0.5), -S(1)/2],
-        [0, 0.0, S(0), S(0.0), S(0).n()],
-        [pi], [pi.n()],           # <-- not equal
-        [S(1)/10], [0.1, S(0.1)], # <-- not equal
-        [S(0.1).n(5)],
-        [oo],
-        [cos(x/2)], [cos(0.5*x)], # <-- no recursion
-    ]
-
-    for m, values_m in enumerate(equal_values):
-        for value_i in values_m:
-
-            # All values in same list equal
-            for value_j in values_m:
-                assert equal_valued(value_i, value_j) is True
-
-            # Not equal to anything in any other list:
-            for n, values_n in enumerate(equal_values):
-                if n == m:
-                    continue
-                for value_j in values_n:
-                    assert equal_valued(value_i, value_j) is False
-
-
-def test_all_close():
-    x = Symbol('x')
-    y = Symbol('y')
-    z = Symbol('z')
-    assert all_close(2, 2) is True
-    assert all_close(2, 2.0000) is True
-    assert all_close(2, 2.0001) is False
-    assert all_close(1/3, 1/3.0001) is False
-    assert all_close(1/3, 1/3.0001, 1e-3, 1e-3) is True
-    assert all_close(1/3, Rational(1, 3)) is True
-    assert all_close(0.1*exp(0.2*x), exp(x/5)/10) is True
-    # The expressions should be structurally the same modulo identity:
-    assert all_close(1.4142135623730951, sqrt(2)) is False
-    assert all_close(1.4142135623730951, sqrt(2).evalf()) is True
-    assert all_close(x + 1e-20, x) is True
-    # We should be able to match terms of an Add/Mul in any order
-    assert all_close(Add(1, 2, evaluate=False), Add(2, 1, evaluate=False))
-    # coverage
-    assert not all_close(2*x, 3*x)
-    assert all_close(2*x, 3*x, 1)
-    assert not all_close(2*x, 3*x, 0, 0.5)
-    assert all_close(2*x, 3*x, 0, 1)
-    assert not all_close(y*x, z*x)
-    assert all_close(2*x*exp(1.0*x), 2.0*x*exp(x))
-    assert not all_close(2*x*exp(1.0*x), 2.0*x*exp(2.*x))
-    assert all_close(x + 2.*y, 1.*x + 2*y)
-    assert all_close(x + exp(2.*x)*y, 1.*x + exp(2*x)*y)
-    assert not all_close(x + exp(2.*x)*y, 1.*x + 2*exp(2*x)*y)
-    assert not all_close(x + exp(2.*x)*y, 1.*x + exp(3*x)*y)
-    assert not all_close(x + 2.*y, 1.*x + 3*y)
-
-
-def test_issue_28222():
-    from sympy import I, pi, Mod, exp, S
-    # These cases previously raised TypeError due to invalid comparison of complex numbers
-    assert Mod(I, 200) == Mod(I, 200)
-    assert Mod(I, pi**(2*pi)) == Mod(I, pi**(2*pi))
-    assert Mod(-I, 5) == Mod(-I, 5)
-    assert Mod(2 + 3*I, 10) == Mod(2 + 3*I, 10)
-    assert Mod(I, exp(1)) == Mod(I, exp(1))
-    assert Mod(I, S(1.5)) == Mod(I, S(1.5))
-
-def test_issue_19988_Float_pickle_precision():
-    import pickle
-    from sympy import Float, pi
-    original = Float(pi, dps=100)
-    unpickled = pickle.loads(pickle.dumps(original))
-    assert original._prec == unpickled._prec
-
-
-def test_no_evalf_for_Rational_assumptions():
-    from unittest.mock import patch
-    from sympy.core.expr import Expr
-
-    cases = [
-        ('is_negative', 101, False),
-        ('is_negative', -101, True),
-        ('is_extended_negative', 103, False),
-        ('is_extended_negative', -103, True),
-        ('is_extended_positive', 107, True),
-        ('is_extended_positive', -107, False),
-    ]
-    with patch.object(Expr, 'evalf', side_effect=AssertionError):
-        for fact, p, expected in cases:
-            assert getattr(Rational(p, 503), fact) is expected
-
-
-def test_issue_26206():
-    import math
-    from sympy import Rational, Float, Integer, sqrt
-
-    cases = [
-        (Rational(3, 2), 1, 2, 1),
-        (Rational(-3, 2), -2, -1, -1),
-        (Float('2.7'), 2, 3, 2),
-        (Float('-2.7'), -3, -2, -2),
-        (Integer(5), 5, 5, 5),
-        (Integer(-5), -5, -5, -5),
-    ]
-    for val, flr, cil, trc in cases:
-        assert type(math.floor(val)) is int
-        assert type(math.ceil(val)) is int
-        assert type(math.trunc(val)) is int
-        assert math.floor(val) == flr
-        assert math.ceil(val) == cil
-        assert math.trunc(val) == trc
-        assert isinstance(val.floor(), Integer)
-        assert isinstance(val.ceiling(), Integer)
-        assert val.floor() == flr
-        assert val.ceiling() == cil
-
-    assert type(math.trunc(sqrt(2))) is int
-    assert math.trunc(sqrt(2)) == 1

@@ -6,7 +6,7 @@ from sympy.multipledispatch.conflict import AmbiguityWarning
 from sympy.testing.pytest import raises, warns
 from functools import partial
 
-test_namespace: dict[str, Any] = {}
+test_namespace: dict[str, Any] = dict()
 
 orig_dispatch = dispatch
 dispatch = partial(dispatch, namespace=test_namespace)
@@ -107,7 +107,7 @@ def test_competing_multiple():
 
 
 def test_competing_ambiguous():
-    test_namespace = {}
+    test_namespace = dict()
     dispatch = partial(orig_dispatch, namespace=test_namespace)
 
     @dispatch(A, C)
@@ -147,8 +147,8 @@ def test_union_types():
 
 
 def test_namespaces():
-    ns1 = {}
-    ns2 = {}
+    ns1 = dict()
+    ns2 = dict()
 
     def foo(x):
         return 1

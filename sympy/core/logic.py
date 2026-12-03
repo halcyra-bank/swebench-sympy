@@ -8,14 +8,13 @@ this stuff for general purpose.
 """
 
 from __future__ import annotations
-
-from typing import Iterable
+from typing import Optional
 
 # Type of a fuzzy bool
-FuzzyBool = bool | None
+FuzzyBool = Optional[bool]
 
 
-def _torf(args: Iterable[bool | None]) -> bool | None:
+def _torf(args):
     """Return True if all args are True, False if they
     are all False, else None.
 
@@ -30,18 +29,18 @@ def _torf(args: Iterable[bool | None]) -> bool | None:
     for a in args:
         if a is True:
             if sawF:
-                return None
+                return
             sawT = True
         elif a is False:
             if sawT:
-                return None
+                return
             sawF = True
         else:
-            return None
+            return
     return sawT
 
 
-def _fuzzy_group(args: Iterable[bool | None], quick_exit: bool = False) -> bool | None:
+def _fuzzy_group(args, quick_exit=False):
     """Return True if all args are True, None if there is any None else False
     unless ``quick_exit`` is True (then return None as soon as a second False
     is seen.
@@ -83,14 +82,14 @@ def _fuzzy_group(args: Iterable[bool | None], quick_exit: bool = False) -> bool 
         if a is True:
             continue
         if a is None:
-            return None
+            return
         if quick_exit and saw_other:
-            return None
+            return
         saw_other = True
     return not saw_other
 
 
-def fuzzy_bool(x: bool | None) -> bool | None:
+def fuzzy_bool(x):
     """Return True, False or None according to x.
 
     Whereas bool(x) returns True or False, fuzzy_bool allows
@@ -111,10 +110,9 @@ def fuzzy_bool(x: bool | None) -> bool | None:
         return None
     if x in (True, False):
         return bool(x)
-    return None
 
 
-def fuzzy_and(args: Iterable[bool | None]) -> bool | None:
+def fuzzy_and(args):
     """Return True (all True), False (any False) or None.
 
     Examples
@@ -140,7 +138,7 @@ def fuzzy_and(args: Iterable[bool | None]) -> bool | None:
     False
     """
 
-    rv: bool | None = True
+    rv = True
     for ai in args:
         ai = fuzzy_bool(ai)
         if ai is False:
@@ -150,7 +148,7 @@ def fuzzy_and(args: Iterable[bool | None]) -> bool | None:
     return rv
 
 
-def fuzzy_not(v: bool | None) -> bool | None:
+def fuzzy_not(v):
     """
     Not in fuzzy logic
 
@@ -173,7 +171,7 @@ def fuzzy_not(v: bool | None) -> bool | None:
         return not v
 
 
-def fuzzy_or(args: Iterable[bool | None]) -> bool | None:
+def fuzzy_or(args):
     """
     Or in fuzzy logic. Returns True (any True), False (all False), or None
 
@@ -191,7 +189,7 @@ def fuzzy_or(args: Iterable[bool | None]) -> bool | None:
     None
 
     """
-    rv: bool | None = False
+    rv = False
     for ai in args:
         ai = fuzzy_bool(ai)
         if ai is True:
@@ -201,20 +199,22 @@ def fuzzy_or(args: Iterable[bool | None]) -> bool | None:
     return rv
 
 
-def fuzzy_xor(args: Iterable[bool | None]) -> bool | None:
+def fuzzy_xor(args):
     """Return None if any element of args is not True or False, else
     True (if there are an odd number of True elements), else False."""
-    t = 0
+    t = f = 0
     for a in args:
         ai = fuzzy_bool(a)
         if ai:
             t += 1
-        elif ai is None:
-            return None
+        elif ai is False:
+            f += 1
+        else:
+            return
     return t % 2 == 1
 
 
-def fuzzy_nand(args: Iterable[bool | None]) -> bool | None:
+def fuzzy_nand(args):
     """Return False if all args are True, True if they are all False,
     else None."""
     return fuzzy_not(fuzzy_and(args))
@@ -247,6 +247,20 @@ class Logic:
             return True
         else:
             return a.args != b.args
+
+    def __lt__(self, other):
+        if self.__cmp__(other) == -1:
+            return True
+        return False
+
+    def __cmp__(self, other):
+        if type(self) is not type(other):
+            a = str(type(self))
+            b = str(type(other))
+        else:
+            a = self.args
+            b = other.args
+        return (a > b) - (a < b)
 
     def __str__(self):
         return '%s(%s)' % (self.__class__.__name__,

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.basic import Basic
 
 new = Basic.__new__

@@ -1,6 +1,8 @@
-============================
-Documentation Style Guide
-============================
+.. _documentation-style-guide:
+
+=====================
+Docstring Style Guide
+=====================
 
 General Guidelines
 --------------------
@@ -24,8 +26,8 @@ The SymPy documentation found at `docs.sympy.org
 <https://docs.sympy.org/latest/index.html>`_ is generated from docstrings in the
 source code and dedicated narrative documentation files in the `doc/src
 directory <https://github.com/sympy/sympy/tree/master/doc/src>`_. Both are
-written in `reStructuredText <https://docutils.sourceforge.io/rst.html>`_ format
-extended by `Sphinx <https://www.sphinx-doc.org/en/master/>`_.
+written in `reStructuredText <http://docutils.sourceforge.net/rst.html>`_ format
+extended by `Sphinx <http://www.sphinx-doc.org/en/master/>`_.
 
 The documentation contained in the `doc/src directory
 <https://github.com/sympy/sympy/tree/master/doc/src>`_ and the docstrings
@@ -39,10 +41,10 @@ The following lists the processing tools:
 * reStructuredText: Narrative documentation files and documentation strings
   embedded in Python code follow the reStructuredText format. Advanced features
   not described in this document can be found at
-  https://docutils.sourceforge.io/rst.html.
+  http://docutils.sourceforge.net/rst.html.
 
 * Sphinx: Sphinx includes additional default features for the
-  reStructuredText specification that are described at: https://www.sphinx-doc.org/en/master.
+  reStructuredText specification that are described at: http://www.sphinx-doc.org/.
 
 * Sphinx extensions included with Sphinx that we enable:
 
@@ -66,7 +68,7 @@ The following lists the processing tools:
 * Sphinx extensions that are not included with Sphinx that we enable:
 
   * ``numpydoc``: Processes docstrings written in the "numpydoc" format, see
-    https://numpydoc.readthedocs.io/en/stable/. We recommend the subset of numpydoc
+    https://numpydoc.readthedocs.io. We recommend the subset of numpydoc
     formatting features in this document. (Note that we currently use an older
     modified fork of numpydoc, which is included in the SymPy source code.)
   * ``sphinx_math_dollar``: Allows math to be delimited with dollar signs
@@ -82,7 +84,8 @@ in the above documents. Note that we do not follow PEP 257 or the
 www.python.org documentation recommendations.
 
 If you are contributing to SymPy for the first time, please read our
-:doc:`introduction-to-contributing` page as
+`Introduction to Contributing
+<https://github.com/sympy/sympy/wiki/Introduction-to-contributing>`_ page as
 well as this guide.
 
 Types of Documentation
@@ -90,7 +93,7 @@ Types of Documentation
 
 There are four main locations where SymPy’s documentation can be found:
 
-**SymPy Website** https://www.sympy.org/
+**SymPy Website** https://sympy.org
 
 The SymPy website’s primary function is to advertise the software to users and
 developers. It also serves as an initial location to point viewers to other
@@ -114,14 +117,14 @@ This is the main place where users go to learn how to use SymPy. It contains a
 tutorial for SymPy as well as technical documentation for all of the modules.
 The source files are hosted in the main SymPy repository in the `doc directory
 <https://github.com/sympy/sympy/tree/master/doc>`_ at and are built using the
-`Sphinx site generator <https://www.sphinx-doc.org/en/master/>`_ and uploaded
+`Sphinx site generator <http://www.sphinx-doc.org/en/master/>`_ and uploaded
 to the docs.sympy.org site automatically. There are two primary types of pages
 that are generated from different source files in the docs directory:
 
 * Narrative Pages: reStructuredText files that correspond to manually written
   documentation pages not present in the Python source code. Examples are the
   `tutorial RST files
-  <https://github.com/sympy/sympy/tree/master/doc/src/tutorials>`_. In general,
+  <https://github.com/sympy/sympy/tree/master/doc/src/tutorial>`_. In general,
   if your documentation is not API documentation it belongs in a narrative page.
 * API Documentation Pages: reStructuredText files that contain directives that
   generate the Application Programming Interface documentation. These are
@@ -150,6 +153,8 @@ The SymPy Wiki can be edited by anyone without review. It contains various
 types of documentation, including:
 
 * High-level developer documentation (for example: https://github.com/sympy/sympy/wiki/Args-Invariant)
+* Guides for new contributors (for example: https://github.com/sympy/sympy/wiki/Introduction-to-contributing)
+* Development policies (for example: https://github.com/sympy/sympy/wiki/Python-version-support-policy)
 * Release notes (for example: https://github.com/sympy/sympy/wiki/Release-Notes-for-1.5)
 * Various pages that different contributors have added
 
@@ -174,7 +179,7 @@ Narrative documentation can be written using either Restructured Text
 (``.rst``) or Markdown (``.md``). Markdown documentation uses `MyST
 <https://myst-parser.readthedocs.io/en/latest/index.html>`_. See `this guide
 <https://myst-parser.readthedocs.io/en/latest/syntax/syntax.html>`_ for more
-information on how to write documents in Markdown. Markdown is only supported
+information on how to write documents in MArkdown. Markdown is only supported
 for narrative documentation. Docstrings should continue to use RST syntax. Any
 part of this style guide that is not specific to RST syntax should still apply
 to Markdown documents.

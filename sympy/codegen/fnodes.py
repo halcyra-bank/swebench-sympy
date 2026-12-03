@@ -5,15 +5,14 @@ The functions defined in this module allows the user to express functions such a
 as a SymPy function for symbolic manipulation.
 """
 
-from __future__ import annotations
 from sympy.codegen.ast import (
-    Attribute, CodeBlock, FunctionCall, KeywordFunctionCall, Node, none, String,
+    Attribute, CodeBlock, FunctionCall, Node, none, String,
     Token, _mk_Tuple, Variable
 )
 from sympy.core.basic import Basic
 from sympy.core.containers import Tuple
 from sympy.core.expr import Expr
-from sympy.core.function import DefinedFunction
+from sympy.core.function import Function
 from sympy.core.numbers import Float, Integer
 from sympy.core.symbol import Str
 from sympy.core.sympify import sympify
@@ -496,50 +495,13 @@ def reshape(source, shape, pad=None, order=None):
 
     source : Symbol or String
     shape : ArrayExpr
-    pad : Symbol or String, optional
-        The padding array
-    order : Symbol or String, optional
-        The order of the elements in the array
-
-    Examples
-    ========
-
-    >>> from sympy import fcode, symbols
-    >>> from sympy.codegen.fnodes import reshape
-    >>> array, shape, pad, order = symbols('array shape pad order')
-    >>> fcode(reshape(array, shape), source_format='free')
-    'reshape(array, shape)'
-    >>> fcode(reshape(array, shape, pad), source_format='free')
-    'reshape(array, shape, pad=pad)'
-    >>> fcode(reshape(array, shape, None, order), source_format='free')
-    'reshape(array, shape, order=order)'
-    >>> fcode(reshape(array, shape, pad, order), source_format='free')
-    'reshape(array, shape, pad=pad, order=order)'
 
     """
-    def nested_array(arg):
-        if isinstance(arg, (list, tuple)):
-            return ArrayConstructor([nested_array(element) for element in arg])
-        return _printable(arg)
-
-    def array(arg):
-        if isinstance(arg, (list, tuple)):
-            return ArrayConstructor(arg)
-        return _printable(arg)
-
-    source = nested_array(source)
-    shape = array(shape)
-
-    kwargs = {}
-    if pad is not None:
-        kwargs['pad'] = nested_array(pad)
-    if order is not None:
-        kwargs['order'] = array(order)
-
-    return KeywordFunctionCall(
+    return FunctionCall(
         'reshape',
-        [source, shape],
-        kwargs
+        [_printable(source), _printable(shape)] +
+        ([_printable(pad)] if pad else []) +
+        ([_printable(order)] if pad else [])
     )
 
 
@@ -617,7 +579,7 @@ class FortranReturn(Token):
     _construct_return_value = staticmethod(sympify)
 
 
-class FFunction(DefinedFunction):
+class FFunction(Function):
     _required_standard = 77
 
     def _fcode(self, printer):
@@ -658,8 +620,8 @@ class merge(F95Function):
 
 
 class _literal(Float):
-    _token: str
-    _decimals: int
+    _token = None  # type: str
+    _decimals = None  # type: int
 
     def _fcode(self, printer, *args, **kwargs):
         mantissa, sgnd_ex = ('%.{}e'.format(self._decimals) % self).split('e')

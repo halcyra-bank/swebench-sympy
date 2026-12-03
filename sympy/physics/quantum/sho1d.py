@@ -1,5 +1,4 @@
 """Simple Harmonic Oscillator 1-Dimension"""
-from __future__ import annotations
 
 from sympy.core.numbers import (I, Integer)
 from sympy.core.singleton import S
@@ -315,9 +314,9 @@ class NumberOp(SHOOp):
         >>> N.rewrite('a').doit()
         RaisingOp(a)*a
         >>> N.rewrite('xp').doit()
-        (m**2*omega**2*X**2 + Px**2)/(2*hbar*m*omega) - 1/2
+        -1/2 + (m**2*omega**2*X**2 + Px**2)/(2*hbar*m*omega)
         >>> N.rewrite('H').doit()
-        H/(hbar*omega) - 1/2
+        -1/2 + H/(hbar*omega)
 
     Take the Commutator of the Number Operator with other Operators:
 

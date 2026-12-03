@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.singleton import S
 from sympy.core.symbol import Symbol
 from sympy.functions.elementary.trigonometric import (cos, sin)

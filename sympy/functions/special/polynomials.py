@@ -5,10 +5,9 @@ See also functions.combinatorial.numbers which contains some
 combinatorial polynomials.
 
 """
-from __future__ import annotations
 
 from sympy.core import Rational
-from sympy.core.function import DefinedFunction, ArgumentIndexError
+from sympy.core.function import Function, ArgumentIndexError
 from sympy.core.singleton import S
 from sympy.core.symbol import Dummy
 from sympy.functions.combinatorial.factorials import binomial, factorial, RisingFactorial
@@ -26,7 +25,7 @@ from sympy.polys.orthopolys import (chebyshevt_poly, chebyshevu_poly,
 _x = Dummy('x')
 
 
-class OrthogonalPolynomial(DefinedFunction):
+class OrthogonalPolynomial(Function):
     """Base class for orthogonal polynomials.
     """
 
@@ -89,7 +88,7 @@ class jacobi(OrthogonalPolynomial):
     (-1)**n*jacobi(n, b, a, x)
 
     >>> jacobi(n, a, b, 0)
-    gamma(a + n + 1)*hyper((-n, -b - n), (a + 1,), -1)/(2**n*factorial(n)*gamma(a + 1))
+    gamma(a + n + 1)*hyper((-b - n, -n), (a + 1,), -1)/(2**n*factorial(n)*gamma(a + 1))
     >>> jacobi(n, a, b, 1)
     RisingFactorial(a + 1, n)/factorial(n)
 
@@ -119,8 +118,8 @@ class jacobi(OrthogonalPolynomial):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Jacobi_polynomials
-    .. [2] https://mathworld.wolfram.com/JacobiPolynomial.html
-    .. [3] https://functions.wolfram.com/Polynomials/JacobiP/
+    .. [2] http://mathworld.wolfram.com/JacobiPolynomial.html
+    .. [3] http://functions.wolfram.com/Polynomials/JacobiP/
 
     """
 
@@ -273,8 +272,8 @@ def jacobi_normalized(n, a, b, x):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Jacobi_polynomials
-    .. [2] https://mathworld.wolfram.com/JacobiPolynomial.html
-    .. [3] https://functions.wolfram.com/Polynomials/JacobiP/
+    .. [2] http://mathworld.wolfram.com/JacobiPolynomial.html
+    .. [3] http://functions.wolfram.com/Polynomials/JacobiP/
 
     """
     nfactor = (S(2)**(a + b + 1) * (gamma(n + a + 1) * gamma(n + b + 1))
@@ -311,7 +310,7 @@ class gegenbauer(OrthogonalPolynomial):
     >>> gegenbauer(1, a, x)
     2*a*x
     >>> gegenbauer(2, a, x)
-    x**2*(2*a**2 + 2*a) - a
+    -a + x**2*(2*a**2 + 2*a)
     >>> gegenbauer(3, a, x)
     x**3*(4*a**3/3 + 4*a**2 + 8*a/3) + x*(-2*a**2 - 2*a)
 
@@ -352,15 +351,15 @@ class gegenbauer(OrthogonalPolynomial):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Gegenbauer_polynomials
-    .. [2] https://mathworld.wolfram.com/GegenbauerPolynomial.html
-    .. [3] https://functions.wolfram.com/Polynomials/GegenbauerC3/
+    .. [2] http://mathworld.wolfram.com/GegenbauerPolynomial.html
+    .. [3] http://functions.wolfram.com/Polynomials/GegenbauerC3/
 
     """
 
     @classmethod
     def eval(cls, n, a, x):
         # For negative n the polynomials vanish
-        # See https://functions.wolfram.com/Polynomials/GegenbauerC3/03/01/03/0012/
+        # See http://functions.wolfram.com/Polynomials/GegenbauerC3/03/01/03/0012/
         if n.is_negative:
             return S.Zero
 
@@ -502,10 +501,10 @@ class chebyshevt(OrthogonalPolynomial):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Chebyshev_polynomial
-    .. [2] https://mathworld.wolfram.com/ChebyshevPolynomialoftheFirstKind.html
-    .. [3] https://mathworld.wolfram.com/ChebyshevPolynomialoftheSecondKind.html
-    .. [4] https://functions.wolfram.com/Polynomials/ChebyshevT/
-    .. [5] https://functions.wolfram.com/Polynomials/ChebyshevU/
+    .. [2] http://mathworld.wolfram.com/ChebyshevPolynomialoftheFirstKind.html
+    .. [3] http://mathworld.wolfram.com/ChebyshevPolynomialoftheSecondKind.html
+    .. [4] http://functions.wolfram.com/Polynomials/ChebyshevT/
+    .. [5] http://functions.wolfram.com/Polynomials/ChebyshevU/
 
     """
 
@@ -597,7 +596,7 @@ class chebyshevu(OrthogonalPolynomial):
     n + 1
 
     >>> diff(chebyshevu(n, x), x)
-    ((n + 1)*chebyshevt(n + 1, x) - x*chebyshevu(n, x))/(x**2 - 1)
+    (-x*chebyshevu(n, x) + (n + 1)*chebyshevt(n + 1, x))/(x**2 - 1)
 
     See Also
     ========
@@ -620,10 +619,10 @@ class chebyshevu(OrthogonalPolynomial):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Chebyshev_polynomial
-    .. [2] https://mathworld.wolfram.com/ChebyshevPolynomialoftheFirstKind.html
-    .. [3] https://mathworld.wolfram.com/ChebyshevPolynomialoftheSecondKind.html
-    .. [4] https://functions.wolfram.com/Polynomials/ChebyshevT/
-    .. [5] https://functions.wolfram.com/Polynomials/ChebyshevU/
+    .. [2] http://mathworld.wolfram.com/ChebyshevPolynomialoftheFirstKind.html
+    .. [3] http://mathworld.wolfram.com/ChebyshevPolynomialoftheSecondKind.html
+    .. [4] http://functions.wolfram.com/Polynomials/ChebyshevT/
+    .. [5] http://functions.wolfram.com/Polynomials/ChebyshevU/
 
     """
 
@@ -685,7 +684,7 @@ class chebyshevu(OrthogonalPolynomial):
         return self._eval_rewrite_as_Sum(n, x, **kwargs)
 
 
-class chebyshevt_root(DefinedFunction):
+class chebyshevt_root(Function):
     r"""
     ``chebyshev_root(n, k)`` returns the $k$th root (indexed from zero) of
     the $n$th Chebyshev polynomial of the first kind; that is, if
@@ -726,7 +725,7 @@ class chebyshevt_root(DefinedFunction):
         return cos(S.Pi*(2*k + 1)/(2*n))
 
 
-class chebyshevu_root(DefinedFunction):
+class chebyshevu_root(Function):
     r"""
     ``chebyshevu_root(n, k)`` returns the $k$th root (indexed from zero) of the
     $n$th Chebyshev polynomial of the second kind; that is, if $0 \le k < n$,
@@ -819,9 +818,9 @@ class legendre(OrthogonalPolynomial):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Legendre_polynomial
-    .. [2] https://mathworld.wolfram.com/LegendrePolynomial.html
-    .. [3] https://functions.wolfram.com/Polynomials/LegendreP/
-    .. [4] https://functions.wolfram.com/Polynomials/LegendreP2/
+    .. [2] http://mathworld.wolfram.com/LegendrePolynomial.html
+    .. [3] http://functions.wolfram.com/Polynomials/LegendreP/
+    .. [4] http://functions.wolfram.com/Polynomials/LegendreP2/
 
     """
 
@@ -858,7 +857,7 @@ class legendre(OrthogonalPolynomial):
         elif argindex == 2:
             # Diff wrt x
             # Find better formula, this is unsuitable for x = +/-1
-            # https://www.autodiff.org/ad16/Oral/Buecker_Legendre.pdf says
+            # http://www.autodiff.org/ad16/Oral/Buecker_Legendre.pdf says
             # at x = 1:
             #    n*(n + 1)/2            , m = 0
             #    oo                     , m = 1
@@ -887,7 +886,7 @@ class legendre(OrthogonalPolynomial):
         return self._eval_rewrite_as_Sum(n, x, **kwargs)
 
 
-class assoc_legendre(DefinedFunction):
+class assoc_legendre(Function):
     r"""
     ``assoc_legendre(n, m, x)`` gives $P_n^m(x)$, where $n$ and $m$ are
     the degree and order or an expression which is related to the nth
@@ -940,9 +939,9 @@ class assoc_legendre(DefinedFunction):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Associated_Legendre_polynomials
-    .. [2] https://mathworld.wolfram.com/LegendrePolynomial.html
-    .. [3] https://functions.wolfram.com/Polynomials/LegendreP/
-    .. [4] https://functions.wolfram.com/Polynomials/LegendreP2/
+    .. [2] http://mathworld.wolfram.com/LegendrePolynomial.html
+    .. [3] http://functions.wolfram.com/Polynomials/LegendreP/
+    .. [4] http://functions.wolfram.com/Polynomials/LegendreP2/
 
     """
 
@@ -1053,8 +1052,8 @@ class hermite(OrthogonalPolynomial):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Hermite_polynomial
-    .. [2] https://mathworld.wolfram.com/HermitePolynomial.html
-    .. [3] https://functions.wolfram.com/Polynomials/HermiteH/
+    .. [2] http://mathworld.wolfram.com/HermitePolynomial.html
+    .. [3] http://functions.wolfram.com/Polynomials/HermiteH/
 
     """
 
@@ -1161,7 +1160,7 @@ class hermite_prob(OrthogonalPolynomial):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Hermite_polynomial
-    .. [2] https://mathworld.wolfram.com/HermitePolynomial.html
+    .. [2] http://mathworld.wolfram.com/HermitePolynomial.html
     """
 
     _ortho_poly = staticmethod(hermite_prob_poly)
@@ -1259,9 +1258,9 @@ class laguerre(OrthogonalPolynomial):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Laguerre_polynomial
-    .. [2] https://mathworld.wolfram.com/LaguerrePolynomial.html
-    .. [3] https://functions.wolfram.com/Polynomials/LaguerreL/
-    .. [4] https://functions.wolfram.com/Polynomials/LaguerreL3/
+    .. [2] http://mathworld.wolfram.com/LaguerrePolynomial.html
+    .. [3] http://functions.wolfram.com/Polynomials/LaguerreL/
+    .. [4] http://functions.wolfram.com/Polynomials/LaguerreL3/
 
     """
 
@@ -1350,7 +1349,7 @@ class assoc_laguerre(OrthogonalPolynomial):
     -assoc_laguerre(n - 1, a + 1, x)
 
     >>> diff(assoc_laguerre(n, a, x), a)
-    Sum(assoc_laguerre(_k, a, x)/(n - a), (_k, 0, n - 1))
+    Sum(assoc_laguerre(_k, a, x)/(-a + n), (_k, 0, n - 1))
 
     Parameters
     ==========
@@ -1383,9 +1382,9 @@ class assoc_laguerre(OrthogonalPolynomial):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Laguerre_polynomial#Generalized_Laguerre_polynomials
-    .. [2] https://mathworld.wolfram.com/AssociatedLaguerrePolynomial.html
-    .. [3] https://functions.wolfram.com/Polynomials/LaguerreL/
-    .. [4] https://functions.wolfram.com/Polynomials/LaguerreL3/
+    .. [2] http://mathworld.wolfram.com/AssociatedLaguerrePolynomial.html
+    .. [3] http://functions.wolfram.com/Polynomials/LaguerreL/
+    .. [4] http://functions.wolfram.com/Polynomials/LaguerreL3/
 
     """
 

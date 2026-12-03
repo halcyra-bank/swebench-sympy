@@ -1,17 +1,14 @@
 from __future__ import annotations
 
+from sympy.core.expr import Expr
 from sympy.core.function import Derivative
 from sympy.core.numbers import Integer
-from sympy.matrices.matrixbase import MatrixBase
+from sympy.matrices.common import MatrixCommon
 from .ndim_array import NDimArray
 from .arrayop import derive_by_array
 from sympy.matrices.expressions.matexpr import MatrixExpr
 from sympy.matrices.expressions.special import ZeroMatrix
 from sympy.matrices.expressions.matexpr import _matrix_derivative
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from sympy.core.expr import Expr
 
 
 class ArrayDerivative(Derivative):
@@ -40,7 +37,7 @@ class ArrayDerivative(Derivative):
 
     @classmethod
     def _get_zero_with_shape_like(cls, expr):
-        if isinstance(expr, (MatrixBase, NDimArray)):
+        if isinstance(expr, (MatrixCommon, NDimArray)):
             return expr.zeros(*expr.shape)
         elif isinstance(expr, MatrixExpr):
             return ZeroMatrix(*expr.shape)
@@ -48,8 +45,8 @@ class ArrayDerivative(Derivative):
             raise RuntimeError("Unable to determine shape of array-derivative.")
 
     @staticmethod
-    def _call_derive_scalar_by_matrix(expr: Expr, v: MatrixBase) -> Expr:
-        return v.applyfunc(lambda x: expr.diff(x)) # type: ignore
+    def _call_derive_scalar_by_matrix(expr: Expr, v: MatrixCommon) -> Expr:
+        return v.applyfunc(lambda x: expr.diff(x))
 
     @staticmethod
     def _call_derive_scalar_by_matexpr(expr: Expr, v: MatrixExpr) -> Expr:
@@ -63,7 +60,7 @@ class ArrayDerivative(Derivative):
         return v.applyfunc(lambda x: expr.diff(x))
 
     @staticmethod
-    def _call_derive_matrix_by_scalar(expr: MatrixBase, v: Expr) -> Expr:
+    def _call_derive_matrix_by_scalar(expr: MatrixCommon, v: Expr) -> Expr:
         return _matrix_derivative(expr, v)
 
     @staticmethod
@@ -93,7 +90,7 @@ class ArrayDerivative(Derivative):
 
         # TODO: this could be done with multiple-dispatching:
         if expr.is_scalar:
-            if isinstance(v, MatrixBase):
+            if isinstance(v, MatrixCommon):
                 result = cls._call_derive_scalar_by_matrix(expr, v)
             elif isinstance(v, MatrixExpr):
                 result = cls._call_derive_scalar_by_matexpr(expr, v)
@@ -105,7 +102,7 @@ class ArrayDerivative(Derivative):
             else:
                 return None
         elif v.is_scalar:
-            if isinstance(expr, MatrixBase):
+            if isinstance(expr, MatrixCommon):
                 result = cls._call_derive_matrix_by_scalar(expr, v)
             elif isinstance(expr, MatrixExpr):
                 result = cls._call_derive_matexpr_by_scalar(expr, v)
@@ -115,11 +112,7 @@ class ArrayDerivative(Derivative):
                 return None
         else:
             # Both `expr` and `v` are some array/matrix type:
-            if isinstance(expr, MatrixBase) and isinstance(v, MatrixBase):
-                result = derive_by_array(expr, v)
-            elif isinstance(expr, MatrixBase) and isinstance(v, MatrixExpr):
-                result = expr.applyfunc(lambda x: x.diff(v))
-            elif isinstance(expr, MatrixBase) or isinstance(v, MatrixBase):
+            if isinstance(expr, MatrixCommon) or isinstance(expr, MatrixCommon):
                 result = derive_by_array(expr, v)
             elif isinstance(expr, MatrixExpr) and isinstance(v, MatrixExpr):
                 result = cls._call_derive_default(expr, v)

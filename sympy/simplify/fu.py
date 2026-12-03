@@ -1,8 +1,6 @@
-from __future__ import annotations
 from collections import defaultdict
 
 from sympy.core.add import Add
-from sympy.core.cache import cacheit
 from sympy.core.expr import Expr
 from sympy.core.exprtools import Factors, gcd_terms, factor_terms
 from sympy.core.function import expand_mul
@@ -248,13 +246,6 @@ def TR3(rv):
             rv = fmap[type(rv)](S.Pi/2 - rv.args[0])
         return rv
 
-    # touch numbers iside of trig functions to let them automatically update
-    rv = rv.replace(
-        lambda x: isinstance(x, TrigonometricFunction),
-        lambda x: x.replace(
-            lambda n: n.is_number and n.is_Mul,
-            lambda n: n.func(*n.args)))
-
     return bottom_up(rv, f)
 
 
@@ -282,12 +273,7 @@ def TR4(rv):
     0 1 zoo 0
     """
     # special values at 0, pi/6, pi/4, pi/3, pi/2 already handled
-    return rv.replace(
-        lambda x:
-            isinstance(x, TrigonometricFunction) and
-            (r:=x.args[0]/pi).is_Rational and r.q in (1, 2, 3, 4, 6),
-        lambda x:
-            x.func(x.args[0].func(*x.args[0].args)))
+    return rv
 
 
 def _TR56(rv, f, g, h, max, pow):
@@ -430,11 +416,11 @@ def TR8(rv, first=True):
     >>> from sympy.simplify.fu import TR8
     >>> from sympy import cos, sin
     >>> TR8(cos(2)*cos(3))
-    cos(1)/2 + cos(5)/2
+    cos(5)/2 + cos(1)/2
     >>> TR8(cos(2)*sin(3))
-    sin(1)/2 + sin(5)/2
+    sin(5)/2 + sin(1)/2
     >>> TR8(sin(2)*sin(3))
-    cos(1)/2 - cos(5)/2
+    -cos(5)/2 + cos(1)/2
     """
 
     def f(rv):
@@ -457,7 +443,7 @@ def TR8(rv, first=True):
             return rv
 
         args = {cos: [], sin: [], None: []}
-        for a in Mul.make_args(rv):
+        for a in ordered(Mul.make_args(rv)):
             if a.func in (cos, sin):
                 args[type(a)].append(a.args[0])
             elif (a.is_Pow and a.exp.is_Integer and a.exp > 0 and \
@@ -506,7 +492,7 @@ def TR9(rv):
     >>> TR9(cos(1) + cos(2))
     2*cos(1/2)*cos(3/2)
     >>> TR9(cos(1) + 2*sin(1) + 2*sin(2))
-    4*sin(3/2)*cos(1/2) + cos(1)
+    cos(1) + 4*sin(3/2)*cos(1/2)
 
     If no change is made by TR9, no re-arrangement of the
     expression will be made. For example, though factoring
@@ -514,7 +500,7 @@ def TR9(rv):
     was not changed, the original expression will be returned:
 
     >>> TR9(cos(3) + cos(3)*cos(2))
-    cos(2)*cos(3) + cos(3)
+    cos(3) + cos(2)*cos(3)
 
     """
 
@@ -599,11 +585,12 @@ def TR10(rv, first=True):
     >>> from sympy.abc import a, b, c
     >>> from sympy import cos, sin
     >>> TR10(cos(a + b))
-    cos(a)*cos(b) - sin(a)*sin(b)
+    -sin(a)*sin(b) + cos(a)*cos(b)
     >>> TR10(sin(a + b))
     sin(a)*cos(b) + sin(b)*cos(a)
     >>> TR10(sin(a + b + c))
-    (cos(a)*cos(b) - sin(a)*sin(b))*sin(c) + (sin(a)*cos(b) + sin(b)*cos(a))*cos(c)
+    (-sin(a)*sin(b) + cos(a)*cos(b))*sin(c) + \
+    (sin(a)*cos(b) + sin(b)*cos(a))*cos(c)
     """
 
     def f(rv):
@@ -649,11 +636,15 @@ def TR10i(rv):
     >>> TR10i(cos(1)*cos(3) + sin(1)*sin(3))
     cos(2)
     >>> TR10i(cos(1)*sin(3) + sin(1)*cos(3) + cos(3))
-    sin(4) + cos(3)
+    cos(3) + sin(4)
     >>> TR10i(sqrt(2)*cos(x)*x + sqrt(6)*sin(x)*x)
     2*sqrt(2)*x*sin(x + pi/6)
 
     """
+    global _ROOT2, _ROOT3, _invROOT3
+    if _ROOT2 is None:
+        _roots()
+
     def f(rv):
         if not rv.is_Add:
             return rv
@@ -737,7 +728,7 @@ def TR10i(rv):
             # that have the right ratio
             args = []
             for a in byrad:
-                for b in [_ROOT3()*a, _invROOT3()]:
+                for b in [_ROOT3*a, _invROOT3]:
                     if b in byrad:
                         for i in range(len(byrad[a])):
                             if byrad[a][i] is None:
@@ -778,11 +769,11 @@ def TR11(rv, base=None):
     >>> TR11(sin(2*x))
     2*sin(x)*cos(x)
     >>> TR11(cos(2*x))
-    cos(x)**2 - sin(x)**2
+    -sin(x)**2 + cos(x)**2
     >>> TR11(sin(4*x))
-    4*(cos(x)**2 - sin(x)**2)*sin(x)*cos(x)
+    4*(-sin(x)**2 + cos(x)**2)*sin(x)*cos(x)
     >>> TR11(sin(4*x/3))
-    4*(cos(x/3)**2 - sin(x/3)**2)*sin(x/3)*cos(x/3)
+    4*(-sin(x/3)**2 + cos(x/3)**2)*sin(x/3)*cos(x/3)
 
     If the arguments are simply integers, no change is made
     unless a base is provided:
@@ -790,13 +781,13 @@ def TR11(rv, base=None):
     >>> TR11(cos(2))
     cos(2)
     >>> TR11(cos(4), 2)
-    cos(2)**2 - sin(2)**2
+    -sin(2)**2 + cos(2)**2
 
     There is a subtle issue here in that autosimplification will convert
     some higher angles to lower angles
 
     >>> cos(6*pi/7) + cos(3*pi/7)
-    cos(3*pi/7) - cos(pi/7)
+    -cos(pi/7) + cos(3*pi/7)
 
     The 6*pi/7 angle is now pi/7 but can be targeted with TR11 by supplying
     the 3*pi/7 base:
@@ -915,7 +906,7 @@ def TR12(rv, first=True):
     >>> from sympy import tan
     >>> from sympy.simplify.fu import TR12
     >>> TR12(tan(x + y))
-    (tan(x) + tan(y))/(1 - tan(x)*tan(y))
+    (tan(x) + tan(y))/(-tan(x)*tan(y) + 1)
     """
 
     def f(rv):
@@ -1074,7 +1065,7 @@ def TR13(rv):
     >>> TR13(tan(3)*tan(2))
     -tan(2)/tan(5) - tan(3)/tan(5) + 1
     >>> TR13(cot(3)*cot(2))
-    cot(2)*cot(5) + cot(3)*cot(5) + 1
+    cot(2)*cot(5) + 1 + cot(3)*cot(5)
     """
 
     def f(rv):
@@ -1083,7 +1074,7 @@ def TR13(rv):
 
         # XXX handle products of powers? or let power-reducing handle it?
         args = {tan: [], cot: [], None: []}
-        for a in Mul.make_args(rv):
+        for a in ordered(Mul.make_args(rv)):
             if a.func in (tan, cot):
                 args[type(a)].append(a.args[0])
             else:
@@ -1619,7 +1610,7 @@ def fu(rv, measure=lambda x: (L(x), x.count_ops())):
     Example 1
 
     >>> fu(1-sin(2*x)**2/4-sin(y)**2-cos(x)**4)
-    cos(y)**2 - cos(x)**2
+    -cos(x)**2 + cos(y)**2
 
     Example 2
 
@@ -1715,19 +1706,11 @@ fufuncs = '''
 FU = dict(list(zip(fufuncs, list(map(locals().get, fufuncs)))))
 
 
-@cacheit
-def _ROOT2():
-    return sqrt(2)
-
-
-@cacheit
-def _ROOT3():
-    return sqrt(3)
-
-
-@cacheit
-def _invROOT3():
-    return 1/sqrt(3)
+def _roots():
+    global _ROOT2, _ROOT3, _invROOT3
+    _ROOT2, _ROOT3 = sqrt(2), sqrt(3)
+    _invROOT3 = 1/_ROOT3
+_ROOT2 = None
 
 
 def trig_split(a, b, two=False):
@@ -1780,6 +1763,10 @@ def trig_split(a, b, two=False):
     >>> trig_split(cos(x)*cos(y), sin(x)*sin(y))
     >>> trig_split(-sqrt(6)*cos(x), sqrt(2)*sin(x)*sin(y), two=True)
     """
+    global _ROOT2, _ROOT3, _invROOT3
+    if _ROOT2 is None:
+        _roots()
+
     a, b = [Factors(i) for i in (a, b)]
     ua, ub = a.normal(b)
     gcd = a.gcd(b).as_expr()
@@ -1898,12 +1885,12 @@ def trig_split(a, b, two=False):
         if not cob:
             cob = S.One
         if coa is cob:
-            gcd *= _ROOT2()
+            gcd *= _ROOT2
             return gcd, n1, n2, c.args[0], pi/4, False
-        elif coa/cob == _ROOT3():
+        elif coa/cob == _ROOT3:
             gcd *= 2*cob
             return gcd, n1, n2, c.args[0], pi/3, False
-        elif coa/cob == _invROOT3():
+        elif coa/cob == _invROOT3:
             gcd *= 2*coa
             return gcd, n1, n2, c.args[0], pi/6, False
 
@@ -2022,11 +2009,8 @@ def _osbornei(e, d):
     """
 
     def f(rv):
-        if not isinstance(rv, (TrigonometricFunction, HyperbolicFunction)):
+        if not isinstance(rv, TrigonometricFunction):
             return rv
-        if isinstance(rv, HyperbolicFunction):
-            a = rv.args[0].xreplace({d: I})
-            return rv.func(a)
         const, x = rv.args[0].as_independent(d, as_Add=True)
         a = x.xreplace({d: S.One}) + const*I
         if isinstance(rv, sin):

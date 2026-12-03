@@ -1,4 +1,3 @@
-from __future__ import annotations
 from .unit_definitions import (
     percent, percents,
     permille,
@@ -98,7 +97,6 @@ from .unit_definitions import (
     mmHg, torr,
     mmu, mmus, milli_mass_unit,
     quart, quarts,
-    angstrom, angstroms,
     ly, lightyear, lightyears,
     au, astronomical_unit, astronomical_units,
     planck_mass,
@@ -231,7 +229,6 @@ __all__ = [
     'mmHg', 'torr',
     'mmu', 'mmus', 'milli_mass_unit',
     'quart', 'quarts',
-    'angstrom', 'angstroms',
     'ly', 'lightyear', 'lightyears',
     'au', 'astronomical_unit', 'astronomical_units',
     'planck_mass',

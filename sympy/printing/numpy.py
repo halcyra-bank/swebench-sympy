@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core import S
 from sympy.core.function import Lambda
 from sympy.core.power import Pow
@@ -20,16 +19,14 @@ _known_functions_numpy = dict(_in_numpy, **{
     'sign': 'sign',
     'logaddexp': 'logaddexp',
     'logaddexp2': 'logaddexp2',
-    'isinf': 'isinf',
-    'isnan': 'isnan',
-
 })
 _known_constants_numpy = {
     'Exp1': 'e',
     'Pi': 'pi',
     'EulerGamma': 'euler_gamma',
     'NaN': 'nan',
-    'Infinity': 'inf',
+    'Infinity': 'PINF',
+    'NegativeInfinity': 'NINF'
 }
 
 _numpy_known_functions = {k: 'numpy.' + v for k, v in _known_functions_numpy.items()}
@@ -66,21 +63,12 @@ class NumPyPrinter(ArrayPrinter, PythonCodePrinter):
         delimiter=', '
         return '({},)'.format(delimiter.join(self._print(item) for item in seq))
 
-    def _print_NegativeInfinity(self, expr):
-        return '-' + self._print(S.Infinity)
-
     def _print_MatMul(self, expr):
         "Matrix multiplication printer"
         if expr.as_coeff_matrices()[0] is not S.One:
             expr_list = expr.as_coeff_matrices()[1]+[(expr.as_coeff_matrices()[0])]
             return '({})'.format(').dot('.join(self._print(i) for i in expr_list))
         return '({})'.format(').dot('.join(self._print(i) for i in expr.args))
-
-    def _print_Contains(self, expr):
-        item, s = expr.args
-        if s == S.Integers:
-            return "equal(mod({}, 1), 0)".format(self._print(item))
-        raise NotImplementedError(f"NumPy printing for Contains({item}, {s}) not implemented")
 
     def _print_MatPow(self, expr):
         "Matrix power printer"
@@ -224,34 +212,11 @@ class NumPyPrinter(ArrayPrinter, PythonCodePrinter):
             expr = Pow(expr.base, expr.exp.evalf(), evaluate=False)
         return self._hprint_Pow(expr, rational=rational, sqrt=self._module + '.sqrt')
 
-    def _helper_minimum_maximum(self, op: str, *args):
-        if len(args) == 0:
-            raise NotImplementedError(f"Need at least one argument for {op}")
-        elif len(args) == 1:
-            return self._print(args[0])
-        _reduce = self._module_format('functools.reduce')
-        s_args = [self._print(arg) for arg in args]
-        return f"{_reduce}({op}, [{', '.join(s_args)}])"
-
     def _print_Min(self, expr):
-        return self._print_minimum(expr)
-
-    def _print_amin(self, expr):
-        return '{}({}, axis={})'.format(self._module_format(self._module + '.amin'), self._print(expr.array), self._print(expr.axis))
-
-    def _print_minimum(self, expr):
-        op = self._module_format(self._module + '.minimum')
-        return self._helper_minimum_maximum(op, *expr.args)
+        return '{}(({}), axis=0)'.format(self._module_format(self._module + '.amin'), ','.join(self._print(i) for i in expr.args))
 
     def _print_Max(self, expr):
-        return self._print_maximum(expr)
-
-    def _print_amax(self, expr):
-        return '{}({}, axis={})'.format(self._module_format(self._module + '.amax'), self._print(expr.array), self._print(expr.axis))
-
-    def _print_maximum(self, expr):
-        op = self._module_format(self._module + '.maximum')
-        return self._helper_minimum_maximum(op, *expr.args)
+        return '{}(({}), axis=0)'.format(self._module_format(self._module + '.amax'), ','.join(self._print(i) for i in expr.args))
 
     def _print_arg(self, expr):
         return "%s(%s)" % (self._module_format(self._module + '.angle'), self._print(expr.args[0]))
@@ -261,27 +226,18 @@ class NumPyPrinter(ArrayPrinter, PythonCodePrinter):
 
     def _print_Mod(self, expr):
         return "%s(%s)" % (self._module_format(self._module + '.mod'), ', '.join(
-            (self._print(arg) for arg in expr.args)))
-
-    def _print_frac(self, expr):
-        return "%s(%s, 1)" % (self._module_format(self._module + '.mod'), self._print(expr.args[0]))
+            map(lambda arg: self._print(arg), expr.args)))
 
     def _print_re(self, expr):
         return "%s(%s)" % (self._module_format(self._module + '.real'), self._print(expr.args[0]))
-
-    def _print_conjugate(self, expr):
-        return "%s(%s)" % (self._module_format(self._module + '.conjugate'), self._print(expr.args[0]))
 
     def _print_sinc(self, expr):
         return "%s(%s)" % (self._module_format(self._module + '.sinc'), self._print(expr.args[0]/S.Pi))
 
     def _print_MatrixBase(self, expr):
-        if 0 in expr.shape:
-            func = self._module_format(f'{self._module}.{self._zeros}')
-            return f"{func}({self._print(expr.shape)})"
         func = self.known_functions.get(expr.__class__.__name__, None)
         if func is None:
-            func = self._module_format(f'{self._module}.array')
+            func = self._module_format(self._module + '.array')
         return "%s(%s)" % (func, self._print(expr.tolist()))
 
     def _print_Identity(self, expr):
@@ -296,14 +252,12 @@ class NumPyPrinter(ArrayPrinter, PythonCodePrinter):
                                  self._print(expr.args[0].tolist()))
 
     def _print_NDimArray(self, expr):
-        if expr.ndim == 0:
-            func = self._module_format(f'{self._module}.array')
-            return f"{func}({self._print(expr[()])})"
-        if 0 in expr.shape:
-            func = self._module_format(f'{self._module}.{self._zeros}')
-            return f"{func}({self._print(expr.shape)})"
-        func = self._module_format(f'{self._module}.array')
-        return f"{func}({self._print(expr.tolist())})"
+        if len(expr.shape) == 1:
+            return self._module + '.array(' + self._print(expr.args[0]) + ')'
+        if len(expr.shape) == 2:
+            return self._print(expr.tomatrix())
+        # Should be possible to extend to more dimensions
+        return CodePrinter._print_not_supported(self, expr)
 
     _add = "add"
     _einsum = "einsum"
@@ -375,7 +329,7 @@ class SciPyPrinter(NumPyPrinter):
             data.append(v)
 
         return "{name}(({data}, ({i}, {j})), shape={shape})".format(
-            name=self._module_format('scipy.sparse.coo_array'),
+            name=self._module_format('scipy.sparse.coo_matrix'),
             data=data, i=i, j=j, shape=expr.shape
         )
 
@@ -428,12 +382,6 @@ class SciPyPrinter(NumPyPrinter):
                 self._module_format("scipy.special.fresnel"),
                 self._print(expr.args[0]))
 
-    def _print_owens_t(self, expr):
-        return "{}({}, {})".format(
-                self._module_format("scipy.special.owens_t"),
-                self._print(expr.args[0]),
-                self._print(expr.args[1]))
-
     def _print_airyai(self, expr):
         return "{}({})[0]".format(
                 self._module_format("scipy.special.airy"),
@@ -479,15 +427,6 @@ class SciPyPrinter(NumPyPrinter):
                 self._print(e.args[0]),
                 limit_str)
 
-    def _print_Si(self, expr):
-        return "{}({})[0]".format(
-                self._module_format("scipy.special.sici"),
-                self._print(expr.args[0]))
-
-    def _print_Ci(self, expr):
-        return "{}({})[1]".format(
-                self._module_format("scipy.special.sici"),
-                self._print(expr.args[0]))
 
 for func in _scipy_known_functions:
     setattr(SciPyPrinter, f'_print_{func}', _print_known_func)
@@ -534,7 +473,6 @@ class JaxPrinter(NumPyPrinter):
 
     def __init__(self, settings=None):
         super().__init__(settings=settings)
-        self.printmethod = '_jaxcode'
 
     # These need specific override to allow for the lack of "jax.numpy.reduce"
     def _print_And(self, expr):

@@ -1,8 +1,5 @@
-from __future__ import annotations
-
-from typing import cast
-
-from sympy.core import Basic, Integer, S
+from sympy.core import Basic, Integer
+import operator
 
 
 class OmegaPower(Basic):
@@ -11,9 +8,7 @@ class OmegaPower(Basic):
     building blocks of the :class:`Ordinal` class.
     In ``OmegaPower(a, b)``, ``a`` represents exponent and ``b`` represents multiplicity.
     """
-    args: tuple[Ordinal, Integer]
-
-    def __new__(cls, a: Ordinal | Integer | int, b: Integer | int):
+    def __new__(cls, a, b):
         if isinstance(b, int):
             b = Integer(b)
         if not isinstance(b, Integer) or b <= 0:
@@ -25,33 +20,37 @@ class OmegaPower(Basic):
         return Basic.__new__(cls, a, b)
 
     @property
-    def exp(self) -> Ordinal:
+    def exp(self):
         return self.args[0]
 
     @property
-    def mult(self) -> Integer:
+    def mult(self):
         return self.args[1]
 
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, OmegaPower):
-            if not isinstance(other, (Integer, int)):
-                return NotImplemented
-            other = OmegaPower(0, other)
-        return self.args == other.args
+    def _compare_term(self, other, op):
+        if self.exp == other.exp:
+            return op(self.mult, other.mult)
+        else:
+            return op(self.exp, other.exp)
 
-    def __hash__(self) -> int:
-        return Basic.__hash__(self)
-
-    def __lt__(self, other: OmegaPower | Integer | int) -> bool:
+    def __eq__(self, other):
         if not isinstance(other, OmegaPower):
             try:
                 other = OmegaPower(0, other)
             except TypeError:
                 return NotImplemented
-        if self.exp == other.exp:
-            return bool(self.mult < other.mult)
-        else:
-            return bool(self.exp < other.exp)
+        return self.args == other.args
+
+    def __hash__(self):
+        return Basic.__hash__(self)
+
+    def __lt__(self, other):
+        if not isinstance(other, OmegaPower):
+            try:
+                other = OmegaPower(0, other)
+            except TypeError:
+                return NotImplemented
+        return self._compare_term(other, operator.lt)
 
 
 class Ordinal(Basic):
@@ -79,66 +78,65 @@ class Ordinal(Basic):
 
     .. [1] https://en.wikipedia.org/wiki/Ordinal_arithmetic
     """
-    args: tuple[OmegaPower, ...]
-
-    def __new__(cls, *terms: OmegaPower):
-        if len(terms) == 0 and cls is Ordinal:
-            return ord0
-
+    def __new__(cls, *terms):
         obj = super().__new__(cls, *terms)
         powers = [i.exp for i in obj.args]
-        if not all(powers[i] > powers[i+1] for i in range(len(powers) - 1)):
+        if not all(powers[i] >= powers[i+1] for i in range(len(powers) - 1)):
             raise ValueError("powers must be in decreasing order")
         return obj
 
     @property
-    def terms(self) -> tuple[OmegaPower, ...]:
+    def terms(self):
         return self.args
 
     @property
-    def leading_term(self) -> OmegaPower:
+    def leading_term(self):
+        if self == ord0:
+            raise ValueError("ordinal zero has no leading term")
         return self.terms[0]
 
     @property
-    def trailing_term(self) -> OmegaPower:
+    def trailing_term(self):
+        if self == ord0:
+            raise ValueError("ordinal zero has no trailing term")
         return self.terms[-1]
 
     @property
-    def is_successor_ordinal(self) -> bool:
+    def is_successor_ordinal(self):
         try:
             return self.trailing_term.exp == ord0
         except ValueError:
             return False
 
     @property
-    def is_limit_ordinal(self) -> bool:
+    def is_limit_ordinal(self):
         try:
             return not self.trailing_term.exp == ord0
         except ValueError:
             return False
 
     @property
-    def degree(self) -> Ordinal:
+    def degree(self):
         return self.leading_term.exp
 
     @classmethod
-    def convert(cls, integer_value: Integer | int) -> Ordinal:
+    def convert(cls, integer_value):
         if integer_value == 0:
             return ord0
         return Ordinal(OmegaPower(0, integer_value))
 
-    def __eq__(self, other: object) -> bool:
+    def __eq__(self, other):
         if not isinstance(other, Ordinal):
-            if not isinstance(other, (Integer, int)):
+            try:
+                other = Ordinal.convert(other)
+            except TypeError:
                 return NotImplemented
-            other = Ordinal.convert(other)
-
         return self.terms == other.terms
 
-    def __hash__(self) -> int:
+    def __hash__(self):
         return hash(self.args)
 
-    def __lt__(self, other: Ordinal | Integer | int) -> bool:
+    def __lt__(self, other):
         if not isinstance(other, Ordinal):
             try:
                 other = Ordinal.convert(other)
@@ -149,16 +147,42 @@ class Ordinal(Basic):
                 return term_self < term_other
         return len(self.terms) < len(other.terms)
 
-    def __le__(self, other: Ordinal | Integer | int) -> bool:
+    def __le__(self, other):
         return (self == other or self < other)
 
-    def __gt__(self, other: Ordinal | Integer | int) -> bool:
+    def __gt__(self, other):
         return not self <= other
 
-    def __ge__(self, other: Ordinal | Integer | int) -> bool:
+    def __ge__(self, other):
         return not self < other
 
-    def __add__(self, other: Ordinal | Integer | int) -> Ordinal:
+    def __str__(self):
+        net_str = ""
+        plus_count = 0
+        if self == ord0:
+            return 'ord0'
+        for i in self.terms:
+            if plus_count:
+                net_str += " + "
+
+            if i.exp == ord0:
+                net_str += str(i.mult)
+            elif i.exp == 1:
+                net_str += 'w'
+            elif len(i.exp.terms) > 1 or i.exp.is_limit_ordinal:
+                net_str += 'w**(%s)'%i.exp
+            else:
+                net_str += 'w**%s'%i.exp
+
+            if not i.mult == 1 and not i.exp == ord0:
+                net_str += '*%s'%i.mult
+
+            plus_count += 1
+        return(net_str)
+
+    __repr__ = __str__
+
+    def __add__(self, other):
         if not isinstance(other, Ordinal):
             try:
                 other = Ordinal.convert(other)
@@ -181,7 +205,7 @@ class Ordinal(Basic):
             terms = a_terms[:r+1] + b_terms
         return Ordinal(*terms)
 
-    def __radd__(self, other: Ordinal | Integer | int) -> Ordinal:
+    def __radd__(self, other):
         if not isinstance(other, Ordinal):
             try:
                 other = Ordinal.convert(other)
@@ -189,7 +213,7 @@ class Ordinal(Basic):
                 return NotImplemented
         return other + self
 
-    def __mul__(self, other: Ordinal | Integer | int) -> Ordinal:
+    def __mul__(self, other):
         if not isinstance(other, Ordinal):
             try:
                 other = Ordinal.convert(other)
@@ -212,7 +236,7 @@ class Ordinal(Basic):
             summation += list(self.terms[1:])
         return Ordinal(*summation)
 
-    def __rmul__(self, other: Ordinal | Integer | int) -> Ordinal:
+    def __rmul__(self, other):
         if not isinstance(other, Ordinal):
             try:
                 other = Ordinal.convert(other)
@@ -220,77 +244,10 @@ class Ordinal(Basic):
                 return NotImplemented
         return other * self
 
-    def _pow(self, other: Ordinal) -> Ordinal:
-        if other == ord0:
-            return Ordinal.convert(1)
-        if self == ord0:
-            return ord0
-        if self == Ordinal.convert(1):
-            return self
-
-        if other.is_limit_ordinal:
-            infinite_terms = other.terms
-            finite_part = Integer(0)
-        else:
-            infinite_terms = other.terms[:-1]
-            finite_part = other.trailing_term.mult
-
-        # finite self to arbitrary other
-        if self.degree == ord0:
-            exponent_terms = []
-            for term in infinite_terms:
-                if term.exp >= omega:
-                    exponent_terms.append(term)
-                else:
-                    exponent_terms.append(
-                        OmegaPower(
-                            term.exp.leading_term.mult - 1,
-                            term.mult,
-                            )
-                        )
-            new_degree = Ordinal(*exponent_terms)
-            if finite_part == ord0:
-                mult: Integer = S.One
-            else:
-                mult = cast(Integer, self.leading_term.mult ** finite_part)
-            return Ordinal(OmegaPower(new_degree, mult))
-
-        # infinite self to limit ordinal other
-        if other.is_limit_ordinal:
-            return Ordinal(OmegaPower(self.degree*other,1))
-
-        # infinite self to successor ordinal
-        # other = beta + m
-        m = other.trailing_term.mult
-        beta = Ordinal(*other.terms[:-1])
-        first_term = Ordinal(OmegaPower(self.degree*(beta + (m-1)),1))
-        if self.is_limit_ordinal:
-            return first_term * self
-        else:
-            # self = alpha + k
-            k = self.trailing_term.mult
-            alpha = Ordinal(*self.terms[:-1])
-            out = first_term*alpha
-            for i in reversed(range(m-1)):
-                out += Ordinal(OmegaPower(self.degree*(beta + i),1))*alpha*k
-            out += Ordinal(OmegaPower(self.degree*beta,k))
-            return out
-
-    def __pow__(self, other: Ordinal | Integer | int) -> Ordinal:
-        if not isinstance(other, Ordinal):
-            try:
-                other = Ordinal.convert(other)
-            except TypeError:
-                return NotImplemented
-        return self._pow(other)
-
-    def __rpow__(self, other: Ordinal | Integer | int) -> Ordinal:
-        if not isinstance(other, Ordinal):
-            try:
-                other = Ordinal.convert(other)
-            except TypeError:
-                return NotImplemented
-        return other._pow(self)
+    def __pow__(self, other):
+        if not self == omega:
+            return NotImplemented
+        return Ordinal(OmegaPower(other, 1))
 
 
 class OrdinalZero(Ordinal):
@@ -298,33 +255,28 @@ class OrdinalZero(Ordinal):
 
     OrdinalZero can be imported as ``ord0``.
     """
-    def __new__(cls):
-        return Ordinal.__new__(cls)
-
-    @property
-    def leading_term(self) -> OmegaPower:
-        raise ValueError("OrdinalZero has no leading term")
-
-    @property
-    def trailing_term(self) -> OmegaPower:
-        raise ValueError("OrdinalZero has no trailing term")
+    pass
 
 
-def OrdinalOmega():
+class OrdinalOmega(Ordinal):
     """The ordinal omega which forms the base of all ordinals in cantor normal form.
 
-    OrdinalOmega can be imported as ``w``.
+    OrdinalOmega can be imported as ``omega``.
 
     Examples
     ========
 
-    >>> from sympy.sets.ordinals import w
-    >>> w + w
+    >>> from sympy.sets.ordinals import omega
+    >>> omega + omega
     w*2
     """
-    return Ordinal(OmegaPower(1, 1))
+    def __new__(cls):
+        return Ordinal.__new__(cls)
+
+    @property
+    def terms(self):
+        return (OmegaPower(1, 1),)
 
 
 ord0 = OrdinalZero()
-w = OrdinalOmega()
-omega = w
+omega = OrdinalOmega()

@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.expr import unchanged
 from sympy.core.symbol import Symbol, symbols
 from sympy.matrices.immutable import ImmutableDenseMatrix

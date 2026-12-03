@@ -4,23 +4,16 @@
 Number Theory
 =============
 
-
+.. module:: sympy.ntheory.generate
 
 Ntheory Class Reference
 =======================
 
-.. py:class:: array.array
-
-.. autoclass:: sympy.ntheory.generate.Sieve
-   :members:
-
-.. autoclass:: sympy.ntheory.factor_.FactorCache
+.. autoclass:: Sieve
    :members:
 
 Ntheory Functions Reference
 ===========================
-
-.. module:: sympy.ntheory.generate
 
 .. autofunction:: prime
 
@@ -47,6 +40,8 @@ Ntheory Functions Reference
 .. autofunction:: smoothness
 
 .. autofunction:: smoothness_p
+
+.. autofunction:: trailing
 
 .. autofunction:: multiplicity
 
@@ -78,25 +73,33 @@ Ntheory Functions Reference
 
 .. autofunction:: antidivisor_count
 
-.. autofunction:: totient
+.. autoclass:: totient
+   :members:
 
-.. autofunction:: reduced_totient
+.. autoclass:: reduced_totient
+   :members:
 
-.. autofunction:: divisor_sigma
+.. autoclass:: divisor_sigma
+   :members:
 
-.. autofunction:: udivisor_sigma
+.. autoclass:: udivisor_sigma
+   :members:
 
 .. autofunction:: core
 
 .. autofunction:: digits
 
-.. autofunction:: primenu
+.. autoclass:: primenu
+   :members:
 
-.. autofunction:: primeomega
+.. autoclass:: primeomega
+   :members:
 
 .. autofunction:: mersenne_prime_exponent
 
 .. autofunction:: is_perfect
+
+.. autofunction:: is_mersenne_prime
 
 .. autofunction:: abundance
 
@@ -105,12 +108,6 @@ Ntheory Functions Reference
 .. autofunction:: is_deficient
 
 .. autofunction:: is_amicable
-
-.. autofunction:: is_carmichael
-
-.. autofunction:: find_carmichael_numbers_in_range
-
-.. autofunction:: find_first_n_carmichaels
 
 .. module:: sympy.ntheory.modular
 
@@ -140,11 +137,7 @@ Ntheory Functions Reference
 
 .. module:: sympy.ntheory.primetest
 
-.. autofunction:: is_fermat_pseudoprime
-
 .. autofunction:: is_euler_pseudoprime
-
-.. autofunction:: is_euler_jacobi_pseudoprime
 
 .. autofunction:: is_square
 
@@ -155,10 +148,6 @@ Ntheory Functions Reference
 .. autofunction:: is_strong_lucas_prp
 
 .. autofunction:: is_extra_strong_lucas_prp
-
-.. autofunction:: proth_test
-
-.. autofunction:: is_mersenne_prime
 
 .. autofunction:: isprime
 
@@ -188,20 +177,15 @@ Ntheory Functions Reference
 
 .. autofunction:: jacobi_symbol
 
-.. autofunction:: mobius
-
 .. autofunction:: discrete_log
-
-.. autofunction:: quadratic_congruence
-
-.. autofunction:: polynomial_congruence
-
-.. autofunction:: binomial_mod
 
 .. automodule:: sympy.ntheory.continued_fraction
    :members:
 
 .. automodule:: sympy.ntheory.digits
+   :members:
+
+.. autoclass:: sympy.ntheory.mobius
    :members:
 
 .. module:: sympy.ntheory.egyptian_fraction
@@ -257,8 +241,6 @@ For factoring `2709077133180915240135586837960864768806330782747` which is a sem
 with two 25 digit factors. `qs` is able to factorize this in around 248s.
 
 .. autofunction:: qs
-
-.. autofunction:: qs_factor
 
 Examples
 --------

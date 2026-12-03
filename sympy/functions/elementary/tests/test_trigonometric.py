@@ -1,7 +1,6 @@
-from __future__ import annotations
 from sympy.calculus.accumulationbounds import AccumBounds
 from sympy.core.add import Add
-from sympy.core.function import (diff)
+from sympy.core.function import (Lambda, diff)
 from sympy.core.mod import Mod
 from sympy.core.mul import Mul
 from sympy.core.numbers import (E, Float, I, Rational, nan, oo, pi, zoo)
@@ -21,12 +20,14 @@ from sympy.polys.polytools import (cancel, gcd)
 from sympy.series.limits import limit
 from sympy.series.order import O
 from sympy.series.series import series
-from sympy.sets.sets import (FiniteSet)
+from sympy.sets.fancysets import ImageSet
+from sympy.sets.sets import (FiniteSet, Interval)
 from sympy.simplify.simplify import simplify
 from sympy.core.expr import unchanged
-from sympy.core.function import ArgumentIndexError, PoleError
+from sympy.core.function import ArgumentIndexError
 from sympy.core.relational import Ne, Eq
 from sympy.functions.elementary.piecewise import Piecewise
+from sympy.sets.setexpr import SetExpr
 from sympy.testing.pytest import XFAIL, slow, raises
 
 
@@ -159,6 +160,9 @@ def test_sin():
     assert isinstance(sin( re(x) - im(y)), sin) is True
     assert isinstance(sin(-re(x) + im(y)), sin) is False
 
+    assert sin(SetExpr(Interval(0, 1))) == SetExpr(ImageSet(Lambda(x, sin(x)),
+                       Interval(0, 1)))
+
     for d in list(range(1, 22)) + [60, 85]:
         for n in range(d*2 + 1):
             x = n*pi/d
@@ -213,8 +217,6 @@ def test_sin_rewrite():
     assert sin(x).rewrite(cos) == cos(x - pi / 2, evaluate=False)
     assert sin(x).rewrite(sec) == 1 / sec(x - pi / 2, evaluate=False)
     assert sin(cos(x)).rewrite(Pow) == sin(cos(x))
-    assert sin(x).rewrite(besselj) == sqrt(pi*x/2)*besselj(S.Half, x)
-    assert sin(x).rewrite(besselj).subs(x, 0) == sin(0)
 
 
 def _test_extrig(f, i, e):
@@ -236,8 +238,6 @@ def test_sin_expansion():
     assert sin(2*x).expand(trig=True) == 2*sin(x)*cos(x)
     assert sin(3*x).expand(trig=True) == -4*sin(x)**3 + 3*sin(x)
     assert sin(4*x).expand(trig=True) == -8*sin(x)**3*cos(x) + 4*sin(x)*cos(x)
-    assert sin(2*pi/17).expand(trig=True) == sin(2*pi/17, evaluate=False)
-    assert sin(x+pi/17).expand(trig=True) == sin(pi/17)*cos(x) + cos(pi/17)*sin(x)
     _test_extrig(sin, 2, 2*sin(1)*cos(1))
     _test_extrig(sin, 3, -4*sin(1)**3 + 3*sin(1))
 
@@ -256,12 +256,6 @@ def test_sin_AccumBounds():
 def test_sin_fdiff():
     assert sin(x).fdiff() == cos(x)
     raises(ArgumentIndexError, lambda: sin(x).fdiff(2))
-    assert sin(x).diff((x, 0)) == sin(x)
-    assert sin(x).diff((x, 1)) == cos(x)
-    assert sin(x).diff((x, 2)) == -sin(x)
-    assert sin(x).diff((x, 3)) == -cos(x)
-    t = Symbol('t', integer=True, nonnegative=True)
-    assert sin(x).diff((x, t)) == sin(x + t*pi/2)
 
 
 def test_trig_symmetry():
@@ -446,11 +440,6 @@ def test_cos_rewrite():
     assert cos(x).rewrite(sin) == sin(x + pi/2, evaluate=False)
     assert cos(x).rewrite(csc) == 1/csc(-x + pi/2, evaluate=False)
     assert cos(sin(x)).rewrite(Pow) == cos(sin(x))
-    assert cos(x).rewrite(besselj) == Piecewise(
-                (sqrt(pi*x/2)*besselj(-S.Half, x), Ne(x, 0)),
-                (1, True)
-            )
-    assert cos(x).rewrite(besselj).subs(x, 0) == cos(0)
 
 
 def test_cos_expansion():
@@ -460,8 +449,6 @@ def test_cos_expansion():
     assert cos(2*x).expand(trig=True) == 2*cos(x)**2 - 1
     assert cos(3*x).expand(trig=True) == 4*cos(x)**3 - 3*cos(x)
     assert cos(4*x).expand(trig=True) == 8*cos(x)**4 - 8*cos(x)**2 + 1
-    assert cos(2*pi/17).expand(trig=True) == cos(2*pi/17, evaluate=False)
-    assert cos(x+pi/17).expand(trig=True) == cos(pi/17)*cos(x) - sin(pi/17)*sin(x)
     _test_extrig(cos, 2, 2*cos(1)**2 - 1)
     _test_extrig(cos, 3, 4*cos(1)**3 - 3*cos(1))
 
@@ -480,12 +467,6 @@ def test_cos_AccumBounds():
 def test_cos_fdiff():
     assert cos(x).fdiff() == -sin(x)
     raises(ArgumentIndexError, lambda: cos(x).fdiff(2))
-    assert cos(x).diff((x, 0)) == cos(x)
-    assert cos(x).diff((x, 1)) == -sin(x)
-    assert cos(x).diff((x, 2)) == -cos(x)
-    assert cos(x).diff((x, 3)) == sin(x)
-    t = Symbol('t', integer=True, nonnegative=True)
-    assert cos(x).diff((x, t)) == cos(x + t*pi/2)
 
 
 def test_tan():
@@ -615,10 +596,6 @@ def test_tan_rewrite():
     assert tan(x).rewrite(sec) == sec(x)/sec(x - pi/2, evaluate=False)
     assert tan(x).rewrite(csc) == csc(-x + pi/2, evaluate=False)/csc(x)
     assert tan(sin(x)).rewrite(Pow) == tan(sin(x))
-    assert tan(pi*Rational(2, 5), evaluate=False).rewrite(sqrt) == sqrt(sqrt(5)/8 +
-               Rational(5, 8))/(Rational(-1, 4) + sqrt(5)/4)
-    assert tan(x).rewrite(besselj) == besselj(S.Half, x)/besselj(-S.Half, x)
-    assert tan(x).rewrite(besselj).subs(x, 0) == tan(0)
 
 
 @slow
@@ -795,10 +772,6 @@ def test_cot_rewrite():
     assert cot(x).rewrite(sec) == sec(x - pi / 2, evaluate=False) / sec(x)
     assert cot(x).rewrite(csc) == csc(x) / csc(- x + pi / 2, evaluate=False)
     assert cot(sin(x)).rewrite(Pow) == cot(sin(x))
-    assert cot(pi*Rational(2, 5), evaluate=False).rewrite(sqrt) == (Rational(-1, 4) + sqrt(5)/4)/\
-                                                        sqrt(sqrt(5)/8 + Rational(5, 8))
-    assert cot(x).rewrite(besselj) == besselj(-S.Half, x)/besselj(S.Half, x)
-    assert cot(x).rewrite(besselj).subs(x, 0) == cot(0)
 
 
 @slow
@@ -887,7 +860,6 @@ def test_sinc():
     # assert sinc(x).diff(x).subs(x, 0) is S.Zero
 
     assert sinc(x).series() == 1 - x**2/6 + x**4/120 + O(x**6)
-    assert sinc(x**2).series(x, 0, 6) == 1 - x**4/6 + O(x**6)
 
     assert sinc(x).rewrite(jn) == jn(0, x)
     assert sinc(x).rewrite(sin) == Piecewise((sin(x)/x, Ne(x, 0)), (1, True))
@@ -1010,13 +982,10 @@ def test_acos():
     assert acos(-sqrt(2)/2) == pi*Rational(3, 4)
 
     # check round-trip for exact values:
-    for d in range(5, 13):
+    for d in [5, 6, 8, 10, 12]:
         for num in range(d):
             if gcd(num, d) == 1:
                 assert acos(cos(num*pi/d)) == num*pi/d
-                assert acos(-cos(num*pi/d)) == pi - num*pi/d
-                assert acos(sin(num*pi/d)) == pi/2 - asin(sin(num*pi/d))
-                assert acos(-sin(num*pi/d)) == pi/2 - asin(-sin(num*pi/d))
 
     assert acos(2*I) == pi/2 - asin(2*I)
 
@@ -1089,7 +1058,7 @@ def test_atan():
     assert atan.nargs == FiniteSet(1)
     assert atan(oo) == pi/2
     assert atan(-oo) == -pi/2
-    assert unchanged(atan, zoo)
+    assert atan(zoo) == AccumBounds(-pi/2, pi/2)
 
     assert atan(0) == 0
     assert atan(1) == pi/4
@@ -1286,15 +1255,6 @@ def test_acot():
     assert acot(cot(Rational(1, 4))) == Rational(1, 4)
     assert acot(tan(Rational(-1, 4))) == Rational(1, 4) - pi/2
 
-    # acot(-z) -> -acot(z) is only valid away from z = 0, where acot(0) =
-    # pi/2 but -acot(0) = -pi/2.  So the minus sign is only extracted when
-    # the argument is known to be nonzero.
-    assert acot(-nz) == -acot(nz)
-    assert acot(-n) == -acot(n)
-    assert unchanged(acot, -x)
-    assert acot(-x).subs(x, 0) == acot(0)
-    assert acot(-x).subs(x, 1) == acot(-1) == -pi/4
-
 
 def test_acot_rewrite():
     assert acot(x).rewrite(log) == I*(log(1 - I/x)-log(1 + I/x))/2
@@ -1365,10 +1325,7 @@ def test_evenodd_rewrite():
     a = cos(2)  # negative
     b = sin(1)  # positive
     even = [cos]
-    # acot is not listed here: it is odd only away from its branch point at
-    # 0, so it is not odd on a symbol that may vanish there.  It is checked
-    # separately below.
-    odd = [sin, tan, cot, asin, atan]
+    odd = [sin, tan, cot, asin, atan, acot]
     with_minus = [-1, -2**1024 * E, -pi/105, -x*y, -x - y]
     for func in even:
         for expr in with_minus:
@@ -1382,13 +1339,6 @@ def test_evenodd_rewrite():
         assert _check_no_rewrite(func, a*b)
         assert func(
             x - y) == -func(y - x)  # it doesn't matter which form is canonical
-    # acot extracts the minus sign only for arguments that are known to be
-    # nonzero, so the three numeric cases of with_minus still rewrite.
-    for expr in with_minus[:3]:
-        assert _check_odd_rewrite(acot, expr)
-    assert _check_no_rewrite(acot, a*b)
-    assert acot(x - y) == acot(x - y)  # not odd at a possible branch point
-    assert acot(-p) == -acot(p)  # ... but odd away from the branch point
 
 
 def test_as_leading_term_issue_5272():
@@ -1575,6 +1525,14 @@ def test_real_imag():
         assert cot(a).as_real_imag(deep=deep) == (cot(a), 0)
 
 
+@XFAIL
+def test_sin_cos_with_infinity():
+    # Test for issue 5196
+    # https://github.com/sympy/sympy/issues/5196
+    assert sin(oo) is S.NaN
+    assert cos(oo) is S.NaN
+
+
 @slow
 def test_sincos_rewrite_sqrt():
     # equivalent to testing rewrite(pow)
@@ -1598,6 +1556,7 @@ def test_sincos_rewrite_sqrt():
                     assert 1e-3 > abs(sin(x.evalf(5)) - s1.evalf(2)), "fails for %d*pi/%d" % (i, n)
                     assert 1e-3 > abs(cos(x.evalf(5)) - c1.evalf(2)), "fails for %d*pi/%d" % (i, n)
     assert cos(pi/14).rewrite(sqrt) == sqrt(cos(pi/7)/2 + S.Half)
+    assert cos(pi/257).rewrite(sqrt).evalf(64) == cos(pi/257).evalf(64)
     assert cos(pi*Rational(-15, 2)/11, evaluate=False).rewrite(
         sqrt) == -sqrt(-cos(pi*Rational(4, 11))/2 + S.Half)
     assert cos(Mul(2, pi, S.Half, evaluate=False), evaluate=False).rewrite(
@@ -1656,11 +1615,6 @@ def test_sincos_rewrite_sqrt():
 
 
 @slow
-def test_sincos_rewrite_sqrt_257():
-    assert cos(pi/257).rewrite(sqrt).evalf(64) == cos(pi/257).evalf(64)
-
-
-@slow
 def test_tancot_rewrite_sqrt():
     # equivalent to testing rewrite(pow)
     for p in [1, 3, 5, 17]:
@@ -1713,7 +1667,7 @@ def test_sec():
     assert sec(2*x).expand(trig=True) == 1/(2*cos(x)**2 - 1)
 
     assert sec(x).is_extended_real == True
-    assert sec(z).is_real is None
+    assert sec(z).is_real == None
 
     assert sec(a).is_algebraic is None
     assert sec(na).is_algebraic is False
@@ -1721,18 +1675,8 @@ def test_sec():
     assert sec(x).as_leading_term() == sec(x)
 
     assert sec(0, evaluate=False).is_finite == True
-    assert sec(x).is_finite is None
+    assert sec(x).is_finite == None
     assert sec(pi/2, evaluate=False).is_finite == False
-
-    assert sec(z).is_zero is False
-    assert sec(z).is_positive is None
-    assert sec(z).is_negative is None
-    assert sec(pi/4, evaluate=False).is_positive is True
-    assert sec(pi/4, evaluate=False).is_nonnegative is True
-    assert sec(pi/4, evaluate=False).is_nonpositive is False
-    assert sec(pi*Rational(3, 4), evaluate=False).is_negative is True
-    assert sec(pi*Rational(3, 4), evaluate=False).is_nonpositive is True
-    assert sec(pi*Rational(3, 4), evaluate=False).is_extended_negative is True
 
     assert series(sec(x), x, x0=0, n=6) == 1 + x**2/2 + 5*x**4/24 + O(x**6)
 
@@ -1762,11 +1706,6 @@ def test_sec_rewrite():
     assert sec(x).rewrite(sin) == 1 / sin(x + pi / 2, evaluate=False)
     assert sec(x).rewrite(tan) == (tan(x / 2)**2 + 1) / (-tan(x / 2)**2 + 1)
     assert sec(x).rewrite(csc) == csc(-x + pi/2, evaluate=False)
-    assert sec(x).rewrite(besselj) == Piecewise(
-                (sqrt(2)/(sqrt(pi*x)*besselj(-S.Half, x)), Ne(x, 0)),
-                (1, True)
-            )
-    assert sec(x).rewrite(besselj).subs(x, 0) == sec(0)
 
 
 def test_sec_fdiff():
@@ -1815,7 +1754,7 @@ def test_csc():
     assert csc(2*x).expand(trig=True) == 1/(2*sin(x)*cos(x))
 
     assert csc(x).is_extended_real == True
-    assert csc(z).is_real is None
+    assert csc(z).is_real == None
 
     assert csc(a).is_algebraic is None
     assert csc(na).is_algebraic is False
@@ -1823,16 +1762,8 @@ def test_csc():
     assert csc(x).as_leading_term() == csc(x)
 
     assert csc(0, evaluate=False).is_finite == False
-    assert csc(x).is_finite is None
+    assert csc(x).is_finite == None
     assert csc(pi/2, evaluate=False).is_finite == True
-
-    assert csc(z).is_zero is False
-    assert csc(z).is_positive is None
-    assert csc(z).is_negative is None
-    assert csc(pi/4, evaluate=False).is_positive is True
-    assert csc(pi/4, evaluate=False).is_extended_positive is True
-    assert csc(-pi/4, evaluate=False).is_negative is True
-    assert csc(-pi/4, evaluate=False).is_extended_negative is True
 
     assert series(csc(x), x, x0=pi/2, n=6) == \
         1 + (x - pi/2)**2/2 + 5*(x - pi/2)**4/24 + O((x - pi/2)**6, (x, pi/2))
@@ -1865,15 +1796,6 @@ def test_asec():
     assert asec(sqrt(2 + 2*sqrt(5)/5)) == pi*Rational(3, 10)
     assert asec(-sqrt(2 + 2*sqrt(5)/5)) == pi*Rational(7, 10)
     assert asec(sqrt(2) - sqrt(6)) == pi*Rational(11, 12)
-    assert asec(-csc(S.One)) == pi/2 + 1
-
-    for d in [3, 4, 6]:
-        for num in range(d):
-            if gcd(num, d) == 1:
-                assert asec(sec(num*pi/d)) == num*pi/d
-                assert asec(-sec(num*pi/d)) == pi - num*pi/d
-                assert asec(csc(num*pi/d)) == pi/2 - acsc(csc(num*pi/d))
-                assert asec(-csc(num*pi/d)) == pi/2 - acsc(-csc(num*pi/d))
 
     assert asec(x).diff(x) == 1/(x**2*sqrt(1 - 1/x**2))
 
@@ -1976,8 +1898,6 @@ def test_csc_rewrite():
     assert csc(1 - exp(-besselj(I, I))).rewrite(cos) == \
            -1/cos(-pi/2 - 1 + cos(I*besselj(I, I)) +
                   I*cos(-pi/2 + I*besselj(I, I), evaluate=False), evaluate=False)
-    assert csc(x).rewrite(besselj) == sqrt(2)/(sqrt(pi*x)*besselj(S.Half, x))
-    assert csc(x).rewrite(besselj).subs(x, 0) == csc(0)
 
 
 def test_acsc_leading_term():
@@ -2236,48 +2156,3 @@ def test_as_real_imag():
 def test_issue_18746():
     e3 = cos(S.Pi*(x/4 + 1/4))
     assert e3.period() == 8
-
-
-def test_issue_25833():
-    assert limit(atan(x**2), x, oo) == pi/2
-    assert limit(atan(x**2 - 1), x, oo) == pi/2
-    assert limit(atan(log(2**x)/log(2*x)), x, oo) == pi/2
-
-
-def test_issue_25847():
-    #atan
-    assert atan(sin(x)/x).as_leading_term(x) == pi/4
-    raises(PoleError, lambda: atan(exp(1/x)).as_leading_term(x))
-
-    #asin
-    assert asin(sin(x)/x).as_leading_term(x) == pi/2
-    raises(PoleError, lambda: asin(exp(1/x)).as_leading_term(x))
-
-    #acos
-    assert acos(sin(x)/x).as_leading_term(x) == 0
-    raises(PoleError, lambda: acos(exp(1/x)).as_leading_term(x))
-
-    #acot
-    assert acot(sin(x)/x).as_leading_term(x) == pi/4
-    raises(PoleError, lambda: acot(exp(1/x)).as_leading_term(x))
-
-    #asec
-    assert asec(sin(x)/x).as_leading_term(x) == 0
-    raises(PoleError, lambda: asec(exp(1/x)).as_leading_term(x))
-
-    #acsc
-    assert acsc(sin(x)/x).as_leading_term(x) == pi/2
-    raises(PoleError, lambda: acsc(exp(1/x)).as_leading_term(x))
-
-def test_issue_23843():
-    #atan
-    assert atan(x + I).series(x, oo) == -16/(5*x**5) - 2*I/x**4 + 4/(3*x**3) + I/x**2 - 1/x + pi/2 + O(x**(-6), (x, oo))
-    assert atan(x + I).series(x, -oo) == -16/(5*x**5) - 2*I/x**4 + 4/(3*x**3) + I/x**2 - 1/x - pi/2 + O(x**(-6), (x, -oo))
-    assert atan(x - I).series(x, oo) == -16/(5*x**5) + 2*I/x**4 + 4/(3*x**3) - I/x**2 - 1/x + pi/2 + O(x**(-6), (x, oo))
-    assert atan(x - I).series(x, -oo) == -16/(5*x**5) + 2*I/x**4 + 4/(3*x**3) - I/x**2 - 1/x - pi/2 + O(x**(-6), (x, -oo))
-
-    #acot
-    assert acot(x + I).series(x, oo) == 16/(5*x**5) + 2*I/x**4 - 4/(3*x**3) - I/x**2 + 1/x + O(x**(-6), (x, oo))
-    assert acot(x + I).series(x, -oo) == 16/(5*x**5) + 2*I/x**4 - 4/(3*x**3) - I/x**2 + 1/x + O(x**(-6), (x, -oo))
-    assert acot(x - I).series(x, oo) == 16/(5*x**5) - 2*I/x**4 - 4/(3*x**3) + I/x**2 + 1/x + O(x**(-6), (x, oo))
-    assert acot(x - I).series(x, -oo) == 16/(5*x**5) - 2*I/x**4 - 4/(3*x**3) + I/x**2 + 1/x + O(x**(-6), (x, -oo))

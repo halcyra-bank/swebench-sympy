@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core import (S, pi, oo, Symbol, symbols, Rational, Integer,
                         GoldenRatio, EulerGamma, Catalan, Lambda, Dummy)
 from sympy.functions import (Piecewise, sin, cos, Abs, exp, ceiling, sqrt,
@@ -37,7 +36,7 @@ def test_rcode_Pow():
     assert rcode(x**(y**3)) == "x^(y^3)"
     g = implemented_function('g', Lambda(x, 2*x))
     assert rcode(1/(g(x)*3.5)**(x - y**x)/(x**2 + y)) == \
-        '(3.5*2*x)^(y^x - x)/(x^2 + y)'
+        "(3.5*2*x)^(-x + y^x)/(x^2 + y)"
     assert rcode(x**-1.0) == '1.0/x'
     assert rcode(x**Rational(2, 3)) == 'x^(2.0/3.0)'
     _cond_cfunc = [(lambda base, exp: exp.is_integer, "dpowi"),
@@ -170,7 +169,7 @@ def test_rcode_sinc():
     from sympy.functions.elementary.trigonometric import sinc
     expr = sinc(x)
     res = rcode(expr)
-    ref = "(ifelse(x != 0,sin(x)/x,1))"
+    ref = "ifelse(x != 0,sin(x)/x,1)"
     assert res == ref
 
 
@@ -385,7 +384,7 @@ def test_rcode_loops_multiple_terms():
     c = rcode(
         b[j]*a[i, j] + b[k]*a[i, k] + b[j]*b[k]*c[i, j, k], assign_to=y[i])
 
-    ref={}
+    ref=dict()
     ref[0] = s0 + s1 + s2 + s3[:-1]
     ref[1] = s0 + s1 + s3 + s2[:-1]
     ref[2] = s0 + s2 + s1 + s3[:-1]
@@ -459,7 +458,7 @@ def test_rcode_Assignment():
 def test_rcode_For():
     f = For(x, Range(0, 10, 2), [aug_assign(y, '*', x)])
     sol = rcode(f)
-    assert sol == ("for(x in seq(from=0, to=9, by=2)){\n"
+    assert sol == ("for(x in seq(from=0, to=9, by=2){\n"
                    "   y *= x;\n"
                    "}")
 

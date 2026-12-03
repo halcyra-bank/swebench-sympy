@@ -4,7 +4,6 @@ Authors:
 * Brian Granger
 * Matt Curry
 """
-from __future__ import annotations
 
 from functools import reduce
 

@@ -1,7 +1,6 @@
 # Ported from latex2sympy by @augustt198
 # https://github.com/augustt198/latex2sympy
 # See license in LICENSE.txt
-from __future__ import annotations
 from importlib.metadata import version
 import sympy
 from sympy.external import import_module
@@ -29,7 +28,7 @@ ErrorListener = import_module('antlr4.error.ErrorListener',
 
 
 if ErrorListener:
-    class MathErrorListener(ErrorListener.ErrorListener):  # type:ignore # noqa:F811
+    class MathErrorListener(ErrorListener.ErrorListener):  # type: ignore
         def __init__(self, src):
             super(ErrorListener.ErrorListener, self).__init__()
             self.src = src
@@ -59,7 +58,7 @@ if ErrorListener:
             raise LaTeXParsingError(err)
 
 
-def parse_latex(sympy, strict=False):
+def parse_latex(sympy):
     antlr4 = import_module('antlr4')
 
     if None in [antlr4, MathErrorListener] or \
@@ -68,7 +67,6 @@ def parse_latex(sympy, strict=False):
                           " provided by pip (antlr4-python3-runtime) or"
                           " conda (antlr-python-runtime), version 4.11")
 
-    sympy = sympy.strip()
     matherror = MathErrorListener(sympy)
 
     stream = antlr4.InputStream(sympy)
@@ -84,8 +82,6 @@ def parse_latex(sympy, strict=False):
     parser.addErrorListener(matherror)
 
     relation = parser.math().relation()
-    if strict and (relation.start.start != 0 or relation.stop.stop != len(sympy) - 1):
-        raise LaTeXParsingError("Invalid LaTeX")
     expr = convert_relation(relation)
 
     return expr

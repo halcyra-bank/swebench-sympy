@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.add import Add
 from sympy.core.exprtools import factor_terms
 from sympy.core.function import expand_log, _mexpand
@@ -156,7 +155,7 @@ def _lambert(eq, x):
 
     # There are infinitely many branches for LambertW
     # but only branches for k = -1 and 0 might be real. The k = 0
-    # branch is real and the k = -1 branch is real if the LambertW argument
+    # branch is real and the k = -1 branch is real if the LambertW argumen
     # in in range [-1/e, 0]. Since `solve` does not return infinite
     # solutions we will only include the -1 branch if it tests as real.
     # Otherwise, inclusion of any LambertW in the solution indicates to
@@ -448,7 +447,7 @@ def bivariate_type(f, x, y, *, first=True):
     >>> usol = solve(pu, u); usol
     [sqrt(3)]
     >>> [solve(uxy - s) for s in solve(pu, u)]
-    [[{x: sqrt(3) - y}]]
+    [[{x: -y + sqrt(3)}]]
     >>> all(eq.subs(s).equals(0) for sol in _ for s in sol)
     True
 

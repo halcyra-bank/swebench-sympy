@@ -16,7 +16,7 @@ blacklist_path = os.path.join(os.path.dirname(__file__), '.ci', 'blacklisted.jso
 collect_ignore = _get_doctest_blacklist()
 
 # Set up printing for doctests
-setup_pprint(disable_line_wrap=False)
+setup_pprint()
 sys.__displayhook__ = sys.displayhook
 #from sympy import pprint_use_unicode
 #pprint_use_unicode(False)
@@ -26,9 +26,7 @@ def _mk_group(group_dict):
     return list(chain(*[[k+'::'+v for v in files] for k, files in group_dict.items()]))
 
 if os.path.exists(durations_path):
-    with open(durations_path, 'rt') as fin:
-        text = fin.read()
-    veryslow_group, slow_group = [_mk_group(group_dict) for group_dict in json.loads(text)]
+    veryslow_group, slow_group = [_mk_group(group_dict) for group_dict in json.loads(open(durations_path, 'rt').read())]
 else:
     # warnings in conftest has issues: https://github.com/pytest-dev/pytest/issues/2891
     warnings.warn("conftest.py:22: Could not find %s, --quickcheck and --veryquickcheck will have no effect.\n" % durations_path)

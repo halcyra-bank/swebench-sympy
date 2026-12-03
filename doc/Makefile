@@ -7,8 +7,7 @@ RST2HTML     = rst2html
 SPHINXOPTS   =
 SPHINXVER    = 0.5
 SPHINXBUILD  = sphinx-build
-# This one can also be set in the environment
-PAPER        ?= letter
+PAPER        =
 BUILDDIR     = _build
 SOURCEDIR    = src
 LIVEHOST     = localhost
@@ -17,11 +16,15 @@ LIVEPORT     = 0
 SVGFILES = $(wildcard src/modules/physics/vector/*.svg) $(wildcard src/modules/physics/mechanics/examples/*.svg) $(wildcard src/modules/vector/*.svg)
 PDFFILES = $(SVGFILES:%.svg=%.pdf)
 
+# This must be set for the recursive make pdf build to work in make latexpdf
+export LATEXMKOPTS = -halt-on-error -xelatex
+
+
 ALLSPHINXOPTS = -d $(BUILDDIR)/doctrees $(SPHINXOPTS)
 WARNINGSFILE = $(BUILDDIR)/.sphinx-warnings
 SPHINXSAVEWARNINGS = -w $(WARNINGSFILE)
 ALLSPHINXOPTSapi = -d $(BUILDDIR)/doctrees-api $(SPHINXOPTS) api
-ALLSPHINXOPTSlatex = -d $(BUILDDIR)/doctrees-latex -D latex_elements.papersize=$(PAPER)paper \
+ALLSPHINXOPTSlatex = -d $(BUILDDIR)/doctrees-latex -D latex_element.papersize=$(PAPER)paper \
                 $(SPHINXOPTS) src
 
 .PHONY: changes cheatsheet clean help html _html htmlapi htmlhelp info latex \
@@ -101,18 +104,16 @@ htmlhelp:
 	@echo "Build finished; now you can run HTML Help Workshop with the" \
 	      ".hhp project file in $(BUILDDIR)/htmlhelp."
 
-latex: logo
-	mkdir -p $(BUILDDIR)/latex $(BUILDDIR)/doctrees-latex
+latex:
+	mkdir -p $(BUILDDIR)/latex $(BUILDDIR)/doctrees
 	$(SPHINXBUILD) -b latex $(ALLSPHINXOPTSlatex) $(BUILDDIR)/latex
 	@echo
 	@echo "Build finished; the LaTeX files are in $(BUILDDIR)/latex."
-	@echo "Run \`make all' in that directory to run these through xelatex."
+	@echo "Set the environment variable LATEXMKOPTS='-xelatex -silent'"
+	@echo "And run \`make all' in that directory to run these through xelatex."
 
 pdf pdflatex latexpdf: latex
-	@$(MAKE) -C $(BUILDDIR)/latex all-pdf \
-	LATEXOPTS="-halt-on-error -interaction=batchmode" \
-	LATEXMKOPTS="-xelatex" \
-	|| echo "LaTeX error"'!'" Check .log in $(BUILDDIR)/latex for lineno in .tex file."
+	$(MAKE) -C $(BUILDDIR)/latex
 
 changes:
 	mkdir -p $(BUILDDIR)/changes $(BUILDDIR)/doctrees
@@ -169,6 +170,3 @@ $(BUILDDIR)/logo/*.png: $(SOURCEDIR)/logo/sympy.svg
 	$(PYTHON) ./generate_logos.py -d
 	@echo
 	@echo "Logo generated."
-
-autobuild:
-	sphinx-autobuild $(ALLSPHINXOPTS) $(SPHINXSAVEWARNINGS) $(SOURCEDIR) $(BUILDDIR)/html

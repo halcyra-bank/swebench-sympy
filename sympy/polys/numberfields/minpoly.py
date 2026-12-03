@@ -1,5 +1,4 @@
 """Minimal polynomials for algebraic numbers."""
-from __future__ import annotations
 
 from functools import reduce
 
@@ -87,9 +86,11 @@ def _choose_factor(factors, x, v, dom=QQ, prec=200, bound=5):
 
 
 def _is_sum_surds(p):
-    return all(f.is_Rational or f.is_Pow and
-        f.base.is_Rational and (2*f.exp).is_Integer and f.is_extended_real
-        for t in Add.make_args(p) for f in Mul.make_args(t))
+    args = p.args if p.is_Add else [p]
+    for y in args:
+        if not ((y**2).is_Rational and y.is_extended_real):
+            return False
+    return True
 
 
 def _separate_sq(p):
@@ -392,7 +393,7 @@ def _minpoly_mul(x, dom, *a):
 def _minpoly_sin(ex, x):
     """
     Returns the minimal polynomial of ``sin(ex)``
-    see https://mathworld.wolfram.com/TrigonometryAngles.html
+    see http://mathworld.wolfram.com/TrigonometryAngles.html
     """
     c, a = ex.args[0].as_coeff_Mul()
     if a is pi:
@@ -430,7 +431,7 @@ def _minpoly_sin(ex, x):
 def _minpoly_cos(ex, x):
     """
     Returns the minimal polynomial of ``cos(ex)``
-    see https://mathworld.wolfram.com/TrigonometryAngles.html
+    see http://mathworld.wolfram.com/TrigonometryAngles.html
     """
     c, a = ex.args[0].as_coeff_Mul()
     if a is pi:
@@ -571,12 +572,11 @@ def _minpoly_compose(ex, x, dom):
 
     if dom.is_QQ and _is_sum_surds(ex):
         # eliminate the square roots
-        v = ex
         ex -= x
         while 1:
             ex1 = _separate_sq(ex)
             if ex1 is ex:
-                return _choose_factor(factor_list(ex)[1], x, v)
+                return ex
             else:
                 ex = ex1
 
@@ -593,27 +593,15 @@ def _minpoly_compose(ex, x, dom):
             neg1 = S.NegativeOne
             expn1 = r1.pop(neg1, S.Zero)
             nums = [base**(y.p*lcmdens // y.q) for base, y in r1.items()]
-            radicand = Mul(*nums)
-            radical = radicand**Rational(1, lcmdens)
-            ex2 = neg1**expn1 * radical
+            ex2 = Mul(*nums)
+            mp1 = minimal_polynomial(ex1, x)
             # use the fact that in SymPy canonicalization products of integers
             # raised to rational powers are organized in relatively prime
             # bases, and that in ``base**(n/d)`` a perfect power is
             # simplified with the root
             # Powers of -1 have to be treated separately to preserve sign.
-            if not expn1.is_Integer and radical.is_Rational:
-                # (-1)**expn1 is a primitive root of order denom(expn1/2).
-                phi = cyclotomic_poly((expn1/2).q, x, polys=True)
-                mp2 = phi.transform(Poly(radical.q*x, x), Poly(radical.p, x)).as_expr()
-            else:
-                mp2 = radicand.q*x**lcmdens - radicand.p*neg1**(expn1*lcmdens)
-                if not expn1.is_Integer:
-                    # Clearing the exponents can include roots not conjugate to ex2.
-                    _, factors = Poly(mp2, x, domain=dom).factor_list()
-                    mp2 = _choose_factor(factors, x, ex2, dom).as_expr()
-            if ex1 == 1:
-                return mp2
-            mp1 = minimal_polynomial(ex1, x)
+            mp2 = ex2.q*x**lcmdens - ex2.p*neg1**(expn1*lcmdens)
+            ex2 = neg1**expn1 * ex2**Rational(1, lcmdens)
             res = _minpoly_op_algebraic_element(Mul, ex1, ex2, x, dom, mp1=mp1, mp2=mp2)
         else:
             res = _minpoly_mul(x, dom, *ex.args)

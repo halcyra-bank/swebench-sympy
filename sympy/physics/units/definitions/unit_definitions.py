@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.physics.units.definitions.dimension_definitions import current, temperature, amount_of_substance, \
     luminous_intensity, angle, charge, voltage, impedance, conductance, capacitance, inductance, magnetic_density, \
     magnetic_flux, information
@@ -31,15 +30,7 @@ mil = angular_mil = angular_mils = Quantity("angular_mil", abbrev="mil")
 # Base units:
 m = meter = meters = Quantity("meter", abbrev="m")
 
-# gram; used to define its prefixed units.
-# NOTE: `gram` is given a scale factor of 1 (it takes no explicit scale factor
-# below, so it defaults to 1) because it is the unprefixed member of the mass
-# family: every mass unit here is expressed as a multiple of `gram`, and the
-# prefixed ones follow their prefix (milligram = milli*gram, kilogram =
-# kilo*gram, etc.).  This is a naming/prefix convention, NOT a statement that
-# the base mass unit is the gram: it is independent of the chosen unit system.
-# In particular this does not mean the code follows MKS -- in SI the base mass
-# unit is the kilogram, and `kilogram` accordingly gets scale factor 1000 here.
+# gram; used to define its prefixed units
 g = gram = grams = Quantity("gram", abbrev="g")
 
 # NOTE: the `kilogram` has scale factor 1000. In SI, kg is a base unit, but
@@ -65,13 +56,6 @@ candela.set_global_dimension(luminous_intensity)
 
 # derived units
 newton = newtons = N = Quantity("newton", abbrev="N")
-
-kilonewton = kilonewtons = kN = Quantity("kilonewton", abbrev="kN")
-kilonewton.set_global_relative_scale_factor(kilo, newton)
-
-meganewton = meganewtons = MN = Quantity("meganewton", abbrev="MN")
-meganewton.set_global_relative_scale_factor(mega, newton)
-
 joule = joules = J = Quantity("joule", abbrev="J")
 watt = watts = W = Quantity("watt", abbrev="W")
 pascal = pascals = Pa = pa = Quantity("pascal", abbrev="Pa")
@@ -181,23 +165,20 @@ mi.set_global_relative_scale_factor(5280, feet)
 nmi = nautical_mile = nautical_miles = Quantity("nautical_mile")
 nmi.set_global_relative_scale_factor(6076, feet)
 
-angstrom = angstroms = Quantity("angstrom", latex_repr=r'\r{A}')
-angstrom.set_global_relative_scale_factor(Rational(1, 10**10), meter)
-
 
 # Common volume and area units
 
 ha = hectare = Quantity("hectare", abbrev="ha")
 
-l = L = liter = liters = Quantity("liter", abbrev="l")
+l = L = liter = liters = Quantity("liter")
 
-dl = dL = deciliter = deciliters = Quantity("deciliter", abbrev="dl")
+dl = dL = deciliter = deciliters = Quantity("deciliter")
 dl.set_global_relative_scale_factor(Rational(1, 10), liter)
 
-cl = cL = centiliter = centiliters = Quantity("centiliter", abbrev="cl")
+cl = cL = centiliter = centiliters = Quantity("centiliter")
 cl.set_global_relative_scale_factor(Rational(1, 100), liter)
 
-ml = mL = milliliter = milliliters = Quantity("milliliter", abbrev="ml")
+ml = mL = milliliter = milliliters = Quantity("milliliter")
 ml.set_global_relative_scale_factor(Rational(1, 1000), liter)
 
 

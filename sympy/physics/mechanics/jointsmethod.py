@@ -1,20 +1,13 @@
-from __future__ import annotations
 from sympy.physics.mechanics import (Body, Lagrangian, KanesMethod, LagrangesMethod,
                                     RigidBody, Particle)
-from sympy.physics.mechanics.body_base import BodyBase
-from sympy.physics.mechanics.method import MethodBase
-from sympy import Matrix
-from sympy.utilities.exceptions import sympy_deprecation_warning
+from sympy.physics.mechanics.method import _Methods
+from sympy.core.backend import Matrix
 
 __all__ = ['JointsMethod']
 
 
-class JointsMethod(MethodBase):
+class JointsMethod(_Methods):
     """Method for formulating the equations of motion using a set of interconnected bodies with joints.
-
-    .. deprecated:: 1.13
-        The JointsMethod class is deprecated. Its functionality has been
-        replaced by the new :class:`~.System` class.
 
     Parameters
     ==========
@@ -27,15 +20,8 @@ class JointsMethod(MethodBase):
     Attributes
     ==========
 
-    frame : ReferenceFrame
-        Inertial reference frame that the equations of motion were formulated
-        with respect to.
-    q : list
-        List of the generalized coordinates.
-    u : list
-        List of the generalized speeds.
-    holonomic_constraints : Matrix, shape(0, 0)
-        Column matrix of the holonomic constraint residuals.
+    q, u : iterable
+        Iterable of the generalized coordinates and speeds
     bodies : iterable
         Iterable of Body objects in the system.
     loads : iterable
@@ -57,14 +43,6 @@ class JointsMethod(MethodBase):
     Examples
     ========
 
-    As Body and JointsMethod have been deprecated, the following examples are
-    for illustrative purposes only. The functionality of Body is fully captured
-    by :class:`~.RigidBody` and :class:`~.Particle` and the functionality of
-    JointsMethod is fully captured by :class:`~.System`. To ignore the
-    deprecation warning we can use the ignore_warnings context manager.
-
-    >>> from sympy.utilities.exceptions import ignore_warnings
-
     This is a simple example for a one degree of freedom translational
     spring-mass-damper.
 
@@ -73,14 +51,12 @@ class JointsMethod(MethodBase):
     >>> from sympy.physics.vector import dynamicsymbols
     >>> c, k = symbols('c k')
     >>> x, v = dynamicsymbols('x v')
-    >>> with ignore_warnings(DeprecationWarning):
-    ...     wall = Body('W')
-    ...     body = Body('B')
+    >>> wall = Body('W')
+    >>> body = Body('B')
     >>> J = PrismaticJoint('J', wall, body, coordinates=x, speeds=v)
     >>> wall.apply_force(c*v*wall.x, reaction_body=body)
     >>> wall.apply_force(k*x*wall.x, reaction_body=body)
-    >>> with ignore_warnings(DeprecationWarning):
-    ...     method = JointsMethod(wall, J)
+    >>> method = JointsMethod(wall, J)
     >>> method.form_eoms()
     Matrix([[-B_mass*Derivative(v(t), t) - c*v(t) - k*x(t)]])
     >>> M = method.mass_matrix_full
@@ -100,18 +76,10 @@ class JointsMethod(MethodBase):
     """
 
     def __init__(self, newtonion, *joints):
-        sympy_deprecation_warning(
-            """
-            The JointsMethod class is deprecated.
-            Its functionality has been replaced by the new System class.
-            """,
-            deprecated_since_version="1.13",
-            active_deprecations_target="deprecated-mechanics-jointsmethod"
-        )
-        if isinstance(newtonion, BodyBase):
-            self._frame = newtonion.frame
+        if isinstance(newtonion, Body):
+            self.frame = newtonion.frame
         else:
-            self._frame = newtonion
+            self.frame = newtonion
 
         self._joints = joints
         self._bodies = self._generate_bodylist()
@@ -184,8 +152,7 @@ class JointsMethod(MethodBase):
     def _generate_loadlist(self):
         load_list = []
         for body in self.bodies:
-            if isinstance(body, Body):
-                load_list.extend(body.loads)
+            load_list.extend(body.loads)
         return load_list
 
     def _generate_q(self):
@@ -216,9 +183,6 @@ class JointsMethod(MethodBase):
         # Convert `Body` to `Particle` and `RigidBody`
         bodylist = []
         for body in self.bodies:
-            if not isinstance(body, Body):
-                bodylist.append(body)
-                continue
             if body.is_rigidbody:
                 rb = RigidBody(body.name, body.masscenter, body.frame, body.mass,
                     (body.central_inertia, body.masscenter))
@@ -229,9 +193,6 @@ class JointsMethod(MethodBase):
                 part.potential_energy = body.potential_energy
                 bodylist.append(part)
         return bodylist
-
-    def _form_eoms(self):
-        return self.form_eoms()
 
     def form_eoms(self, method=KanesMethod):
         """Method to form system's equation of motions.
@@ -251,15 +212,6 @@ class JointsMethod(MethodBase):
         Examples
         ========
 
-        As Body and JointsMethod have been deprecated, the following examples
-        are for illustrative purposes only. The functionality of Body is fully
-        captured by :class:`~.RigidBody` and :class:`~.Particle` and the
-        functionality of JointsMethod is fully captured by :class:`~.System`. To
-        ignore the deprecation warning we can use the ignore_warnings context
-        manager.
-
-        >>> from sympy.utilities.exceptions import ignore_warnings
-
         This is a simple example for a one degree of freedom translational
         spring-mass-damper.
 
@@ -269,14 +221,12 @@ class JointsMethod(MethodBase):
         >>> q = dynamicsymbols('q')
         >>> qd = dynamicsymbols('q', 1)
         >>> m, k, b = symbols('m k b')
-        >>> with ignore_warnings(DeprecationWarning):
-        ...     wall = Body('W')
-        ...     part = Body('P', mass=m)
+        >>> wall = Body('W')
+        >>> part = Body('P', mass=m)
         >>> part.potential_energy = k * q**2 / S(2)
         >>> J = PrismaticJoint('J', wall, part, coordinates=q, speeds=qd)
         >>> wall.apply_force(b * qd * wall.x, reaction_body=part)
-        >>> with ignore_warnings(DeprecationWarning):
-        ...     method = JointsMethod(wall, J)
+        >>> method = JointsMethod(wall, J)
         >>> method.form_eoms(LagrangesMethod)
         Matrix([[b*Derivative(q(t), t) + k*q(t) + m*Derivative(q(t), (t, 2))]])
 
@@ -308,7 +258,7 @@ class JointsMethod(MethodBase):
         inv_method : str
             The specific sympy inverse matrix calculation method to use. For a
             list of valid methods, see
-            :py:meth:`~sympy.matrices.matrixbase.MatrixBase.inv`.
+            :meth:`~sympy.matrices.matrices.MatrixBase.inv`
 
         Returns
         ========
@@ -319,35 +269,11 @@ class JointsMethod(MethodBase):
         See Also
         ========
 
-        sympy.physics.mechanics.method.MethodBase.rhs:
-            Standard form and behavior of the ``rhs()`` method.
+        sympy.physics.mechanics.kane.KanesMethod.rhs():
+            KanesMethod's rhs function.
+        sympy.physics.mechanics.lagrange.LagrangesMethod.rhs():
+            LagrangesMethod's rhs function.
 
         """
 
         return self.method.rhs(inv_method=inv_method)
-
-    @property
-    def frame(self):
-        """Inertial reference frame that the equations of motion were
-        formulated with respect to."""
-        return self._frame
-
-    @property
-    def holonomic_constraints(self):
-        """JointsMethod does not support constraints."""
-        return Matrix()
-
-    @property
-    def nonholonomic_constraints(self):
-        """JointsMethod does not support constraints."""
-        return Matrix()
-
-    @property
-    def velocity_constraints(self):
-        """JointsMethod does not support constraints."""
-        return Matrix()
-
-    @property
-    def acceleration_constraints(self):
-        """JointsMethod does not support constraints."""
-        return Matrix()

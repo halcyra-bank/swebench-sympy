@@ -2,7 +2,6 @@
 
 This file assumes knowledge of Basic and little else.
 """
-from __future__ import annotations
 from sympy.utilities.iterables import sift
 from .util import new
 
@@ -21,7 +20,7 @@ def rm_id(isid, new=new):
     >>> remove_zeros = rm_id(lambda x: x==0)
     >>> remove_zeros(Basic(S(1), S(0), S(2)))
     Basic(1, 2)
-    >>> remove_zeros(Basic(S(0), S(0))) # If only identities then we keep one
+    >>> remove_zeros(Basic(S(0), S(0))) # If only identites then we keep one
     Basic(0)
 
     See Also:

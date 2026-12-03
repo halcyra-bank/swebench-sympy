@@ -5,13 +5,9 @@ Contains
 Plane
 
 """
-from __future__ import annotations
 
 from sympy.core import Dummy, Rational, S, Symbol
 from sympy.core.symbol import _symbol
-from sympy.external.mpmath import prec_to_dps
-from sympy.functions.elementary.complexes import Abs, sign
-from sympy.functions.elementary.miscellaneous import Min
 from sympy.functions.elementary.trigonometric import cos, sin, acos, asin, sqrt
 from .entity import GeometryEntity
 from .line import (Line, Ray, Segment, Line3D, LinearEntity, LinearEntity3D,
@@ -23,11 +19,9 @@ from sympy.solvers import solve, linsolve
 from sympy.utilities.iterables import uniq, is_sequence
 from sympy.utilities.misc import filldedent, func_name, Undecidable
 
+from mpmath.libmp.libmpf import prec_to_dps
 
 import random
-
-
-x, y, z, t = [Dummy('plane_dummy') for i in range(4)]
 
 
 class Plane(GeometryEntity):
@@ -35,9 +29,8 @@ class Plane(GeometryEntity):
     A plane is a flat, two-dimensional surface. A plane is the two-dimensional
     analogue of a point (zero-dimensions), a line (one-dimension) and a solid
     (three-dimensions). A plane can generally be constructed by two types of
-    inputs. They are:
-    - three non-collinear points
-    - a point and the plane's normal vector
+    inputs. They are three non-collinear points and a point and the plane's
+    normal vector.
 
     Attributes
     ==========
@@ -81,8 +74,10 @@ class Plane(GeometryEntity):
         return GeometryEntity.__new__(cls, p1, normal_vector, **kwargs)
 
     def __contains__(self, o):
+        x, y, z = map(Dummy, 'xyz')
         k = self.equation(x, y, z)
         if isinstance(o, (LinearEntity, LinearEntity3D)):
+            t = Dummy()
             d = Point3D(o.arbitrary_point(t))
             e = k.subs([(x, d.x), (y, d.y), (z, d.z)])
             return e.equals(0)
@@ -135,15 +130,15 @@ class Plane(GeometryEntity):
             a = Matrix(self.normal_vector)
             b = Matrix(o.direction_ratio)
             c = a.dot(b)
-            d = sqrt(sum(i**2 for i in self.normal_vector))
-            e = sqrt(sum(i**2 for i in o.direction_ratio))
+            d = sqrt(sum([i**2 for i in self.normal_vector]))
+            e = sqrt(sum([i**2 for i in o.direction_ratio]))
             return asin(c/(d*e))
         if isinstance(o, Plane):
             a = Matrix(self.normal_vector)
             b = Matrix(o.normal_vector)
             c = a.dot(b)
-            d = sqrt(sum(i**2 for i in self.normal_vector))
-            e = sqrt(sum(i**2 for i in o.normal_vector))
+            d = sqrt(sum([i**2 for i in self.normal_vector]))
+            e = sqrt(sum([i**2 for i in o.normal_vector]))
             return acos(c/(d*e))
 
 
@@ -289,52 +284,25 @@ class Plane(GeometryEntity):
         0
 
         """
-        if not isinstance(o, GeometryEntity):
-            o = Point(o, dim=3)
+        if self.intersection(o) != []:
+            return S.Zero
 
-        if isinstance(o, Point3D):
-            n = Point3D(self.normal_vector)
-            a = n.dot(o - self.p1)
-            N = sqrt(n.dot(n))
-            return Abs(a) / N
+        if isinstance(o, (Segment3D, Ray3D)):
+            a, b = o.p1, o.p2
+            pi, = self.intersection(Line3D(a, b))
+            if pi in o:
+                return self.distance(pi)
+            elif a in Segment3D(pi, b):
+                return self.distance(a)
+            else:
+                assert isinstance(o, Segment3D) is True
+                return self.distance(b)
 
-        if isinstance(o, Segment3D):
-            A, B = o.points
-            P = self.p1
-            n = Point3D(self.normal_vector)
-            a = n.dot(A - P)
-            b = n.dot(B - P)
-            c = n.dot(B - A)
-            N = sqrt(n.dot(n))
-            return (Abs(a) + Abs(b) - Abs(c)) / (2 * N)
-
-        if isinstance(o, Ray3D):
-            A, B = o.points
-            P = self.p1
-            n = Point3D(self.normal_vector)
-            a = n.dot(A - P)
-            c = n.dot(B - A)
-            N = sqrt(n.dot(n))
-            return Abs(a) * (1 + Min(0, sign(a * c))) / N
-
-        if isinstance(o, Line3D):
-            A, B = o.points
-            P = self.p1
-            n = Point3D(self.normal_vector)
-            a = n.dot(A - P)
-            c = n.dot(B - A)
-            N = sqrt(n.dot(n))
-            return Abs(a) * (1 - Abs(sign(c))) / N
-
-        if isinstance(o, Plane):
-            n = Point3D(self.normal_vector)
-            m = Point3D(o.normal_vector)
-            a = n.dot(o.p1 - self.p1)
-            delta = n.dot(n) * m.dot(m) - n.dot(m)**2
-            N = sqrt(n.dot(n))
-            return Abs(a) * (1 - sign(delta)) / N
-
-        raise NotImplementedError("distance between Plane and %s is not implemented" % type(o))
+        # following code handles `Point3D`, `LinearEntity3D`, `Plane`
+        a = o if isinstance(o, Point3D) else o.p1
+        n = Point3D(self.normal_vector).unit
+        d = (a - self.p1).dot(n)
+        return abs(d)
 
 
     def equals(self, o):
@@ -378,9 +346,6 @@ class Plane(GeometryEntity):
         6*x + 6*y + 6*z - 42
 
         """
-        coords = {x, y, z} - {None}
-        if coords & self.free_symbols:
-            raise ValueError("Provided symbols clash with symbols used to define the plane")
         x, y, z = [i if i else Symbol(j, real=True) for i, j in zip((x, y, z), 'xyz')]
         a = Point3D(x, y, z)
         b = self.p1.direction_ratio(a)
@@ -439,6 +404,7 @@ class Plane(GeometryEntity):
             if o in self:
                 return [o]
             else:
+                t = Dummy()  # unnamed else it may clash with a symbol in o
                 a = Point3D(o.arbitrary_point(t))
                 p1, n = self.p1, Point3D(self.normal_vector)
 
@@ -488,6 +454,7 @@ class Plane(GeometryEntity):
         True
         """
         if isinstance(o, Plane):
+            x, y, z = map(Dummy, 'xyz')
             return not cancel(self.equation(x, y, z)/o.equation(x, y, z)).has(x, y, z)
         if isinstance(o, Point3D):
             return o in self
@@ -523,15 +490,22 @@ class Plane(GeometryEntity):
         if isinstance(l, LinearEntity3D):
             a = l.direction_ratio
             b = self.normal_vector
-            return sum(i*j for i, j in zip(a, b)) == 0
-        if isinstance(l, Plane):
+            c = sum([i*j for i, j in zip(a, b)])
+            if c == 0:
+                return True
+            else:
+                return False
+        elif isinstance(l, Plane):
             a = Matrix(l.normal_vector)
             b = Matrix(self.normal_vector)
-            return bool(a.cross(b).is_zero_matrix)
+            if a.cross(b).is_zero_matrix:
+                return True
+            else:
+                return False
 
 
     def is_perpendicular(self, l):
-        """Is the given geometric entity perpendicualar to the given plane?
+        """is the given geometric entity perpendicualar to the given plane?
 
         Parameters
         ==========
@@ -561,12 +535,12 @@ class Plane(GeometryEntity):
             else:
                 return False
         elif isinstance(l, Plane):
-            a = Matrix(l.normal_vector)
-            b = Matrix(self.normal_vector)
-            if a.dot(b) == 0:
-                return True
-            else:
-                return False
+           a = Matrix(l.normal_vector)
+           b = Matrix(self.normal_vector)
+           if a.dot(b) == 0:
+               return True
+           else:
+               return False
         else:
             return False
 
@@ -814,9 +788,7 @@ class Plane(GeometryEntity):
         rv = Point(pt, dim=3)
         if rv in self:
             return rv
-        n = Point3D(self.normal_vector)
-        d = (rv - self.p1).dot(n) / n.dot(n)
-        return rv - d * n
+        return self.intersection(Line3D(rv, rv + Point3D(self.normal_vector)))[0]
 
     def random_point(self, seed=None):
         """ Returns a random point on the Plane.
@@ -846,10 +818,11 @@ class Plane(GeometryEntity):
             rng = random.Random(seed)
         else:
             rng = random
+        u, v = Dummy('u'), Dummy('v')
         params = {
-            x: 2*Rational(rng.gauss(0, 1)) - 1,
-            y: 2*Rational(rng.gauss(0, 1)) - 1}
-        return self.arbitrary_point(x, y).subs(params)
+            u: 2*Rational(rng.gauss(0, 1)) - 1,
+            v: 2*Rational(rng.gauss(0, 1)) - 1}
+        return self.arbitrary_point(u, v).subs(params)
 
     def parameter_value(self, other, u, v=None):
         """Return the parameter(s) corresponding to the given point.

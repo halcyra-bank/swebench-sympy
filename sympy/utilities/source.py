@@ -1,7 +1,6 @@
 """
 This module adds several functions for interactive source code inspection.
 """
-from __future__ import annotations
 
 
 def get_class(lookup_view):

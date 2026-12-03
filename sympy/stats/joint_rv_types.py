@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.concrete.products import Product
 from sympy.concrete.summations import Sum
 from sympy.core.add import Add
@@ -134,8 +133,8 @@ def JointRV(symbol, pdf, _set=None):
     """
     #TODO: Add support for sets provided by the user
     symbol = sympify(symbol)
-    syms = [i for i in pdf.free_symbols if isinstance(i, Indexed)
-        and i.base == IndexedBase(symbol)]
+    syms = list(i for i in pdf.free_symbols if isinstance(i, Indexed)
+        and i.base == IndexedBase(symbol))
     syms = tuple(sorted(syms, key = lambda index: index.args[1]))
     _set = S.Reals**len(syms)
     pdf = Lambda(syms, pdf)
@@ -243,7 +242,7 @@ def MultivariateNormal(name, mu, sigma):
     calculated using a matrix argument, as shown below.
 
     >>> density(X)(obs)
-    (exp(((1/2)*mu.T - (1/2)*obs.T)*Sg**(-1)*(obs - mu))/sqrt((2*pi)**n*Determinant(Sg)))[0, 0]
+    (exp(((1/2)*mu.T - (1/2)*obs.T)*Sg**(-1)*(-mu + obs))/sqrt((2*pi)**n*Determinant(Sg)))[0, 0]
 
     References
     ==========
@@ -316,7 +315,7 @@ def MultivariateLaplace(name, mu, sigma):
     >>> y, z = symbols('y z')
     >>> X = MultivariateLaplace('X', [2, 4], [[3, 1], [1, 3]])
     >>> density(X)(y, z)
-    sqrt(2)*exp(y/4 + 5*z/4)*besselk(0, sqrt(15*y*(3*y/8 - z/8)/2 + 15*z*(3*z/8 - y/8)/2))/(4*pi)
+    sqrt(2)*exp(y/4 + 5*z/4)*besselk(0, sqrt(15*y*(3*y/8 - z/8)/2 + 15*z*(-y/8 + 3*z/8)/2))/(4*pi)
     >>> density(X)(1, 2)
     sqrt(2)*exp(11/4)*besselk(0, sqrt(165)/4)/(4*pi)
 
@@ -542,7 +541,7 @@ def MultivariateBeta(syms, *alpha):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Dirichlet_distribution
-    .. [2] https://mathworld.wolfram.com/DirichletDistribution.html
+    .. [2] http://mathworld.wolfram.com/DirichletDistribution.html
 
     """
     if not isinstance(alpha[0], list):
@@ -587,7 +586,7 @@ class MultivariateEwensDistribution(JointDistribution):
         if condi:
             term_2 = Mul.fromiter(theta**syms[j]/((j+1)**syms[j]*factorial(syms[j]))
                                     for j in range(n))
-            cond = Eq(sum((k + 1)*syms[k] for k in range(n)), n)
+            cond = Eq(sum([(k + 1)*syms[k] for k in range(n)]), n)
             return Piecewise((term_1 * term_2, cond), (0, True))
         syms = syms[0]
         j, k = symbols('j, k', positive=True, integer=True)
@@ -634,7 +633,8 @@ def MultivariateEwens(syms, n, theta):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Ewens%27s_sampling_formula
-    .. [2] https://www.jstor.org/stable/24780825
+    .. [2] http://www.stat.rutgers.edu/home/hcrane/Papers/STS529.pdf
+
     """
     return multivariate_rv(MultivariateEwensDistribution, syms, n, theta)
 
@@ -668,8 +668,8 @@ class GeneralizedMultivariateLogGammaDistribution(JointDistribution):
                 ((gamma(v + n)**(k - 1))*gamma(v)*gamma(n + 1))
         sterm2 = Mul.fromiter(mui*li**(-v - n) for mui, li in zip(mu, l))
         term1 = sterm1 * sterm2
-        sterm3 = (v + n) * sum(mui * yi for mui, yi in zip(mu, y))
-        sterm4 = sum(exp(mui * yi)/li for (mui, yi, li) in zip(mu, y, l))
+        sterm3 = (v + n) * sum([mui * yi for mui, yi in zip(mu, y)])
+        sterm4 = sum([exp(mui * yi)/li for (mui, yi, li) in zip(mu, y, l)])
         term2 = exp(sterm3 - sterm4)
         return Pow(d, v) * Sum(term1 * term2, (n, 0, S.Infinity))
 
@@ -706,8 +706,8 @@ def GeneralizedMultivariateLogGamma(syms, delta, v, lamda, mu):
     >>> y = symbols('y_1:4', positive=True)
     >>> Gd = GeneralizedMultivariateLogGamma('G', d, v, l, mu)
     >>> density(Gd)(y[0], y[1], y[2])
-    Sum((1/2)**n*exp((n + 1)*(y_1 + y_2 + y_3) - exp(y_1) - exp(y_2) -
-        exp(y_3))/gamma(n + 1)**3, (n, 0, oo))/2
+    Sum(exp((n + 1)*(y_1 + y_2 + y_3) - exp(y_1) - exp(y_2) -
+    exp(y_3))/(2**n*gamma(n + 1)**3), (n, 0, oo))/2
 
     References
     ==========
@@ -863,7 +863,7 @@ def Multinomial(syms, n, *p):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Multinomial_distribution
-    .. [2] https://mathworld.wolfram.com/MultinomialDistribution.html
+    .. [2] http://mathworld.wolfram.com/MultinomialDistribution.html
 
     """
     if not isinstance(p[0], list):
@@ -938,7 +938,7 @@ def NegativeMultinomial(syms, k0, *p):
     ==========
 
     .. [1] https://en.wikipedia.org/wiki/Negative_multinomial_distribution
-    .. [2] https://mathworld.wolfram.com/NegativeBinomialDistribution.html
+    .. [2] http://mathworld.wolfram.com/NegativeBinomialDistribution.html
 
     """
     if not isinstance(p[0], list):

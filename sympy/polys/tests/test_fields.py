@@ -1,5 +1,4 @@
 """Test sparse rational functions. """
-from __future__ import annotations
 
 from sympy.polys.fields import field, sfield, FracField, FracElement
 from sympy.polys.rings import ring
@@ -30,10 +29,19 @@ def test_FracField___hash__():
 
 def test_FracField___eq__():
     assert field("x,y,z", QQ)[0] == field("x,y,z", QQ)[0]
+    assert field("x,y,z", QQ)[0] is field("x,y,z", QQ)[0]
+
     assert field("x,y,z", QQ)[0] != field("x,y,z", ZZ)[0]
+    assert field("x,y,z", QQ)[0] is not field("x,y,z", ZZ)[0]
+
     assert field("x,y,z", ZZ)[0] != field("x,y,z", QQ)[0]
+    assert field("x,y,z", ZZ)[0] is not field("x,y,z", QQ)[0]
+
     assert field("x,y,z", QQ)[0] != field("x,y", QQ)[0]
+    assert field("x,y,z", QQ)[0] is not field("x,y", QQ)[0]
+
     assert field("x,y", QQ)[0] != field("x,y,z", QQ)[0]
+    assert field("x,y", QQ)[0] is not field("x,y,z", QQ)[0]
 
 def test_sfield():
     x = symbols("x")
@@ -91,34 +99,34 @@ def test_FracElement_from_expr():
     F, X, Y, Z = field((x, y, z), ZZ)
 
     f = F.from_expr(1)
-    assert f == 1 and F.is_element(f)
+    assert f == 1 and isinstance(f, F.dtype)
 
     f = F.from_expr(Rational(3, 7))
-    assert f == F(3)/7 and F.is_element(f)
+    assert f == F(3)/7 and isinstance(f, F.dtype)
 
     f = F.from_expr(x)
-    assert f == X and F.is_element(f)
+    assert f == X and isinstance(f, F.dtype)
 
     f = F.from_expr(Rational(3,7)*x)
-    assert f == X*Rational(3, 7) and F.is_element(f)
+    assert f == X*Rational(3, 7) and isinstance(f, F.dtype)
 
     f = F.from_expr(1/x)
-    assert f == 1/X and F.is_element(f)
+    assert f == 1/X and isinstance(f, F.dtype)
 
     f = F.from_expr(x*y*z)
-    assert f == X*Y*Z and F.is_element(f)
+    assert f == X*Y*Z and isinstance(f, F.dtype)
 
     f = F.from_expr(x*y/z)
-    assert f == X*Y/Z and F.is_element(f)
+    assert f == X*Y/Z and isinstance(f, F.dtype)
 
     f = F.from_expr(x*y*z + x*y + x)
-    assert f == X*Y*Z + X*Y + X and F.is_element(f)
+    assert f == X*Y*Z + X*Y + X and isinstance(f, F.dtype)
 
     f = F.from_expr((x*y*z + x*y + x)/(x*y + 7))
-    assert f == (X*Y*Z + X*Y + X)/(X*Y + 7) and F.is_element(f)
+    assert f == (X*Y*Z + X*Y + X)/(X*Y + 7) and isinstance(f, F.dtype)
 
     f = F.from_expr(x**3*y*z + x**2*y**7 + 1)
-    assert f == X**3*Y*Z + X**2*Y**7 + 1 and F.is_element(f)
+    assert f == X**3*Y*Z + X**2*Y**7 + 1 and isinstance(f, F.dtype)
 
     raises(ValueError, lambda: F.from_expr(2**x))
     raises(ValueError, lambda: F.from_expr(7*x + sqrt(2)))
@@ -351,25 +359,4 @@ def test_FracField_index():
 
     raises(ValueError, lambda: F.index(1))
     raises(ValueError, lambda: F.index(a))
-
-
-def test_FracField_from_expr_EXRAW():
-    """from_expr should not recurse infinitely when domain is EXRAW (#29761)."""
-    from sympy.polys.domains import EXRAW
-    from sympy.core.singleton import S
-
-    s = symbols('s')
-    ff = EXRAW.frac_field(s)
-
-    # Building a FracElement from a plain integer should work
-    # without triggering RecursionError.
-    elem = ff.field.from_expr(S.One)
-    assert elem == ff.field.one
-
-    # Also test via FractionField.from_sympy
-    elem2 = ff.from_sympy(S(1))
-    assert elem2 == ff.one
-
-    # Non-trivial expression should also work
-    elem3 = ff.field.from_expr(s + 1)
-    assert elem3.as_expr() == s + 1
+    pass

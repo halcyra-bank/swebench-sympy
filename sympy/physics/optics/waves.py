@@ -5,7 +5,6 @@ This module has all the classes and functions related to waves in optics.
 
 * TWave
 """
-from __future__ import annotations
 
 __all__ = ['TWave']
 
@@ -281,8 +280,6 @@ class TWave(Expr):
         Addition of two waves will result in their superposition.
         The type of interference will depend on their phase angles.
         """
-        if other == 0 or (isinstance(other, Number) and other.is_zero):
-            return self
         if isinstance(other, TWave):
             if self.frequency == other.frequency and self.wavelength == other.wavelength:
                 return TWave(sqrt(self.amplitude**2 + other.amplitude**2 + 2 *
@@ -292,14 +289,10 @@ class TWave(Expr):
                              atan2(self.amplitude*sin(self.phase)
                              + other.amplitude*sin(other.phase),
                              self.amplitude*cos(self.phase)
-                             + other.amplitude*cos(other.phase)),
-                             n=self.n
+                             + other.amplitude*cos(other.phase))
                              )
-            elif self.frequency != other.frequency:
-                raise NotImplementedError("Interference of waves with different frequencies"
-                    " has not been implemented.")
             else:
-                raise NotImplementedError("Interference of waves in different media"
+                raise NotImplementedError("Interference of waves with different frequencies"
                     " has not been implemented.")
         else:
             raise TypeError(type(other).__name__ + " and TWave objects cannot be added.")

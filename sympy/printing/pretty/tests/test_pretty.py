@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-from __future__ import annotations
 from sympy.concrete.products import Product
 from sympy.concrete.summations import Sum
 from sympy.core.add import Add
@@ -7,7 +6,6 @@ from sympy.core.basic import Basic
 from sympy.core.containers import (Dict, Tuple)
 from sympy.core.function import (Derivative, Function, Lambda, Subs)
 from sympy.core.mul import Mul
-from sympy.core.mod import Mod
 from sympy.core import (EulerGamma, GoldenRatio, Catalan)
 from sympy.core.numbers import (I, Rational, oo, pi)
 from sympy.core.power import Pow
@@ -18,7 +16,7 @@ from sympy.functions.elementary.complexes import conjugate
 from sympy.functions.elementary.exponential import LambertW
 from sympy.functions.special.bessel import (airyai, airyaiprime, airybi, airybiprime)
 from sympy.functions.special.delta_functions import Heaviside
-from sympy.functions.special.error_functions import (fresnelc, fresnels, owens_t)
+from sympy.functions.special.error_functions import (fresnelc, fresnels)
 from sympy.functions.special.singularity_functions import SingularityFunction
 from sympy.functions.special.zeta_functions import dirichlet_eta
 from sympy.geometry.line import (Ray, Segment)
@@ -50,23 +48,21 @@ from sympy.physics.quantum.trace import Tr
 from sympy.functions import (Abs, Chi, Ci, Ei, KroneckerDelta,
     Piecewise, Shi, Si, atan2, beta, binomial, catalan, ceiling, cos,
     euler, exp, expint, factorial, factorial2, floor, gamma, hyper, log,
-    meijerg, sin, sqrt, subfactorial, tan, uppergamma, lerchphi, polylog,
-    elliptic_k, elliptic_f, elliptic_e, elliptic_pi, jtheta, DiracDelta, bell,
+    meijerg, sin, sqrt, subfactorial, tan, uppergamma, lerchphi,
+    elliptic_k, elliptic_f, elliptic_e, elliptic_pi, DiracDelta, bell,
     bernoulli, fibonacci, tribonacci, lucas, stieltjes, mathieuc, mathieus,
     mathieusprime, mathieucprime)
 
-from sympy.matrices import (Adjoint, Inverse, MatAdd, MatMul, MatrixSymbol, Transpose,
+from sympy.matrices import (Adjoint, Inverse, MatrixSymbol, Transpose,
                             KroneckerProduct, BlockMatrix, OneMatrix, ZeroMatrix)
 from sympy.matrices.expressions import hadamard_power
 
 from sympy.physics import mechanics
-from sympy.physics.control.lti import (
-    TransferFunction, DiscreteTransferFunction,Feedback, TransferFunctionMatrix,
-    Series, Parallel, MIMOSeries, MIMOParallel, MIMOFeedback, StateSpace,
-    DiscreteStateSpace)
+from sympy.physics.control.lti import (TransferFunction, Feedback, TransferFunctionMatrix,
+    Series, Parallel, MIMOSeries, MIMOParallel, MIMOFeedback)
 from sympy.physics.units import joule, degree
 from sympy.printing.pretty import pprint, pretty as xpretty
-from sympy.printing.pretty.pretty_symbology import center_accent, is_combining, center
+from sympy.printing.pretty.pretty_symbology import center_accent, is_combining
 from sympy.sets.conditionset import ConditionSet
 
 from sympy.sets import ImageSet, ProductSet
@@ -922,15 +918,15 @@ y⋅z\
 """\
 -a \n\
 ---\n\
- 2 \n\
-y  \
+  2\n\
+ y \
 """
     ucode_str =\
 """\
 -a \n\
 ───\n\
- 2 \n\
-y  \
+  2\n\
+ y \
 """
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -956,15 +952,15 @@ y   \
 """\
 -1 \n\
 ---\n\
- 2 \n\
-y  \
+  2\n\
+ y \
 """
     ucode_str =\
 """\
 -1 \n\
 ───\n\
- 2 \n\
-y  \
+  2\n\
+ y \
 """
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -990,17 +986,16 @@ y  \
 """\
 -200 \n\
 -----\n\
- 37  \
+  37 \
 """
     ucode_str =\
 """\
 -200 \n\
 ─────\n\
- 37  \
+  37 \
 """
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
-
 
 def test_Mul():
     expr = Mul(0, 1, evaluate=False)
@@ -1073,14 +1068,18 @@ def test_Mul():
     assert pretty(expr) == "3/4*(x + y)*1*(y - z)"
     assert upretty(expr) == "3/4⋅(x + y)⋅1⋅(y - z)"
 
-
 def test_issue_5524():
     assert pretty(-(-x + 5)*(-x - 2*sqrt(2) + 5) - (-y + 5)*(-y + 5)) == \
-'        /         ___    \\          2\n(x - 5)*\\-x - 2*\\/ 2  + 5/ - (5 - y) '
+"""\
+         2           /         ___    \\\n\
+- (5 - y)  + (x - 5)*\\-x - 2*\\/ 2  + 5/\
+"""
 
     assert upretty(-(-x + 5)*(-x - 2*sqrt(2) + 5) - (-y + 5)*(-y + 5)) == \
-'                                 2\n(x - 5)⋅(-x - 2⋅√2 + 5) - (5 - y) '
-
+"""\
+         2                          \n\
+- (5 - y)  + (x - 5)⋅(-x - 2⋅√2 + 5)\
+"""
 
 def test_pretty_ordering():
     assert pretty(x**2 + x + 1, order='lex') == \
@@ -1119,15 +1118,15 @@ y  + y  - x  + 2*x \
     expr = x - x**3/6 + x**5/120 + O(x**6)
     ascii_str = \
 """\
-     3    5         \n\
-    x    x      / 6\\\n\
+     3     5        \n\
+    x     x     / 6\\\n\
 x - -- + --- + O\\x /\n\
     6    120        \
 """
     ucode_str = \
 """\
-     3    5         \n\
-    x    x      ⎛ 6⎞\n\
+     3     5        \n\
+    x     x     ⎛ 6⎞\n\
 x - ── + ─── + O⎝x ⎠\n\
     6    120        \
 """
@@ -1140,11 +1139,9 @@ x - ── + ─── + O⎝x ⎠\n\
     assert pretty(expr, order='rev-lex') == ascii_str
     assert upretty(expr, order='rev-lex') == ucode_str
 
-
 def test_EulerGamma():
     assert pretty(EulerGamma) == str(EulerGamma) == "EulerGamma"
     assert upretty(EulerGamma) == "γ"
-
 
 def test_GoldenRatio():
     assert pretty(GoldenRatio) == str(GoldenRatio) == "GoldenRatio"
@@ -1244,7 +1241,6 @@ y + 1     \
     assert pretty(expr) in [ascii_str_1, ascii_str_2]
     assert upretty(expr) in [ucode_str_1, ucode_str_2]
 
-
 def test_Assignment():
     expr = Assignment(x, y)
     ascii_str = \
@@ -1257,7 +1253,6 @@ x := y\
 """
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
-
 
 def test_AugmentedAssignment():
     expr = AddAugmentedAssignment(x, y)
@@ -1319,7 +1314,6 @@ x %= y\
 """
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
-
 
 def test_pretty_rational():
     expr = y*x**-2
@@ -2091,10 +2085,28 @@ E \n\
 
     expr = euler(1/(1 + 1/(1 + 1/n)))
     ascii_str = \
-'E         \n     1    \n ---------\n       1  \n 1 + -----\n         1\n     1 + -\n         n'
+"""\
+E         \n\
+     1    \n\
+ ---------\n\
+       1  \n\
+ 1 + -----\n\
+         1\n\
+     1 + -\n\
+         n\
+"""
 
     ucode_str = \
-'E         \n     1    \n ─────────\n       1  \n 1 + ─────\n         1\n     1 + ─\n         n'
+"""\
+E         \n\
+     1    \n\
+ ─────────\n\
+       1  \n\
+ 1 + ─────\n\
+         1\n\
+     1 + ─\n\
+         n\
+"""
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
 
@@ -2189,13 +2201,13 @@ def test_pretty_sqrt():
     ascii_str = \
 """\
    ___________\n\
-3 /   ___     \n\
-\\/  \\/ 5  + 1 \
+3 /       ___ \n\
+\\/  1 + \\/ 5  \
 """
     ucode_str = \
 """\
 3 ________\n\
-╲╱ √5 + 1 \
+╲╱ 1 + √5 \
 """
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -2216,18 +2228,40 @@ x ___\n\
 
     expr = sqrt(2 + pi)
     ascii_str = \
-'  ________\n\\/ pi + 2 '
+"""\
+  ________\n\
+\\/ 2 + pi \
+"""
     ucode_str = \
-'  _______\n╲╱ π + 2 '
+"""\
+  _______\n\
+╲╱ 2 + π \
+"""
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
 
     expr = (2 + (
         1 + x**2)/(2 + x))**Rational(1, 4) + (1 + x**Rational(1, 1000))/sqrt(3 + x**2)
     ascii_str = \
-'     ____________              \n    /      2        1000___    \n   /      x  + 1      \\/ x  + 1\n4 /   2 + ------  + -----------\n\\/        x + 2        ________\n                      /  2     \n                    \\/  x  + 3 '
+"""\
+     ____________              \n\
+    /      2        1000___    \n\
+   /      x  + 1      \\/ x  + 1\n\
+4 /   2 + ------  + -----------\n\
+\\/        x + 2        ________\n\
+                      /  2     \n\
+                    \\/  x  + 3 \
+"""
     ucode_str = \
-'     ____________              \n    ╱      2        1000___    \n   ╱      x  + 1      ╲╱ x  + 1\n4 ╱   2 + ──────  + ───────────\n╲╱        x + 2        ________\n                      ╱  2     \n                    ╲╱  x  + 3 '
+"""\
+     ____________              \n\
+    ╱      2        1000___    \n\
+   ╱      x  + 1      ╲╱ x  + 1\n\
+4 ╱   2 + ──────  + ───────────\n\
+╲╱        x + 2        ________\n\
+                      ╱  2     \n\
+                    ╲╱  x  + 3 \
+"""
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
 
@@ -2417,30 +2451,6 @@ def test_pretty_TransferFunction():
     assert upretty(tf3) == "  p  \n─────\np + 1"
 
 
-def test_pretty_DiscreteTransferFunction():
-    tf1 = DiscreteTransferFunction(s - 1, s + 1, s)
-    assert upretty(tf1) == \
-"""\
-s - 1        \n\
-───── [st: 1]\n\
-s + 1        \
-"""
-    tf2 = DiscreteTransferFunction(2*s + 1, 3 - p, s, Symbol('T'))
-    assert upretty(tf2) == \
-"""\
-2⋅s + 1        \n\
-─────── [st: T]\n\
- 3 - p         \
-"""
-    tf3 = DiscreteTransferFunction(p, p + 1, p, 0.1)
-    assert upretty(tf3) == \
-"""\
-  p                          \n\
-───── [st: 0.100000000000000]\n\
-p + 1                        \
-"""
-
-
 def test_pretty_Series():
     tf1 = TransferFunction(x + y, x - 2*y, y)
     tf2 = TransferFunction(x - y, x + y, y)
@@ -2454,17 +2464,58 @@ def test_pretty_Series():
     tfm5 = TransferFunctionMatrix([[-tf2, -tf1], [tf4, -tf3], [tf1, tf2]])
 
     expected1 = \
-'          ⎛ 2    ⎞\n⎛ x + y ⎞ ⎜x  + y⎟\n⎜───────⎟⋅⎜──────⎟\n⎝x - 2⋅y⎠ ⎝y - x ⎠'
+"""\
+          ⎛ 2    ⎞\n\
+⎛ x + y ⎞ ⎜x  + y⎟\n\
+⎜───────⎟⋅⎜──────⎟\n\
+⎝x - 2⋅y⎠ ⎝-x + y⎠\
+"""
     expected2 = \
-'⎛y - x⎞ ⎛-x - y ⎞\n⎜─────⎟⋅⎜───────⎟\n⎝x + y⎠ ⎝x - 2⋅y⎠'
+"""\
+⎛-x + y⎞ ⎛ -x - y⎞\n\
+⎜──────⎟⋅⎜───────⎟\n\
+⎝x + y ⎠ ⎝x - 2⋅y⎠\
+"""
     expected3 = \
-'⎛ 2    ⎞                            \n⎜x  + y⎟ ⎛ x + y ⎞ ⎛-x - y    x - y⎞\n⎜──────⎟⋅⎜───────⎟⋅⎜─────── + ─────⎟\n⎝y - x ⎠ ⎝x - 2⋅y⎠ ⎝x - 2⋅y   x + y⎠'
+"""\
+⎛ 2    ⎞                            \n\
+⎜x  + y⎟ ⎛ x + y ⎞ ⎛ -x - y   x - y⎞\n\
+⎜──────⎟⋅⎜───────⎟⋅⎜─────── + ─────⎟\n\
+⎝-x + y⎠ ⎝x - 2⋅y⎠ ⎝x - 2⋅y   x + y⎠\
+"""
     expected4 = \
-'                  ⎛         2    ⎞\n⎛ x + y    x - y⎞ ⎜x - y   x  + y⎟\n⎜─────── + ─────⎟⋅⎜───── + ──────⎟\n⎝x - 2⋅y   x + y⎠ ⎝x + y   y - x ⎠'
+"""\
+                  ⎛         2    ⎞\n\
+⎛ x + y    x - y⎞ ⎜x - y   x  + y⎟\n\
+⎜─────── + ─────⎟⋅⎜───── + ──────⎟\n\
+⎝x - 2⋅y   x + y⎠ ⎝x + y   -x + y⎠\
+"""
     expected5 = \
-'⎡ x + y   x - y⎤  ⎡ 2    ⎤ \n⎢───────  ─────⎥  ⎢x  + y⎥ \n⎢x - 2⋅y  x + y⎥  ⎢──────⎥ \n⎢              ⎥  ⎢y - x ⎥ \n⎢ 2            ⎥ ⋅⎢      ⎥ \n⎢x  + y     2  ⎥  ⎢ -2   ⎥ \n⎢──────     ─  ⎥  ⎢ ───  ⎥ \n⎣y - x      3  ⎦τ ⎣  3   ⎦τ'
+"""\
+⎡ x + y   x - y⎤  ⎡ 2    ⎤ \n\
+⎢───────  ─────⎥  ⎢x  + y⎥ \n\
+⎢x - 2⋅y  x + y⎥  ⎢──────⎥ \n\
+⎢              ⎥  ⎢-x + y⎥ \n\
+⎢ 2            ⎥ ⋅⎢      ⎥ \n\
+⎢x  + y     2  ⎥  ⎢ -2   ⎥ \n\
+⎢──────     ─  ⎥  ⎢ ───  ⎥ \n\
+⎣-x + y     3  ⎦τ ⎣  3   ⎦τ\
+"""
     expected6 = \
-'                                              ⎛⎡ x + y    x - y ⎤    ⎡ x - y    x + y ⎤ ⎞\n                                              ⎜⎢───────   ───── ⎥    ⎢ ─────   ───────⎥ ⎟\n⎡ x + y   x - y⎤  ⎡                   2    ⎤  ⎜⎢x - 2⋅y   x + y ⎥    ⎢ x + y   x - 2⋅y⎥ ⎟\n⎢───────  ─────⎥  ⎢ x + y   y - x  - x  - y⎥  ⎜⎢                ⎥    ⎢                ⎥ ⎟\n⎢x - 2⋅y  x + y⎥  ⎢───────  ─────  ────────⎥  ⎜⎢ 2              ⎥    ⎢          2     ⎥ ⎟\n⎢              ⎥  ⎢x - 2⋅y  x + y   y - x  ⎥  ⎜⎢x  + y     -2   ⎥    ⎢  -2     x  + y ⎥ ⎟\n⎢ 2            ⎥ ⋅⎢                        ⎥ ⋅⎜⎢──────     ───  ⎥  + ⎢  ───    ────── ⎥ ⎟\n⎢x  + y     2  ⎥  ⎢ 2                      ⎥  ⎜⎢y - x       3   ⎥    ⎢   3     y - x  ⎥ ⎟\n⎢──────     ─  ⎥  ⎢x  + y    -2     x - y  ⎥  ⎜⎢                ⎥    ⎢                ⎥ ⎟\n⎣y - x      3  ⎦τ ⎢──────    ───    ─────  ⎥  ⎜⎢ y - x   -x - y ⎥    ⎢-x - y    y - x ⎥ ⎟\n                  ⎣y - x      3     x + y  ⎦τ ⎜⎢ ─────   ───────⎥    ⎢───────   ───── ⎥ ⎟\n                                              ⎝⎣ x + y   x - 2⋅y⎦τ   ⎣x - 2⋅y   x + y ⎦τ⎠'
+"""\
+                                               ⎛⎡ x + y    x - y ⎤    ⎡ x - y    x + y ⎤ ⎞\n\
+                                               ⎜⎢───────   ───── ⎥    ⎢ ─────   ───────⎥ ⎟\n\
+⎡ x + y   x - y⎤  ⎡                    2    ⎤  ⎜⎢x - 2⋅y   x + y ⎥    ⎢ x + y   x - 2⋅y⎥ ⎟\n\
+⎢───────  ─────⎥  ⎢ x + y   -x + y  - x  - y⎥  ⎜⎢                ⎥    ⎢                ⎥ ⎟\n\
+⎢x - 2⋅y  x + y⎥  ⎢───────  ──────  ────────⎥  ⎜⎢ 2              ⎥    ⎢          2     ⎥ ⎟\n\
+⎢              ⎥  ⎢x - 2⋅y  x + y    -x + y ⎥  ⎜⎢x  + y     -2   ⎥    ⎢  -2     x  + y ⎥ ⎟\n\
+⎢ 2            ⎥ ⋅⎢                         ⎥ ⋅⎜⎢──────     ───  ⎥  + ⎢  ───    ────── ⎥ ⎟\n\
+⎢x  + y     2  ⎥  ⎢ 2                       ⎥  ⎜⎢-x + y      3   ⎥    ⎢   3     -x + y ⎥ ⎟\n\
+⎢──────     ─  ⎥  ⎢x  + y    -2      x - y  ⎥  ⎜⎢                ⎥    ⎢                ⎥ ⎟\n\
+⎣-x + y     3  ⎦τ ⎢──────    ───     ─────  ⎥  ⎜⎢-x + y    -x - y⎥    ⎢ -x - y  -x + y ⎥ ⎟\n\
+                  ⎣-x + y     3      x + y  ⎦τ ⎜⎢──────   ───────⎥    ⎢───────  ────── ⎥ ⎟\n\
+                                               ⎝⎣x + y    x - 2⋅y⎦τ   ⎣x - 2⋅y  x + y  ⎦τ⎠\
+"""
 
     assert upretty(Series(tf1, tf3)) == expected1
     assert upretty(Series(-tf2, -tf1)) == expected2
@@ -2492,16 +2543,58 @@ def test_pretty_Parallel():
 x - 2⋅y   x + y\
 """
     expected2 = \
-'y - x   -x - y \n───── + ───────\nx + y   x - 2⋅y'
+"""\
+-x + y    -x - y\n\
+────── + ───────\n\
+x + y    x - 2⋅y\
+"""
     expected3 = \
-' 2                                  \nx  + y    x + y    ⎛-x - y ⎞ ⎛x - y⎞\n────── + ─────── + ⎜───────⎟⋅⎜─────⎟\ny - x    x - 2⋅y   ⎝x - 2⋅y⎠ ⎝x + y⎠'
-
+"""\
+ 2                                  \n\
+x  + y    x + y    ⎛ -x - y⎞ ⎛x - y⎞\n\
+────── + ─────── + ⎜───────⎟⋅⎜─────⎟\n\
+-x + y   x - 2⋅y   ⎝x - 2⋅y⎠ ⎝x + y⎠\
+"""
     expected4 = \
-'                            ⎛ 2    ⎞\n⎛ x + y ⎞ ⎛x - y⎞   ⎛x - y⎞ ⎜x  + y⎟\n⎜───────⎟⋅⎜─────⎟ + ⎜─────⎟⋅⎜──────⎟\n⎝x - 2⋅y⎠ ⎝x + y⎠   ⎝x + y⎠ ⎝y - x ⎠'
+"""\
+                            ⎛ 2    ⎞\n\
+⎛ x + y ⎞ ⎛x - y⎞   ⎛x - y⎞ ⎜x  + y⎟\n\
+⎜───────⎟⋅⎜─────⎟ + ⎜─────⎟⋅⎜──────⎟\n\
+⎝x - 2⋅y⎠ ⎝x + y⎠   ⎝x + y⎠ ⎝-x + y⎠\
+"""
     expected5 = \
-'⎡ x + y    y - x ⎤    ⎡ x - y    x + y ⎤    ⎡ x + y    x - y ⎤ \n⎢───────   ───── ⎥    ⎢ ─────   ───────⎥    ⎢───────   ───── ⎥ \n⎢x - 2⋅y   x + y ⎥    ⎢ x + y   x - 2⋅y⎥    ⎢x - 2⋅y   x + y ⎥ \n⎢                ⎥    ⎢                ⎥    ⎢                ⎥ \n⎢ 2            2 ⎥    ⎢     2    2     ⎥    ⎢ 2            2 ⎥ \n⎢x  + y   x - y  ⎥    ⎢x - y    x  + y ⎥    ⎢x  + y   x - y  ⎥ \n⎢──────   ────── ⎥  + ⎢──────   ────── ⎥  + ⎢──────   ────── ⎥ \n⎢y - x     3     ⎥    ⎢ 3       y - x  ⎥    ⎢y - x     3     ⎥ \n⎢         x  + x ⎥    ⎢x  + x          ⎥    ⎢         x  + x ⎥ \n⎢                ⎥    ⎢                ⎥    ⎢                ⎥ \n⎢ y - x   -x - y ⎥    ⎢-x - y    y - x ⎥    ⎢ y - x   -x - y ⎥ \n⎢ ─────   ───────⎥    ⎢───────   ───── ⎥    ⎢ ─────   ───────⎥ \n⎣ x + y   x - 2⋅y⎦τ   ⎣x - 2⋅y   x + y ⎦τ   ⎣ x + y   x - 2⋅y⎦τ'
+"""\
+⎡ x + y   -x + y ⎤    ⎡ x - y    x + y ⎤    ⎡ x + y    x - y ⎤ \n\
+⎢───────  ────── ⎥    ⎢ ─────   ───────⎥    ⎢───────   ───── ⎥ \n\
+⎢x - 2⋅y  x + y  ⎥    ⎢ x + y   x - 2⋅y⎥    ⎢x - 2⋅y   x + y ⎥ \n\
+⎢                ⎥    ⎢                ⎥    ⎢                ⎥ \n\
+⎢ 2            2 ⎥    ⎢     2    2     ⎥    ⎢ 2            2 ⎥ \n\
+⎢x  + y   x - y  ⎥    ⎢x - y    x  + y ⎥    ⎢x  + y   x - y  ⎥ \n\
+⎢──────   ────── ⎥  + ⎢──────   ────── ⎥  + ⎢──────   ────── ⎥ \n\
+⎢-x + y    3     ⎥    ⎢ 3       -x + y ⎥    ⎢-x + y    3     ⎥ \n\
+⎢         x  + x ⎥    ⎢x  + x          ⎥    ⎢         x  + x ⎥ \n\
+⎢                ⎥    ⎢                ⎥    ⎢                ⎥ \n\
+⎢-x + y    -x - y⎥    ⎢ -x - y  -x + y ⎥    ⎢-x + y    -x - y⎥ \n\
+⎢──────   ───────⎥    ⎢───────  ────── ⎥    ⎢──────   ───────⎥ \n\
+⎣x + y    x - 2⋅y⎦τ   ⎣x - 2⋅y  x + y  ⎦τ   ⎣x + y    x - 2⋅y⎦τ\
+"""
     expected6 = \
-'⎡ x - y    x + y ⎤                        ⎡ y - x   -x - y  ⎤ \n⎢ ─────   ───────⎥                        ⎢ ─────   ─────── ⎥ \n⎢ x + y   x - 2⋅y⎥  ⎡-x - y    y - x ⎤    ⎢ x + y   x - 2⋅y ⎥ \n⎢                ⎥  ⎢───────   ───── ⎥    ⎢                 ⎥ \n⎢     2    2     ⎥  ⎢x - 2⋅y   x + y ⎥    ⎢ 2          2    ⎥ \n⎢x - y    x  + y ⎥  ⎢                ⎥    ⎢y  - x   - x  - y⎥ \n⎢──────   ────── ⎥ ⋅⎢   2           2⎥  + ⎢──────   ────────⎥ \n⎢ 3       y - x  ⎥  ⎢- x  - y  x - y ⎥    ⎢ 3        y - x  ⎥ \n⎢x  + x          ⎥  ⎢────────  ──────⎥    ⎢x  + x           ⎥ \n⎢                ⎥  ⎢ y - x     3    ⎥    ⎢                 ⎥ \n⎢-x - y    y - x ⎥  ⎣          x  + x⎦τ   ⎢ x + y    x - y  ⎥ \n⎢───────   ───── ⎥                        ⎢───────   ─────  ⎥ \n⎣x - 2⋅y   x + y ⎦τ                       ⎣x - 2⋅y   x + y  ⎦τ'
+"""\
+⎡ x - y    x + y ⎤                        ⎡-x + y    -x - y ⎤ \n\
+⎢ ─────   ───────⎥                        ⎢──────   ─────── ⎥ \n\
+⎢ x + y   x - 2⋅y⎥  ⎡ -x - y   -x + y⎤    ⎢x + y    x - 2⋅y ⎥ \n\
+⎢                ⎥  ⎢───────   ──────⎥    ⎢                 ⎥ \n\
+⎢     2    2     ⎥  ⎢x - 2⋅y   x + y ⎥    ⎢      2     2    ⎥ \n\
+⎢x - y    x  + y ⎥  ⎢                ⎥    ⎢-x + y   - x  - y⎥ \n\
+⎢──────   ────── ⎥ ⋅⎢   2           2⎥  + ⎢───────  ────────⎥ \n\
+⎢ 3       -x + y ⎥  ⎢- x  - y  x - y ⎥    ⎢  3       -x + y ⎥ \n\
+⎢x  + x          ⎥  ⎢────────  ──────⎥    ⎢ x  + x          ⎥ \n\
+⎢                ⎥  ⎢ -x + y    3    ⎥    ⎢                 ⎥ \n\
+⎢ -x - y  -x + y ⎥  ⎣          x  + x⎦τ   ⎢ x + y    x - y  ⎥ \n\
+⎢───────  ────── ⎥                        ⎢───────   ─────  ⎥ \n\
+⎣x - 2⋅y  x + y  ⎦τ                       ⎣x - 2⋅y   x + y  ⎦τ\
+"""
+
     assert upretty(Parallel(tf1, tf2)) == expected1
     assert upretty(Parallel(-tf2, -tf1)) == expected2
     assert upretty(Parallel(tf3, tf1, Series(-tf1, tf2))) == expected3
@@ -2751,114 +2844,6 @@ def test_pretty_TransferFunctionMatrix():
         expected5
 
 
-    dtf1 = DiscreteTransferFunction(x + y, x - 2*y, y, 0.1)
-    dtf2 = DiscreteTransferFunction(x - y, x + y, y, 0.1)
-
-    expected6 = \
-"""\
-     ⎡ x + y ⎤         \n\
-     ⎢───────⎥         \n\
-     ⎢x - 2⋅y⎥         \n\
-     ⎢       ⎥         \n\
-     ⎢ x - y ⎥         \n\
-     ⎢ ───── ⎥         \n\
-     ⎣ x + y ⎦{k}      \n\
-[st: 0.100000000000000]\
-"""
-
-    assert upretty(TransferFunctionMatrix([[dtf1], [dtf2]])) == expected6
-
-
-def test_pretty_StateSpace():
-    ss1 = StateSpace(Matrix([a]), Matrix([b]), Matrix([c]), Matrix([d]))
-    A = Matrix([[0, 1], [1, 0]])
-    B = Matrix([1, 0])
-    C = Matrix([[0, 1]])
-    D = Matrix([0])
-    ss2 = StateSpace(A, B, C, D)
-    ss3 = StateSpace(Matrix([[-1.5, -2], [1, 0]]),
-                    Matrix([[0.5, 0], [0, 1]]),
-                    Matrix([[0, 1], [0, 2]]),
-                    Matrix([[2, 2], [1, 1]]))
-
-    expected1 = \
-"""\
-⎡[a]  [b]⎤\n\
-⎢        ⎥\n\
-⎣[c]  [d]⎦\
-"""
-    expected2 = \
-"""\
-⎡⎡0  1⎤  ⎡1⎤⎤\n\
-⎢⎢    ⎥  ⎢ ⎥⎥\n\
-⎢⎣1  0⎦  ⎣0⎦⎥\n\
-⎢           ⎥\n\
-⎣[0  1]  [0]⎦\
-"""
-    expected3 = \
-"""\
-⎡⎡-1.5  -2⎤  ⎡0.5  0⎤⎤\n\
-⎢⎢        ⎥  ⎢      ⎥⎥\n\
-⎢⎣ 1    0 ⎦  ⎣ 0   1⎦⎥\n\
-⎢                    ⎥\n\
-⎢  ⎡0  1⎤     ⎡2  2⎤ ⎥\n\
-⎢  ⎢    ⎥     ⎢    ⎥ ⎥\n\
-⎣  ⎣0  2⎦     ⎣1  1⎦ ⎦\
-"""
-
-    assert upretty(ss1) == expected1
-    assert upretty(ss2) == expected2
-    assert upretty(ss3) == expected3
-
-
-def test_pretty_DiscreteStateSpace():
-    ss1 = DiscreteStateSpace(Matrix([a]), Matrix([b]), Matrix([c]), Matrix([d]))
-    A = Matrix([[0, 1], [1, 0]])
-    B = Matrix([1, 0])
-    C = Matrix([[0, 1]])
-    D = Matrix([0])
-    ss2 = DiscreteStateSpace(A, B, C, D, Symbol('T'))
-    ss3 = DiscreteStateSpace(Matrix([[-1.5, -2], [1, 0]]),
-                    Matrix([[0.5, 0], [0, 1]]),
-                    Matrix([[0, 1], [0, 2]]),
-                    Matrix([[2, 2], [1, 1]]), 0.1)
-
-    expected1 = \
-"""\
-⎡[a]  [b]⎤\n\
-⎢        ⎥\n\
-⎣[c]  [d]⎦\n\
-          \n\
- [st: 1]  \
-"""
-    expected2 = \
-"""\
-⎡⎡0  1⎤  ⎡1⎤⎤\n\
-⎢⎢    ⎥  ⎢ ⎥⎥\n\
-⎢⎣1  0⎦  ⎣0⎦⎥\n\
-⎢           ⎥\n\
-⎣[0  1]  [0]⎦\n\
-             \n\
-   [st: T]   \
-"""
-    expected3 = \
-"""\
-⎡⎡-1.5  -2⎤  ⎡0.5  0⎤⎤ \n\
-⎢⎢        ⎥  ⎢      ⎥⎥ \n\
-⎢⎣ 1    0 ⎦  ⎣ 0   1⎦⎥ \n\
-⎢                    ⎥ \n\
-⎢  ⎡0  1⎤     ⎡2  2⎤ ⎥ \n\
-⎢  ⎢    ⎥     ⎢    ⎥ ⎥ \n\
-⎣  ⎣0  2⎦     ⎣1  1⎦ ⎦ \n\
-                       \n\
-[st: 0.100000000000000]\
-"""
-
-    assert upretty(ss1) == expected1
-    assert upretty(ss2) == expected2
-    assert upretty(ss3) == expected3
-
-
 def test_pretty_order():
     expr = O(1)
     ascii_str = \
@@ -3036,13 +3021,6 @@ dy dx             \
 -----\\x  + log(x)/\n\
 dy dx             \
 """
-    ascii_str_3 = \
-"""\
-  2               \n\
- d   / 2         \\\n\
------\\x  + log(x)/\n\
-dy dx             \
-"""
     ucode_str_1 = \
 """\
    2              \n\
@@ -3057,15 +3035,8 @@ dy dx             \
 ─────⎝x  + log(x)⎠\n\
 dy dx             \
 """
-    ucode_str_3 = \
-"""\
-  2               \n\
- d   ⎛ 2         ⎞\n\
-─────⎝x  + log(x)⎠\n\
-dy dx             \
-"""
-    assert pretty(expr) in [ascii_str_1, ascii_str_2, ascii_str_3]
-    assert upretty(expr) in [ucode_str_1, ucode_str_2, ucode_str_3]
+    assert pretty(expr) in [ascii_str_1, ascii_str_2]
+    assert upretty(expr) in [ucode_str_1, ucode_str_2]
 
     expr = Derivative(2*x*y, y, x) + x**2
     ascii_str_1 = \
@@ -3079,13 +3050,6 @@ dx dy            \
 """\
         2        \n\
  2     d         \n\
-x  + -----(2*x*y)\n\
-     dx dy       \
-"""
-    ascii_str_3 = \
-"""\
-       2         \n\
- 2    d          \n\
 x  + -----(2*x*y)\n\
      dx dy       \
 """
@@ -3103,29 +3067,22 @@ x  + -----(2*x*y)\n\
 x  + ─────(2⋅x⋅y)\n\
      ∂x ∂y       \
 """
-    ucode_str_3 = \
-"""\
-       2         \n\
- 2    ∂          \n\
-x  + ─────(2⋅x⋅y)\n\
-     ∂x ∂y       \
-"""
-    assert pretty(expr) in [ascii_str_1, ascii_str_2, ascii_str_3]
-    assert upretty(expr) in [ucode_str_1, ucode_str_2, ucode_str_3]
+    assert pretty(expr) in [ascii_str_1, ascii_str_2]
+    assert upretty(expr) in [ucode_str_1, ucode_str_2]
 
     expr = Derivative(2*x*y, x, x)
     ascii_str = \
 """\
- 2        \n\
-d         \n\
+  2       \n\
+ d        \n\
 ---(2*x*y)\n\
   2       \n\
 dx        \
 """
     ucode_str = \
 """\
- 2        \n\
-∂         \n\
+  2       \n\
+ ∂        \n\
 ───(2⋅x⋅y)\n\
   2       \n\
 ∂x        \
@@ -3196,16 +3153,16 @@ dα      \
 
     ascii_str = \
 """\
- n       \n\
-d        \n\
+  n      \n\
+ d       \n\
 ---(f(x))\n\
   n      \n\
 dx       \
 """
     ucode_str = \
 """\
- n       \n\
-d        \n\
+  n      \n\
+ d       \n\
 ───(f(x))\n\
   n      \n\
 dx       \
@@ -3339,11 +3296,11 @@ def test_pretty_integrals():
 """
     ucode_str = \
 """\
-10       \n\
-⌠        \n\
-⎮    2   \n\
-⎮   x  dx\n\
-⌡        \n\
+ 10      \n\
+ ⌠       \n\
+ ⎮   2   \n\
+ ⎮  x  dx\n\
+ ⌡       \n\
 1/2      \
 """
     assert pretty(expr) == ascii_str
@@ -3380,7 +3337,7 @@ def test_pretty_integrals():
   |   |   cos(phi)                 \n\
   |   |                            \n\
  /   /                             \n\
-0    0                             \
+ 0   0                             \
 """
     ucode_str = \
 """\
@@ -3479,7 +3436,6 @@ def test_pretty_matrix():
     expr = diag(*MatrixSymbol('vdot_msc',1,3))
     assert upretty(expr) == unicode_str
 
-
 def test_pretty_ndim_arrays():
     x, y, z, w = symbols("x y z w")
 
@@ -3489,11 +3445,6 @@ def test_pretty_ndim_arrays():
 
         assert pretty(M) == "x"
         assert upretty(M) == "x"
-
-        assert pretty(ArrayType([])) == "[]"
-        assert upretty(ArrayType([])) == "[]"
-        assert pretty(ArrayType([], (0, 2))) == "[]"
-        assert pretty(ArrayType([], (2, 0))) == "[]"
 
         M = ArrayType([[1/x, y], [z, w]])
         M1 = ArrayType([1/x, y, z])
@@ -3672,29 +3623,6 @@ def test_tensor_TensorProduct():
     assert upretty(TensorProduct(A, B, A)) == "A\u2297B\u2297A"
 
 
-def test_tensor_ArrayTensorProduct():
-    from sympy.tensor.array.expressions import ArrayAdd, ArrayTensorProduct
-    A = MatrixSymbol("A", 3, 4)
-    B = MatrixSymbol("B", 4, 5)
-    C = MatrixSymbol("C", 3, 4)
-    assert upretty(ArrayTensorProduct(A, B)) == "A\u22a0B"
-    assert pretty(ArrayTensorProduct(A, B)) == "A.*B"
-    assert upretty(ArrayAdd(ArrayTensorProduct(A, B), ArrayTensorProduct(C, B))) == \
-        "A\u22a0B + C\u22a0B"
-    assert upretty(ArrayTensorProduct(ArrayAdd(A, C), B)) == "(A + C)\u22a0B"
-    assert upretty(ArrayTensorProduct(A + C, B)) == "(A + C)\u22a0B"
-
-
-def test_tensor_ArrayElementwiseApplyFunc():
-    from sympy.tensor.array.expressions import ArraySymbol, ArrayTensorProduct
-    from sympy.tensor.array.expressions.array_expressions import ArrayElementwiseApplyFunc
-    A = ArraySymbol("A", (2, 3))
-    assert upretty(ArrayElementwiseApplyFunc(exp, A)) == "exp\u02f3(A)"
-    assert pretty(ArrayElementwiseApplyFunc(exp, A)) == "exp.(A)"
-    assert upretty(ArrayElementwiseApplyFunc(sin, ArrayTensorProduct(A, A))) == \
-        "sin\u02f3(A\u22a0A)"
-
-
 def test_diffgeom_print_WedgeProduct():
     from sympy.diffgeom.rn import R2
     from sympy.diffgeom import WedgeProduct
@@ -3837,7 +3765,7 @@ tr⎜⎢    ⎥⎟ + tr⎜⎢    ⎥⎟
 
 def test_MatrixSlice():
     n = Symbol('n', integer=True)
-    x, y, z, w, t = symbols('x y z w t', positive=True)
+    x, y, z, w, t, = symbols('x y z w t')
     X = MatrixSymbol('X', n, n)
     Y = MatrixSymbol('Y', 10, 10)
     Z = MatrixSymbol('Z', 10, 10)
@@ -3848,6 +3776,8 @@ def test_MatrixSlice():
     assert pretty(expr) == upretty(expr) == 'X[x:x + 1, y:y + 1]'
     expr = X[x:x + 1:2, y:y + 1:2]
     assert pretty(expr) == upretty(expr) == 'X[x:x + 1:2, y:y + 1:2]'
+    expr = X[:x, y:]
+    assert pretty(expr) == upretty(expr) == 'X[:x, y:]'
     expr = X[:x, y:]
     assert pretty(expr) == upretty(expr) == 'X[:x, y:]'
     expr = X[x:, :y]
@@ -3901,12 +3831,12 @@ def test_MatrixExpressions():
     expr = (X.T*X).applyfunc(sin)
 
     ascii_str = """\
-    / T  \\\n\
-sin.\\X *X/\
+              / T  \\\n\
+(d -> sin(d)).\\X *X/\
 """
     ucode_str = """\
-    ⎛ T  ⎞\n\
-sin˳⎝X ⋅X⎠\
+             ⎛ T  ⎞\n\
+(d ↦ sin(d))˳⎝X ⋅X⎠\
 """
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -4148,9 +4078,9 @@ x⋅⎜⎨            ⎟\n\
 |                                       \n\
 <            1               for |y| < 1\n\
 |                                       \n\
-|   __0, 2 /1, 2       | 1\\             \n\
+|   __0, 2 /2, 1       | 1\\             \n\
 |y*/__     |           | -|   otherwise \n\
-\\  \\_|2, 2 \\      0, 1 | y/             \
+\\  \\_|2, 2 \\      1, 0 | y/             \
 """
     ucode_str = \
 """\
@@ -4160,9 +4090,9 @@ x⋅⎜⎨            ⎟\n\
 ⎪                                       \n\
 ⎨            1               for │y│ < 1\n\
 ⎪                                       \n\
-⎪  ╭─╮0, 2 ⎛1, 2       │ 1⎞             \n\
+⎪  ╭─╮0, 2 ⎛2, 1       │ 1⎞             \n\
 ⎪y⋅│╶┐     ⎜           │ ─⎟   otherwise \n\
-⎩  ╰─╯2, 2 ⎝      0, 1 │ y⎠             \
+⎩  ╰─╯2, 2 ⎝      1, 0 │ y⎠             \
 """
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -4437,7 +4367,6 @@ def test_any_object_in_sequence():
     assert upretty(
         expr2) == "{Basic(): Basic(Basic()), Basic(Basic()): Basic()}"
 
-
 def test_print_builtin_set():
     assert pretty(set()) == 'set()'
     assert upretty(set()) == 'set()'
@@ -4473,7 +4402,6 @@ frozenset({-, x})
 frozenset⎜⎨─, x⎬⎟
          ⎝⎩x   ⎭⎠\
 """
-
 
 def test_pretty_sets():
     s = FiniteSet
@@ -4596,19 +4524,6 @@ def test_pretty_ImageSet():
     assert pretty(imgset) == ascii_str
     assert upretty(imgset) == ucode_str
 
-    # issue 23449 centering issue
-    assert upretty([Symbol("ihat") / (Symbol("i") + 1)]) == '''\
-⎡  î  ⎤
-⎢─────⎥
-⎣i + 1⎦\
-'''
-    assert upretty(Matrix([Symbol("ihat"), Symbol("i") + 1])) == '''\
-⎡  î  ⎤
-⎢     ⎥
-⎣i + 1⎦\
-'''
-
-
 def test_pretty_ConditionSet():
     ascii_str = '{x | x in (-oo, oo) and sin(x) = 0}'
     ucode_str = '{x │ x ∊ ℝ ∧ (sin(x) = 0)}'
@@ -4654,7 +4569,6 @@ def test_pretty_ConditionSet():
     assert pretty(condset) == ascii_str
     assert upretty(condset) == ucode_str
 
-
 def test_pretty_ComplexRegion():
     from sympy.sets.fancysets import ComplexRegion
     cregion = ComplexRegion(Interval(3, 5)*Interval(4, 6))
@@ -4664,23 +4578,40 @@ def test_pretty_ComplexRegion():
     assert upretty(cregion) == ucode_str
 
     cregion = ComplexRegion(Interval(0, 1)*Interval(0, 2*pi), polar=True)
-    ascii_str = '{r*(cos(theta) + I*sin(theta)) | r, theta in [0, 1] x [0, 2*pi)}'
-    ucode_str = '{r⋅(cos(θ) + ⅈ⋅sin(θ)) │ r, θ ∊ [0, 1] × [0, 2⋅π)}'
+    ascii_str = '{r*(I*sin(theta) + cos(theta)) | r, theta in [0, 1] x [0, 2*pi)}'
+    ucode_str = '{r⋅(ⅈ⋅sin(θ) + cos(θ)) │ r, θ ∊ [0, 1] × [0, 2⋅π)}'
     assert pretty(cregion) == ascii_str
     assert upretty(cregion) == ucode_str
 
     cregion = ComplexRegion(Interval(3, 1/a**2)*Interval(4, 6))
-    ascii_str = '                       1            \n{x + y*I | x, y in [3, --] x [4, 6]}\n                        2           \n                       a            '
-    ucode_str = '⎧        │        ⎡   1 ⎤         ⎫\n⎪x + y⋅ⅈ │ x, y ∊ ⎢3, ──⎥ × [4, 6]⎪\n⎨        │        ⎢    2⎥         ⎬\n⎪        │        ⎣   a ⎦         ⎪\n⎩        │                        ⎭'
+    ascii_str = '''\
+                       1            \n\
+{x + y*I | x, y in [3, --] x [4, 6]}
+                        2           \n\
+                       a            '''
+    ucode_str = '''\
+⎧        │        ⎡   1 ⎤         ⎫
+⎪x + y⋅ⅈ │ x, y ∊ ⎢3, ──⎥ × [4, 6]⎪
+⎨        │        ⎢    2⎥         ⎬
+⎪        │        ⎣   a ⎦         ⎪
+⎩        │                        ⎭'''
     assert pretty(cregion) == ascii_str
     assert upretty(cregion) == ucode_str
 
     cregion = ComplexRegion(Interval(0, 1/a**2)*Interval(0, 2*pi), polar=True)
-    ascii_str = '                                                 1               \n{r*(cos(theta) + I*sin(theta)) | r, theta in [0, --] x [0, 2*pi)}\n                                                  2              \n                                                 a               '
-    ucode_str = '⎧                      │        ⎡   1 ⎤           ⎫\n⎪r⋅(cos(θ) + ⅈ⋅sin(θ)) │ r, θ ∊ ⎢0, ──⎥ × [0, 2⋅π)⎪\n⎨                      │        ⎢    2⎥           ⎬\n⎪                      │        ⎣   a ⎦           ⎪\n⎩                      │                          ⎭'
+    ascii_str = '''\
+                                                 1               \n\
+{r*(I*sin(theta) + cos(theta)) | r, theta in [0, --] x [0, 2*pi)}
+                                                  2              \n\
+                                                 a               '''
+    ucode_str = '''\
+⎧                      │        ⎡   1 ⎤           ⎫
+⎪r⋅(ⅈ⋅sin(θ) + cos(θ)) │ r, θ ∊ ⎢0, ──⎥ × [0, 2⋅π)⎪
+⎨                      │        ⎢    2⎥           ⎬
+⎪                      │        ⎣   a ⎦           ⎪
+⎩                      │                          ⎭'''
     assert pretty(cregion) == ascii_str
     assert upretty(cregion) == ucode_str
-
 
 def test_pretty_Union_issue_10414():
     a, b = Interval(2, 3), Interval(4, 7)
@@ -4688,7 +4619,6 @@ def test_pretty_Union_issue_10414():
     ascii_str = '[2, 3] U [4, 7]'
     assert upretty(Union(a, b)) == ucode_str
     assert pretty(Union(a, b)) == ascii_str
-
 
 def test_pretty_Intersection_issue_10414():
     x, y, z, w = symbols('x, y, z, w')
@@ -4698,20 +4628,17 @@ def test_pretty_Intersection_issue_10414():
     assert upretty(Intersection(a, b)) == ucode_str
     assert pretty(Intersection(a, b)) == ascii_str
 
-
 def test_ProductSet_exponent():
     ucode_str = '      1\n[0, 1] '
     assert upretty(Interval(0, 1)**1) == ucode_str
     ucode_str = '      2\n[0, 1] '
     assert upretty(Interval(0, 1)**2) == ucode_str
 
-
 def test_ProductSet_parenthesis():
     ucode_str = '([4, 7] × {1, 2}) ∪ ([2, 3] × [4, 7])'
 
     a, b = Interval(2, 3), Interval(4, 7)
     assert upretty(Union(a*b, b*FiniteSet(1, 2))) == ucode_str
-
 
 def test_ProductSet_prod_char_issue_10413():
     ascii_str = '[2, 3] x [4, 7]'
@@ -4720,7 +4647,6 @@ def test_ProductSet_prod_char_issue_10413():
     a, b = Interval(2, 3), Interval(4, 7)
     assert pretty(a*b) == ascii_str
     assert upretty(a*b) == ucode_str
-
 
 def test_pretty_sequences():
     s1 = SeqFormula(a**2, (0, oo))
@@ -4802,9 +4728,9 @@ def test_pretty_sequences():
     assert upretty(SeqMul(s5, s6)) == ucode_str
 
     # Sequences with symbolic limits, issue 12629
-    s7 = SeqFormula(a, (a, 0, x))
-    assert pretty(s7) == 'SeqFormula(a, (a, 0, x))'
-    assert upretty(s7) == 'SeqFormula(a, (a, 0, x))'
+    s7 = SeqFormula(a**2, (a, 0, x))
+    raises(NotImplementedError, lambda: pretty(s7))
+    raises(NotImplementedError, lambda: upretty(s7))
 
     b = Symbol('b')
     s8 = SeqFormula(b*a**2, (a, 0, 2))
@@ -4812,37 +4738,6 @@ def test_pretty_sequences():
     ucode_str = '[0, b, 4⋅b]'
     assert pretty(s8) == ascii_str
     assert upretty(s8) == ucode_str
-
-
-def test_pretty_sequences_symbolic_limits():
-    n, k = symbols('n k', integer=True)
-    for limits, ascii_str, ucode_str in [
-        ((n, k, oo), 'SeqFormula(n, (n, k, oo))',
-         'SeqFormula(n, (n, k, ∞))'),
-        ((n, -oo, k), 'SeqFormula(n, (n, -oo, k))',
-         'SeqFormula(n, (n, -∞, k))'),
-        ((n, k, k + 2), 'SeqFormula(n, (n, k, k + 2))',
-         'SeqFormula(n, (n, k, k + 2))'),
-    ]:
-        seq = SeqFormula(n, limits)
-        assert pretty(seq) == ascii_str
-        assert upretty(seq) == ucode_str
-
-    formula = SeqFormula(n, (n, 0, k))
-    periodic = SeqPer((1, 2), (n, 0, k))
-    expected = 'SeqPer((1, 2), (n, 0, k))'
-    assert pretty(periodic) == expected
-    assert upretty(periodic) == expected
-    for cls in (SeqAdd, SeqMul):
-        seq = cls(formula, periodic)
-        expected = (cls.__name__ + '(SeqFormula(n, (n, 0, k)), '
-                    'SeqPer((1, 2), (n, 0, k)))')
-        assert pretty(seq) == expected
-        assert upretty(seq) == expected
-
-    assert upretty(SeqFormula(n**2, (n, 0, k))) == (
-        '          ⎛ 2           ⎞\n'
-        'SeqFormula⎝n , (n, 0, k)⎠')
 
 
 def test_pretty_FourierSeries():
@@ -4872,7 +4767,7 @@ def test_pretty_FormalPowerSeries():
 
     ascii_str = \
 """\
- oo              \n\
+  oo             \n\
 ____             \n\
 \\   `            \n\
  \\         -k  k \n\
@@ -4885,15 +4780,15 @@ k = 1            \
 
     ucode_str = \
 """\
- ∞               \n\
-____             \n\
-╲                \n\
- ╲         -k  k \n\
-  ╲   -(-1)  ⋅x  \n\
-  ╱   ───────────\n\
- ╱         k     \n\
-╱                \n\
-‾‾‾‾             \n\
+  ∞              \n\
+ ____            \n\
+ ╲               \n\
+  ╲        -k  k \n\
+   ╲  -(-1)  ⋅x  \n\
+   ╱  ───────────\n\
+  ╱        k     \n\
+ ╱               \n\
+ ‾‾‾‾            \n\
 k = 1            \
 """
 
@@ -5080,12 +4975,12 @@ def test_pretty_RootSum():
     ascii_str = \
 """\
        / 5           \\\n\
-RootSum\\w  + 11*w - 2/\
+RootSum\\x  + 11*x - 2/\
 """
     ucode_str = \
 """\
        ⎛ 5           ⎞\n\
-RootSum⎝w  + 11⋅w - 2⎠\
+RootSum⎝x  + 11⋅x - 2⎠\
 """
 
     assert pretty(expr) == ascii_str
@@ -5093,11 +4988,15 @@ RootSum⎝w  + 11⋅w - 2⎠\
 
     expr = RootSum(x**5 + 11*x - 2, Lambda(z, exp(z)))
     ascii_str = \
-"""       / 5                   w\\
-RootSum\\w  + 11*w - 2, w -> e /"""
+"""\
+       / 5                   z\\\n\
+RootSum\\x  + 11*x - 2, z -> e /\
+"""
     ucode_str = \
-"""       ⎛ 5                  w⎞
-RootSum⎝w  + 11⋅w - 2, w ↦ ℯ ⎠"""
+"""\
+       ⎛ 5                  z⎞\n\
+RootSum⎝x  + 11⋅x - 2, z ↦ ℯ ⎠\
+"""
 
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -5162,20 +5061,6 @@ def test_pretty_Boolean():
 
     assert pretty(expr) == "Not(x)"
     assert upretty(expr) == "¬x"
-
-    expr = Not(x > y, evaluate=False)
-    assert pretty(expr) == "Not(x > y)"
-    assert upretty(expr) == "¬(x > y)"
-
-    from sympy.sets.contains import Contains
-    from sympy.sets.sets import Interval
-    expr = Not(Contains(x, Interval(0, 1)), evaluate=False)
-    assert pretty(expr) == "Not(Contains(x, Interval(0, 1)))"
-    assert upretty(expr) == "¬(x ∈ [0, 1])"
-
-    expr = Not(Not(x, evaluate=False), evaluate=False)
-    assert pretty(expr) == "Not(Not(x))"
-    assert upretty(expr) == "¬¬x"
 
     expr = And(x, y)
 
@@ -5334,8 +5219,8 @@ def test_pretty_no_wrap_line():
     huge_expr = 0
     for i in range(20):
         huge_expr += i*sin(i + x)
-    assert xpretty(huge_expr, num_columns=80            ).find('\n') != -1
-    assert xpretty(huge_expr, num_columns=80, wrap_line=False).find('\n') == -1
+    assert xpretty(huge_expr            ).find('\n') != -1
+    assert xpretty(huge_expr, wrap_line=False).find('\n') == -1
 
 
 def test_settings():
@@ -5348,12 +5233,12 @@ def test_pretty_sum():
     expr = Sum(k**k, (k, 0, n))
     ascii_str = \
 """\
- n      \n\
-___     \n\
-\\  `    \n\
- \\     k\n\
- /    k \n\
-/__,    \n\
+  n     \n\
+ ___    \n\
+ \\  `   \n\
+  \\    k\n\
+  /   k \n\
+ /__,   \n\
 k = 0   \
 """
     ucode_str = \
@@ -5398,8 +5283,8 @@ k = ∞   \
     expr = Sum(k**(Integral(x**n, (x, -oo, oo))), (k, 0, n**n))
     ascii_str = \
 """\
+    n             \n\
    n              \n\
-  n               \n\
 ______            \n\
 \\     `           \n\
  \\        oo      \n\
@@ -5516,24 +5401,24 @@ k = n  + n + x  + x + - + -           \n\
 """
     ucode_str = \
 """\
-         ∞                           \n\
-         ⌠                           \n\
-         ⎮   x                       \n\
-         ⎮  x  dx                    \n\
-         ⌡                           \n\
-         -∞                          \n\
-          ______                     \n\
-          ╲                          \n\
+          ∞                          \n\
+          ⌠                          \n\
+          ⎮   x                      \n\
+          ⎮  x  dx                   \n\
+          ⌡                          \n\
+          -∞                         \n\
+           ______                    \n\
            ╲                         \n\
-            ╲                ∞       \n\
-             ╲               ⌠       \n\
-              ╲              ⎮   n   \n\
-              ╱              ⎮  x  dx\n\
-             ╱               ⌡       \n\
-            ╱                -∞      \n\
-           ╱                k        \n\
-          ╱                          \n\
-          ‾‾‾‾‾‾                     \n\
+            ╲                        \n\
+             ╲               ∞       \n\
+              ╲              ⌠       \n\
+               ╲             ⎮   n   \n\
+               ╱             ⎮  x  dx\n\
+              ╱              ⌡       \n\
+             ╱               -∞      \n\
+            ╱               k        \n\
+           ╱                         \n\
+           ‾‾‾‾‾‾                    \n\
      2        2       1   x          \n\
 k = n  + n + x  + x + ─ + ─          \n\
                       x   n          \
@@ -5567,18 +5452,18 @@ n  + n + x  + x + - + -           \n\
  2        2       1   x          \n\
 n  + n + x  + x + ─ + ─          \n\
                   x   n          \n\
-        ______                   \n\
-        ╲                        \n\
+         ______                  \n\
          ╲                       \n\
-          ╲              ∞       \n\
-           ╲             ⌠       \n\
-            ╲            ⎮   n   \n\
-            ╱            ⎮  x  dx\n\
-           ╱             ⌡       \n\
-          ╱              -∞      \n\
-         ╱              k        \n\
-        ╱                        \n\
-        ‾‾‾‾‾‾                   \n\
+          ╲                      \n\
+           ╲             ∞       \n\
+            ╲            ⌠       \n\
+             ╲           ⎮   n   \n\
+             ╱           ⎮  x  dx\n\
+            ╱            ⌡       \n\
+           ╱             -∞      \n\
+          ╱             k        \n\
+         ╱                       \n\
+         ‾‾‾‾‾‾                  \n\
          k = 0                   \
 """
     assert pretty(expr) == ascii_str
@@ -5587,7 +5472,7 @@ n  + n + x  + x + ─ + ─          \n\
     expr = Sum(x, (x, 0, oo))
     ascii_str = \
 """\
- oo    \n\
+  oo   \n\
  __    \n\
  \\ `   \n\
   )   x\n\
@@ -5612,12 +5497,12 @@ x = 0  \
     expr = Sum(x**2, (x, 0, oo))
     ascii_str = \
 """\
- oo     \n\
-___     \n\
-\\  `    \n\
- \\     2\n\
- /    x \n\
-/__,    \n\
+  oo    \n\
+ ___    \n\
+ \\  `   \n\
+  \\    2\n\
+  /   x \n\
+ /__,   \n\
 x = 0   \
 """
     ucode_str = \
@@ -5638,26 +5523,26 @@ x = 0   \
     expr = Sum(x/2, (x, 0, oo))
     ascii_str = \
 """\
- oo    \n\
-___    \n\
-\\  `   \n\
- \\    x\n\
-  )   -\n\
- /    2\n\
-/__,   \n\
+  oo   \n\
+ ___   \n\
+ \\  `  \n\
+  \\   x\n\
+   )  -\n\
+  /   2\n\
+ /__,  \n\
 x = 0  \
 """
     ucode_str = \
 """\
- ∞     \n\
-____   \n\
-╲      \n\
+  ∞    \n\
+ ____  \n\
  ╲     \n\
-  ╲   x\n\
-  ╱   ─\n\
- ╱    2\n\
-╱      \n\
-‾‾‾‾   \n\
+  ╲    \n\
+   ╲  x\n\
+   ╱  ─\n\
+  ╱   2\n\
+ ╱     \n\
+ ‾‾‾‾  \n\
 x = 0  \
 """
 
@@ -5667,7 +5552,7 @@ x = 0  \
     expr = Sum(x**3/2, (x, 0, oo))
     ascii_str = \
 """\
- oo     \n\
+  oo    \n\
 ____    \n\
 \\   `   \n\
  \\     3\n\
@@ -5679,15 +5564,15 @@ x = 0   \
 """
     ucode_str = \
 """\
- ∞      \n\
-____    \n\
-╲       \n\
- ╲     3\n\
-  ╲   x \n\
-  ╱   ──\n\
- ╱    2 \n\
-╱       \n\
-‾‾‾‾    \n\
+  ∞     \n\
+ ____   \n\
+ ╲      \n\
+  ╲    3\n\
+   ╲  x \n\
+   ╱  ──\n\
+  ╱   2 \n\
+ ╱      \n\
+ ‾‾‾‾   \n\
 x = 0   \
 """
 
@@ -5697,7 +5582,7 @@ x = 0   \
     expr = Sum((x**3*y**(x/2))**n, (x, 0, oo))
     ascii_str = \
 """\
- oo           \n\
+  oo          \n\
 ____          \n\
 \\   `         \n\
  \\           n\n\
@@ -5730,7 +5615,7 @@ x = 0         \
     expr = Sum(1/x**2, (x, 0, oo))
     ascii_str = \
 """\
- oo     \n\
+  oo    \n\
 ____    \n\
 \\   `   \n\
  \\    1 \n\
@@ -5742,15 +5627,15 @@ x = 0   \
 """
     ucode_str = \
 """\
- ∞      \n\
-____    \n\
-╲       \n\
- ╲    1 \n\
-  ╲   ──\n\
-  ╱    2\n\
- ╱    x \n\
-╱       \n\
-‾‾‾‾    \n\
+  ∞     \n\
+ ____   \n\
+ ╲      \n\
+  ╲   1 \n\
+   ╲  ──\n\
+   ╱   2\n\
+  ╱   x \n\
+ ╱      \n\
+ ‾‾‾‾   \n\
 x = 0   \
 """
 
@@ -5760,7 +5645,7 @@ x = 0   \
     expr = Sum(1/y**(a/b), (x, 0, oo))
     ascii_str = \
 """\
- oo       \n\
+  oo      \n\
 ____      \n\
 \\   `     \n\
  \\     -a \n\
@@ -5772,15 +5657,15 @@ x = 0     \
 """
     ucode_str = \
 """\
- ∞        \n\
-____      \n\
-╲         \n\
- ╲     -a \n\
-  ╲    ───\n\
-  ╱     b \n\
- ╱    y   \n\
-╱         \n\
-‾‾‾‾      \n\
+  ∞       \n\
+ ____     \n\
+ ╲        \n\
+  ╲    -a \n\
+   ╲   ───\n\
+   ╱    b \n\
+  ╱   y   \n\
+ ╱        \n\
+ ‾‾‾‾     \n\
 x = 0     \
 """
 
@@ -5816,9 +5701,45 @@ y = 1 x = 0    \
     expr = Sum(1/(1 + 1/(
         1 + 1/k)) + 1, (k, 111, 1 + 1/n), (k, 1/(1 + m), oo)) + 1/(1 + 1/k)
     ascii_str = \
-'              1                          \n          1 + -                          \n   oo         n                          \n _____    _____                          \n \\    `   \\    `                         \n  \\        \\      /        1    \\        \n   \\        \\     |1 + ---------|        \n    \\        \\    |          1  |     1  \n     )        )   |    1 + -----| + -----\n    /        /    |            1|       1\n   /        /     |        1 + -|   1 + -\n  /        /      \\            k/       k\n /____,   /____,                         \n      1   k = 111                        \nk = -----                                \n    m + 1                                '
+"""\
+               1                         \n\
+           1 + -                         \n\
+    oo         n                         \n\
+  _____    _____                         \n\
+  \\    `   \\    `                        \n\
+   \\        \\     /        1    \\        \n\
+    \\        \\    |1 + ---------|        \n\
+     \\        \\   |          1  |     1  \n\
+      )        )  |    1 + -----| + -----\n\
+     /        /   |            1|       1\n\
+    /        /    |        1 + -|   1 + -\n\
+   /        /     \\            k/       k\n\
+  /____,   /____,                        \n\
+      1   k = 111                        \n\
+k = -----                                \n\
+    m + 1                                \
+"""
     ucode_str = \
-'              1                          \n          1 + ─                          \n   ∞          n                          \n ______   ______                         \n ╲        ╲                              \n  ╲        ╲                             \n   ╲        ╲     ⎛        1    ⎞        \n    ╲        ╲    ⎜1 + ─────────⎟        \n     ╲        ╲   ⎜          1  ⎟     1  \n     ╱        ╱   ⎜    1 + ─────⎟ + ─────\n    ╱        ╱    ⎜            1⎟       1\n   ╱        ╱     ⎜        1 + ─⎟   1 + ─\n  ╱        ╱      ⎝            k⎠       k\n ╱        ╱                              \n ‾‾‾‾‾‾   ‾‾‾‾‾‾                         \n      1   k = 111                        \nk = ─────                                \n    m + 1                                '
+"""\
+               1                         \n\
+           1 + ─                         \n\
+    ∞          n                         \n\
+  ______   ______                        \n\
+  ╲        ╲                             \n\
+   ╲        ╲                            \n\
+    ╲        ╲    ⎛        1    ⎞        \n\
+     ╲        ╲   ⎜1 + ─────────⎟        \n\
+      ╲        ╲  ⎜          1  ⎟     1  \n\
+      ╱        ╱  ⎜    1 + ─────⎟ + ─────\n\
+     ╱        ╱   ⎜            1⎟       1\n\
+    ╱        ╱    ⎜        1 + ─⎟   1 + ─\n\
+   ╱        ╱     ⎝            k⎠       k\n\
+  ╱        ╱                             \n\
+  ‾‾‾‾‾‾   ‾‾‾‾‾‾                        \n\
+      1   k = 111                        \n\
+k = ─────                                \n\
+    m + 1                                \
+"""
 
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -5867,7 +5788,6 @@ kilogram⋅meter \n\
     assert pretty(expr.convert_to(kg*m**2/s**2)) == ascii_str1
     assert upretty(3*kg*x*m**2*y/s**2) == unicode_str2
     assert pretty(3*kg*x*m**2*y/s**2) == ascii_str2
-
 
 def test_pretty_Subs():
     f = Function('f')
@@ -5970,7 +5890,10 @@ def test_SingularityFunction():
 <x + 1> \
 """)
     assert xpretty(SingularityFunction(x, a, n), use_unicode=True) == (
-'       n\n<x - a> ')
+"""\
+        n\n\
+<-a + x> \
+""")
     assert xpretty(SingularityFunction(x, y, n), use_unicode=True) == (
 """\
        n\n\
@@ -5992,7 +5915,10 @@ def test_SingularityFunction():
 <x + 1> \
 """)
     assert xpretty(SingularityFunction(x, a, n), use_unicode=False) == (
-'       n\n<x - a> ')
+"""\
+        n\n\
+<-a + x> \
+""")
     assert xpretty(SingularityFunction(x, y, n), use_unicode=False) == (
 """\
        n\n\
@@ -6073,44 +5999,64 @@ def test_hyper():
  ┌─  ⎜  ─, -2⋅k   │  ⎟\n\
  ├─  ⎜  3         │ x⎟\n\
 2╵ 4 ⎜            │  ⎟\n\
-     ⎝-3, 3, 4, 5 │  ⎠\
+     ⎝3, 4, 5, -3 │  ⎠\
 """
     ascii_str = \
 """\
                       \n\
-  _  / pi         |  \\\n\
- |_  | --, -2*k   |  |\n\
- |   | 3          | x|\n\
+  _  /  pi        |  \\\n\
+ |_  |  --, -2*k  |  |\n\
+ |   |  3         | x|\n\
 2  4 |            |  |\n\
-     \\-3, 3, 4, 5 |  /\
+     \\3, 4, 5, -3 |  /\
 """
-
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
 
     expr = hyper((pi, S('2/3'), -2*k), (3, 4, 5, -3), x**2)
     ucode_str = \
 """\
- ┌─  ⎛2/3, π, -2⋅k │  2⎞\n\
+ ┌─  ⎛π, 2/3, -2⋅k │  2⎞\n\
  ├─  ⎜             │ x ⎟\n\
-3╵ 4 ⎝-3, 3, 4, 5  │   ⎠\
+3╵ 4 ⎝3, 4, 5, -3  │   ⎠\
 """
     ascii_str = \
 """\
   _                      \n\
- |_  /2/3, pi, -2*k |  2\\
- |   |              | x |
-3  4 \\ -3, 3, 4, 5  |   /"""
-
+ |_  /pi, 2/3, -2*k |  2\\\n\
+ |   |              | x |\n\
+3  4 \\ 3, 4, 5, -3  |   /\
+"""
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
 
     expr = hyper([1, 2], [3, 4], 1/(1/(1/(1/x + 1) + 1) + 1))
     ucode_str = \
-'     ⎛     │       1      ⎞\n     ⎜     │ ─────────────⎟\n     ⎜     │         1    ⎟\n ┌─  ⎜1, 2 │ 1 + ─────────⎟\n ├─  ⎜     │           1  ⎟\n2╵ 2 ⎜3, 4 │     1 + ─────⎟\n     ⎜     │             1⎟\n     ⎜     │         1 + ─⎟\n     ⎝     │             x⎠'
+"""\
+     ⎛     │       1      ⎞\n\
+     ⎜     │ ─────────────⎟\n\
+     ⎜     │         1    ⎟\n\
+ ┌─  ⎜1, 2 │ 1 + ─────────⎟\n\
+ ├─  ⎜     │           1  ⎟\n\
+2╵ 2 ⎜3, 4 │     1 + ─────⎟\n\
+     ⎜     │             1⎟\n\
+     ⎜     │         1 + ─⎟\n\
+     ⎝     │             x⎠\
+"""
 
     ascii_str = \
-'                           \n     /     |       1      \\\n     |     | -------------|\n  _  |     |         1    |\n |_  |1, 2 | 1 + ---------|\n |   |     |           1  |\n2  2 |3, 4 |     1 + -----|\n     |     |             1|\n     |     |         1 + -|\n     \\     |             x/'
+"""\
+                           \n\
+     /     |       1      \\\n\
+     |     | -------------|\n\
+  _  |     |         1    |\n\
+ |_  |1, 2 | 1 + ---------|\n\
+ |   |     |           1  |\n\
+2  2 |3, 4 |     1 + -----|\n\
+     |     |             1|\n\
+     |     |         1 + -|\n\
+     \\     |             x/\
+"""
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
 
@@ -6136,7 +6082,7 @@ def test_meijerg():
     ucode_str = \
 """\
         ⎛   π          │   ⎞\n\
-╭─╮0, 2 ⎜1, ─  2, 5, π │  2⎟\n\
+╭─╮0, 2 ⎜1, ─  2, π, 5 │  2⎟\n\
 │╶┐     ⎜   7          │ z ⎟\n\
 ╰─╯5, 0 ⎜              │   ⎟\n\
         ⎝              │   ⎠\
@@ -6144,7 +6090,7 @@ def test_meijerg():
     ascii_str = \
 """\
         /   pi           |   \\\n\
- __0, 2 |1, --  2, 5, pi |  2|\n\
+ __0, 2 |1, --  2, pi, 5 |  2|\n\
 /__     |   7            | z |\n\
 \\_|5, 0 |                |   |\n\
         \\                |   /\
@@ -6172,10 +6118,30 @@ def test_meijerg():
     expr = meijerg([1, 2, ], [4, 3], [3], [4, 5], 1/(1/(1/(1/x + 1) + 1) + 1))
 
     ucode_str = \
-'        ⎛           │       1      ⎞\n        ⎜           │ ─────────────⎟\n        ⎜           │         1    ⎟\n╭─╮1, 2 ⎜1, 2  3, 4 │ 1 + ─────────⎟\n│╶┐     ⎜           │           1  ⎟\n╰─╯4, 3 ⎜ 3    4, 5 │     1 + ─────⎟\n        ⎜           │             1⎟\n        ⎜           │         1 + ─⎟\n        ⎝           │             x⎠'
+"""\
+        ⎛           │       1      ⎞\n\
+        ⎜           │ ─────────────⎟\n\
+        ⎜           │         1    ⎟\n\
+╭─╮1, 2 ⎜1, 2  4, 3 │ 1 + ─────────⎟\n\
+│╶┐     ⎜           │           1  ⎟\n\
+╰─╯4, 3 ⎜ 3    4, 5 │     1 + ─────⎟\n\
+        ⎜           │             1⎟\n\
+        ⎜           │         1 + ─⎟\n\
+        ⎝           │             x⎠\
+"""
 
     ascii_str = \
-'        /           |       1      \\\n        |           | -------------|\n        |           |         1    |\n __1, 2 |1, 2  3, 4 | 1 + ---------|\n/__     |           |           1  |\n\\_|4, 3 | 3    4, 5 |     1 + -----|\n        |           |             1|\n        |           |         1 + -|\n        \\           |             x/'
+"""\
+        /           |       1      \\\n\
+        |           | -------------|\n\
+        |           |         1    |\n\
+ __1, 2 |1, 2  4, 3 | 1 + ---------|\n\
+/__     |           |           1  |\n\
+\\_|4, 3 | 3    4, 5 |     1 + -----|\n\
+        |           |             1|\n\
+        |           |         1 + -|\n\
+        \\           |             x/\
+"""
 
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -6183,10 +6149,36 @@ def test_meijerg():
     expr = Integral(expr, x)
 
     ucode_str = \
-'⌠                                        \n⎮         ⎛           │       1      ⎞   \n⎮         ⎜           │ ─────────────⎟   \n⎮         ⎜           │         1    ⎟   \n⎮ ╭─╮1, 2 ⎜1, 2  3, 4 │ 1 + ─────────⎟   \n⎮ │╶┐     ⎜           │           1  ⎟ dx\n⎮ ╰─╯4, 3 ⎜ 3    4, 5 │     1 + ─────⎟   \n⎮         ⎜           │             1⎟   \n⎮         ⎜           │         1 + ─⎟   \n⎮         ⎝           │             x⎠   \n⌡                                        '
+"""\
+⌠                                        \n\
+⎮         ⎛           │       1      ⎞   \n\
+⎮         ⎜           │ ─────────────⎟   \n\
+⎮         ⎜           │         1    ⎟   \n\
+⎮ ╭─╮1, 2 ⎜1, 2  4, 3 │ 1 + ─────────⎟   \n\
+⎮ │╶┐     ⎜           │           1  ⎟ dx\n\
+⎮ ╰─╯4, 3 ⎜ 3    4, 5 │     1 + ─────⎟   \n\
+⎮         ⎜           │             1⎟   \n\
+⎮         ⎜           │         1 + ─⎟   \n\
+⎮         ⎝           │             x⎠   \n\
+⌡                                        \
+"""
 
     ascii_str = \
-'  /                                       \n |                                        \n |         /           |       1      \\   \n |         |           | -------------|   \n |         |           |         1    |   \n |  __1, 2 |1, 2  3, 4 | 1 + ---------|   \n | /__     |           |           1  | dx\n | \\_|4, 3 | 3    4, 5 |     1 + -----|   \n |         |           |             1|   \n |         |           |         1 + -|   \n |         \\           |             x/   \n |                                        \n/                                         '
+"""\
+  /                                       \n\
+ |                                        \n\
+ |         /           |       1      \\   \n\
+ |         |           | -------------|   \n\
+ |         |           |         1    |   \n\
+ |  __1, 2 |1, 2  4, 3 | 1 + ---------|   \n\
+ | /__     |           |           1  | dx\n\
+ | \\_|4, 3 | 3    4, 5 |     1 + -----|   \n\
+ |         |           |             1|   \n\
+ |         |           |         1 + -|   \n\
+ |         \\           |             x/   \n\
+ |                                        \n\
+/                                         \
+"""
 
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -6266,7 +6258,7 @@ def test_pretty_special_functions():
      /  ___         \\\n\
      |\\/ 2 *y    ___|\n\
 atan2|-------, \\/ x |\n\
-     \\  20          /\
+     \\   20         /\
 """
     ucode_str = \
 """\
@@ -6404,14 +6396,6 @@ Pi|3; -|6|\n\
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
 
-    expr = jtheta(1, z, y)
-    assert pretty(expr) == "theta (z, y)\n     1      "
-    assert upretty(expr) == "\u03d1 (z, y)\n 1      "
-
-    expr = jtheta(1, z, y, 2)
-    assert pretty(expr) == "      (2)      \ntheta    (z, y)\n     1         "
-    assert upretty(expr) == "  (2)      \n\u03d1    (z, y)\n 1         "
-
 
 def test_RandomDomain():
     from sympy.stats import Normal, Die, Exponential, pspace, where
@@ -6471,13 +6455,13 @@ def test_issue_6359():
 
     assert pretty(Sum(x**2, (x, 0, 1))**2) == \
 """\
-          2\n\
-/ 1      \\ \n\
-|___     | \n\
-|\\  `    | \n\
-| \\     2| \n\
-| /    x | \n\
-|/__,    | \n\
+          2
+/  1     \\ \n\
+| ___    | \n\
+| \\  `   | \n\
+|  \\    2| \n\
+|  /   x | \n\
+| /__,   | \n\
 \\x = 0   / \
 """
     assert upretty(Sum(x**2, (x, 0, 1))**2) == \
@@ -6529,7 +6513,6 @@ def test_issue_6359():
 ⎜──(f(x))⎟ \n\
 ⎝dx      ⎠ \
 """
-
 
 def test_issue_6739():
     ascii_str = \
@@ -6663,8 +6646,8 @@ QQ[x, y] \
 
     ucode_str = \
 """\
-           2     \n\
-    ℚ[x, y]      \n\
+            2    \n\
+     ℚ[x, y]     \n\
 ─────────────────\n\
 ╱        ⎡    2⎤╲\n\
 ╲[x, y], ⎣1, x ⎦╱\
@@ -6811,12 +6794,6 @@ def test_pretty_Add():
     eq = Mul(-2, x - 2, evaluate=False) + 5
     assert pretty(eq) == '5 - 2*(x - 2)'
 
-    assert pretty(Add(S.NaN, x, evaluate=False)) == 'nan + x'
-
-    assert pretty(Add(S.NaN, 3*I, evaluate=False)) == 'nan + 3*I'
-
-    assert pretty(Add(S.NaN, x, -oo, evaluate=False)) == 'nan + x - oo'
-
 
 def test_issue_7179():
     assert upretty(Not(Equivalent(x, y))) == 'x ⇎ y'
@@ -6832,15 +6809,6 @@ def test_pretty_Complement():
     assert upretty(S.Reals - S.Naturals) == 'ℝ \\ ℕ'
     assert pretty(S.Reals - S.Naturals0) == '(-oo, oo) \\ Naturals0'
     assert upretty(S.Reals - S.Naturals0) == 'ℝ \\ ℕ₀'
-
-    # a nested Complement is parenthesized, as in the LaTeX printer
-    assert upretty(Complement(S.Reals, Complement(S.Naturals, {x}))) == \
-        'ℝ \\ (ℕ \\ {x})'
-    assert upretty(Complement(Complement(S.Reals, S.Naturals, evaluate=False),
-        {x}, evaluate=False)) == '(ℝ \\ ℕ) \\ {x}'
-    assert pretty(Complement(
-        S.Reals, Complement(S.Naturals, {x})
-    )) == r'(-oo, oo) \ (Naturals \ {x})'
 
 
 def test_pretty_SymmetricDifference():
@@ -6860,9 +6828,21 @@ def test_issue_8292():
     from sympy.core import sympify
     e = sympify('((x+x**4)/(x-1))-(2*(x-1)**4/(x-1)**4)', evaluate=False)
     ucode_str = \
-' 4                4\nx  + x   2⋅(x - 1) \n────── - ──────────\nx - 1            4 \n          (x - 1)  '
+"""\
+           4    4    \n\
+  2⋅(x - 1)    x  + x\n\
+- ────────── + ──────\n\
+          4    x - 1 \n\
+   (x - 1)           \
+"""
     ascii_str = \
-' 4                4\nx  + x   2*(x - 1) \n------ - ----------\nx - 1            4 \n          (x - 1)  '
+"""\
+           4    4    \n\
+  2*(x - 1)    x  + x\n\
+- ---------- + ------\n\
+          4    x - 1 \n\
+   (x - 1)           \
+"""
     assert pretty(e) == ascii_str
     assert upretty(e) == ucode_str
 
@@ -6890,7 +6870,13 @@ def test_issue_8344():
     from sympy.core import sympify
     e = sympify('2*x*y**2/1**2 + 1', evaluate=False)
     ucode_str = \
-'     2    \n2⋅x⋅y     \n────── + 1\n   2      \n  1       '
+"""\
+     2    \n\
+2⋅x⋅y     \n\
+────── + 1\n\
+   2      \n\
+  1       \
+"""
     assert upretty(e) == ucode_str
 
 
@@ -6900,8 +6886,8 @@ def test_issue_6324():
     e = Mul(x, y, evaluate=False)
     ucode_str = \
 """\
- 3 \n\
-2  \n\
+  3\n\
+ 2 \n\
 ───\n\
   2\n\
 10 \
@@ -6938,7 +6924,13 @@ def test_issue_6134():
 
     e = lamda*x*Integral(phi(t)*pi*sin(pi*t), (t, 0, 1)) + lamda*x**2*Integral(phi(t)*2*pi*sin(2*pi*t), (t, 0, 1))
     ucode_str = \
-'     1                              1                   \n   2 ⌠                              ⌠                   \nλ⋅x ⋅⎮ 2⋅π⋅φ(t)⋅sin(2⋅π⋅t) dt + λ⋅x⋅⎮ π⋅φ(t)⋅sin(π⋅t) dt\n     ⌡                              ⌡                   \n     0                              0                   '
+"""\
+     1                              1                   \n\
+   2 ⌠                              ⌠                   \n\
+λ⋅x ⋅⎮ 2⋅π⋅φ(t)⋅sin(2⋅π⋅t) dt + λ⋅x⋅⎮ π⋅φ(t)⋅sin(π⋅t) dt\n\
+     ⌡                              ⌡                   \n\
+     0                              0                   \
+"""
     assert upretty(e) == ucode_str
 
 
@@ -6960,7 +6952,7 @@ def test_issue_13651():
 
 
 def test_pretty_primenu():
-    from sympy.functions.combinatorial.numbers import primenu
+    from sympy.ntheory.factor_ import primenu
 
     ascii_str1 = "nu(n)"
     ucode_str1 = "ν(n)"
@@ -6971,7 +6963,7 @@ def test_pretty_primenu():
 
 
 def test_pretty_primeomega():
-    from sympy.functions.combinatorial.numbers import primeomega
+    from sympy.ntheory.factor_ import primeomega
 
     ascii_str1 = "Omega(n)"
     ucode_str1 = "Ω(n)"
@@ -7012,13 +7004,6 @@ def test_pretty_Mod():
     assert upretty(2 * Mod(x, 7)) == ucode_str5
 
 
-def test_issue_23912():
-    assert pretty(Mod(x, y + z)) == 'x mod (y + z)'
-    assert upretty(Mod(x, y + z)) == 'x mod (y + z)'
-    assert pretty(Mod(x + 1, y + z)) == '(x + 1) mod (y + z)'
-    assert upretty(Mod(x + 1, y + z)) == '(x + 1) mod (y + z)'
-
-
 def test_issue_11801():
     assert pretty(Symbol("")) == ""
     assert upretty(Symbol("")) == ""
@@ -7048,7 +7033,11 @@ x\
     assert upretty(he**2) == ucode_str
 
     ucode_str = \
-'    1\n1 + ─\n    x'
+"""\
+    1\n\
+1 + ─\n\
+    x\
+"""
 
     assert upretty(he + 1) == ucode_str
 
@@ -7059,183 +7048,6 @@ x⋅─\n\
   x\
 ''')
     assert upretty(x*he) == ucode_str
-
-    ue1 = UnevaluatedExpr(-2*x**2 - 9*x + 5)
-
-    ucode_str = \
-'    ⎛     2          ⎞\n1 + ⎝- 2⋅x  - 9⋅x + 5⎠'
-    assert upretty(1 + ue1) == ucode_str
-
-    ucode_str = \
-"""\
-    ⎛     2          ⎞\n\
-1 - ⎝- 2⋅x  - 9⋅x + 5⎠\
-"""
-    assert upretty(1 - ue1) == ucode_str
-
-    ue2 = UnevaluatedExpr(-2*x**2 + 3*x + 2)
-    ue3 = UnevaluatedExpr(-5*x**2 + 6*x - 7)
-
-    ucode_str = \
-"""\
-⎛     2          ⎞   ⎛     2          ⎞\n\
-⎝- 5⋅x  + 6⋅x - 7⎠ + ⎝- 2⋅x  + 3⋅x + 2⎠\
-"""
-    assert upretty(ue2 + ue3) == ucode_str
-
-    ucode_str = \
-'⎛     2          ⎞   ⎛     2          ⎞\n⎝- 2⋅x  + 3⋅x + 2⎠ - ⎝- 5⋅x  + 6⋅x - 7⎠'
-    assert upretty(ue2 - ue3) == ucode_str
-
-    u = UnevaluatedExpr(2)
-    assert upretty(u) == "2"
-    assert upretty(-u) == "-2"
-    assert upretty(2 * u) == "2⋅2"
-    assert upretty(-2 * u) == "-2⋅2"
-    assert upretty(x**2 * u) == """\
- 2  \n\
-x ⋅2\
-"""
-    assert upretty(-x**2 * u) == """\
-  2  \n\
--x ⋅2\
-"""
-
-    u = UnevaluatedExpr(-2)
-    assert upretty(u) == "-2"
-    assert upretty(-u) == "-(-2)"
-    assert upretty(2 * u) == "2⋅(-2)"
-    assert upretty(-2 * u) == "-2⋅(-2)"
-    assert upretty(x**2 * u) == """\
- 2     \n\
-x ⋅(-2)\
-"""
-    assert upretty(-x**2 * u) == """\
-  2     \n\
--x ⋅(-2)\
-"""
-
-    u = UnevaluatedExpr(x)
-    assert upretty(u) == "x"
-    assert upretty(-u) == "-x"
-    assert upretty(2 * u) == "2⋅x"
-    assert upretty(-2 * u) == "-2⋅x"
-    assert upretty(x**2 * u) == """\
- 2  \n\
-x ⋅x\
-"""
-    assert upretty(-x**2 * u) == """\
-  2  \n\
--x ⋅x\
-"""
-
-    u = UnevaluatedExpr(-x)
-    assert upretty(u) == "-x"
-    assert upretty(-u) == "-(-x)"
-    assert upretty(2 * u) == "2⋅(-x)"
-    assert upretty(-2 * u) == "-2⋅(-x)"
-    assert upretty(x**2 * u) == """\
- 2     \n\
-x ⋅(-x)\
-"""
-    assert upretty(-x**2 * u) == """\
-  2     \n\
--x ⋅(-x)\
-"""
-
-    u = UnevaluatedExpr(x**2)
-    assert upretty(u) == """\
- 2\n\
-x \
-"""
-    assert upretty(-u) == """\
-  2\n\
--x \
-"""
-    assert upretty(2 * u) == """\
-   2\n\
-2⋅x \
-"""
-    assert upretty(-2 * u) == """\
-    2\n\
--2⋅x \
-"""
-    assert upretty(x**2 * u) == """\
- 2  2\n\
-x ⋅x \
-"""
-    assert upretty(-x**2 * u) == """\
-  2  2\n\
--x ⋅x \
-"""
-
-    u = UnevaluatedExpr(-x**2)
-    assert upretty(u) == """\
-  2\n\
--x \
-"""
-    assert upretty(-u) == """\
- ⎛  2⎞\n\
--⎝-x ⎠\
-"""
-    assert upretty(2 * u) == """\
-  ⎛  2⎞\n\
-2⋅⎝-x ⎠\
-"""
-    assert upretty(-2 * u) == """\
-   ⎛  2⎞\n\
--2⋅⎝-x ⎠\
-"""
-    assert upretty(x**2 * u) == """\
- 2 ⎛  2⎞\n\
-x ⋅⎝-x ⎠\
-"""
-    assert upretty(-x**2 * u) == """\
-  2 ⎛  2⎞\n\
--x ⋅⎝-x ⎠\
-"""
-
-    u = UnevaluatedExpr(x * (x + 2))
-    assert upretty(u) == "x⋅(x + 2)"
-    assert upretty(-u) == "-x⋅(x + 2)"
-    assert upretty(2 * u) == "2⋅x⋅(x + 2)"
-    assert upretty(-2 * u) == "-2⋅x⋅(x + 2)"
-    assert upretty(x**2 * u) == """\
- 2          \n\
-x ⋅x⋅(x + 2)\
-"""
-    assert upretty(-x**2 * u) == """\
-  2          \n\
--x ⋅x⋅(x + 2)\
-"""
-
-    u = UnevaluatedExpr(-x * (x + 2))
-    assert upretty(u) == "-x⋅(x + 2)"
-    assert upretty(-u) == "-(-x⋅(x + 2))"
-    assert upretty(2 * u) == "2⋅(-x⋅(x + 2))"
-    assert upretty(-2 * u) == "-2⋅(-x⋅(x + 2))"
-    assert upretty(x**2 * u) == """\
- 2             \n\
-x ⋅(-x⋅(x + 2))\
-"""
-    assert upretty(-x**2 * u) == """\
-  2             \n\
--x ⋅(-x⋅(x + 2))\
-"""
-
-    u = UnevaluatedExpr(x + 2)
-    assert upretty(u) == "x + 2"
-    assert upretty(-1 * u) == "-(x + 2)"
-    assert upretty(3 * u) == "3⋅(x + 2)"
-    assert upretty(-3 * u) == "-3⋅(x + 2)"
-    assert upretty(x**2 * u) == """\
- 2        \n\
-x ⋅(x + 2)\
-"""
-    assert upretty(-x**2 * u) == """\
-  2        \n\
--x ⋅(x + 2)\
-"""
 
 
 def test_issue_10472():
@@ -7314,16 +7126,6 @@ def test_MatrixSymbol_printing():
 """
     assert pretty(-a*x + -2*y*y) == ascii_str
 
-    # a term whose coefficient is an Add is printed in parentheses, so the
-    # plus sign before it must be kept
-    assert pretty((1 - a)*A + (1 - b)*B) == "(1 - a)*A + (1 - b)*B"
-    assert upretty((1 - a)*A + (1 - b)*B) == "(1 - a)⋅A + (1 - b)⋅B"
-    assert pretty(A + (b - 1)*B) == "(b - 1)*B + A"
-    assert pretty(A + (1 - b)*B + (1 - c)*C) == "(1 - b)*B + (1 - c)*C + A"
-    assert upretty(A + (1 - b)*B + (1 - c)*C) == "(1 - b)⋅B + (1 - c)⋅C + A"
-    assert pretty((1 - a)*A + (-c - 1)*B) == "(1 - a)*A + (-c - 1)*B"
-    assert pretty(A + (-c - 1)*B) == "(-c - 1)*B + A"
-
 
 def test_degree_printing():
     expr1 = 90*degree
@@ -7356,7 +7158,6 @@ def test_pretty_print_tensor_expr():
     i, j, k = tensor_indices("i j k", L)
     i0 = tensor_indices("i_0", L)
     A, B, C, D = tensor_heads("A B C D", [L])
-    A0 = tensor_heads("A_0", [L])
     H = TensorHead("H", [L, L])
 
     expr = -i
@@ -7399,22 +7200,6 @@ A   \n\
  i₀\n\
 A  \n\
    \
-"""
-    assert pretty(expr) == ascii_str
-    assert upretty(expr) == ucode_str
-
-    expr = A0(i0)
-    ascii_str = \
-"""\
-   i_0\n\
-A_0   \n\
-      \
-"""
-    ucode_str = \
-"""\
-  i₀\n\
-A₀  \n\
-    \
 """
     assert pretty(expr) == ascii_str
     assert upretty(expr) == ucode_str
@@ -7644,8 +7429,8 @@ A  ⋅───⎜3⋅H    + B ⋅C  ⎟\n\
 
     expr = PartialDerivative(B(-i) + A(-i), A(-j), A(-n))
     ucode_str = """\
-   2            \n\
-  ∂    ⎛       ⎞\n\
+    2           \n\
+   ∂   ⎛       ⎞\n\
 ───────⎜A  + B ⎟\n\
        ⎝ i    i⎠\n\
 ∂A  ∂A          \n\
@@ -7655,8 +7440,8 @@ A  ⋅───⎜3⋅H    + B ⋅C  ⎟\n\
 
     expr = PartialDerivative(3*A(-i), A(-j), A(-n))
     ucode_str = """\
-   2         \n\
-  ∂    ⎛    ⎞\n\
+    2        \n\
+   ∂   ⎛    ⎞\n\
 ───────⎜3⋅A ⎟\n\
        ⎝   i⎠\n\
 ∂A  ∂A       \n\
@@ -7709,42 +7494,9 @@ H    \n\
 
 def test_issue_15560():
     a = MatrixSymbol('a', 1, 1)
-    e = pretty(MatMul(a, KroneckerProduct(a, a)))
+    e = pretty(a*(KroneckerProduct(a, a)))
     result = 'a*(a x a)'
     assert e == result
-
-
-def test_print_polylog():
-    # Part of issue 6013
-    uresult = 'Li₂(3)'
-    aresult = 'polylog(2, 3)'
-    assert pretty(polylog(2, 3)) == aresult
-    assert upretty(polylog(2, 3)) == uresult
-
-
-# Issue #25312
-def test_print_expint_polylog_symbolic_order():
-    s, z = symbols("s, z")
-    uresult = 'Liₛ(z)'
-    aresult = 'polylog(s, z)'
-    assert pretty(polylog(s, z)) == aresult
-    assert upretty(polylog(s, z)) == uresult
-    # TODO: TBD polylog(s - 1, z)
-    uresult = 'Eₛ(z)'
-    aresult = 'expint(s, z)'
-    assert pretty(expint(s, z)) == aresult
-    assert upretty(expint(s, z)) == uresult
-
-
-
-def test_print_polylog_long_order_issue_25309():
-    s, z = symbols("s, z")
-    ucode_str = \
-"""\
-       ⎛ 2   ⎞\n\
-polylog⎝s , z⎠\
-"""
-    assert upretty(polylog(s**2, z)) == ucode_str
 
 
 def test_print_lerchphi():
@@ -7755,7 +7507,6 @@ def test_print_lerchphi():
     aresult = 'lerchphi(a, 1, 2)'
     assert pretty(lerchphi(a, 1, 2)) == aresult
     assert upretty(lerchphi(a, 1, 2)) == uresult
-
 
 def test_issue_15583():
 
@@ -7827,15 +7578,12 @@ def test_imaginary_unit():
 
 def test_str_special_matrices():
     from sympy.matrices import Identity, ZeroMatrix, OneMatrix
-    from sympy.matrices.expressions.special import MatrixUnit
     assert pretty(Identity(4)) == 'I'
     assert upretty(Identity(4)) == '𝕀'
     assert pretty(ZeroMatrix(2, 2)) == '0'
     assert upretty(ZeroMatrix(2, 2)) == '𝟘'
     assert pretty(OneMatrix(2, 2)) == '1'
     assert upretty(OneMatrix(2, 2)) == '𝟙'
-    assert pretty(MatrixUnit(3, 3, 1, 2)) == 'E_12'
-    assert upretty(MatrixUnit(3, 3, 1, 2)) == '𝔼₁₂'
 
 
 def test_pretty_misc_functions():
@@ -7855,8 +7603,6 @@ def test_pretty_misc_functions():
     assert upretty(fresnelc(x)) == 'C(x)'
     assert pretty(fresnels(x)) == 'S(x)'
     assert upretty(fresnels(x)) == 'S(x)'
-    assert pretty(owens_t(x, y)) == 'T(x, y)'
-    assert upretty(owens_t(x, y)) == 'T(x, y)'
     assert pretty(Heaviside(x)) == 'Heaviside(x)'
     assert upretty(Heaviside(x)) == 'θ(x)'
     assert pretty(Heaviside(x, y)) == 'Heaviside(x, y)'
@@ -7938,7 +7684,6 @@ def test_issue_17258():
 n = -∞  \
 """
 
-
 def test_is_combining():
     line = "v̇_m"
     assert [is_combining(sym) for sym in line] == \
@@ -8000,7 +7745,9 @@ def test_issue_18272():
     n = Symbol('n')
 
     assert upretty(ConditionSet(x, Eq(-x + exp(x), 0), S.Complexes)) == \
-    '⎧  │         ⎛ x        ⎞⎫\n⎨x │ x ∊ ℂ ∧ ⎝ℯ  - x = 0⎠⎬\n⎩  │                     ⎭'
+    '⎧  │         ⎛      x    ⎞⎫\n'\
+    '⎨x │ x ∊ ℂ ∧ ⎝-x + ℯ  = 0⎠⎬\n'\
+    '⎩  │                      ⎭'
     assert upretty(ConditionSet(x, Contains(n/2, Interval(0, oo)), FiniteSet(-n/2, n/2))) == \
     '⎧  │     ⎧-n   n⎫   ⎛n         ⎞⎫\n'\
     '⎨x │ x ∊ ⎨───, ─⎬ ∧ ⎜─ ∈ [0, ∞)⎟⎬\n'\
@@ -8018,7 +7765,6 @@ def test_issue_18272():
     '⎪  │              ⎜⎜⎪   x              ⎟          ⎟⎪\n'\
     '⎪  │              ⎜⎜⎪   ─     otherwise⎟          ⎟⎪\n'\
     '⎩  │              ⎝⎝⎩   2              ⎠          ⎠⎭'
-
 
 def test_Str():
     from sympy.core.symbol import Str
@@ -8066,7 +7812,6 @@ def test_diffgeom():
     b = BaseScalarField(rect, 0)
     assert pretty(b) == "x"
 
-
 def test_deprecated_prettyForm():
     with warns_deprecated_sympy():
         from sympy.printing.pretty.pretty_symbology import xstr
@@ -8078,45 +7823,3 @@ def test_deprecated_prettyForm():
 
     with warns_deprecated_sympy():
         assert p.unicode == p.s == 's'
-
-
-def test_center():
-    assert center('1', 2) == '1 '
-    assert center('1', 3) == ' 1 '
-    assert center('1', 3, '-') == '-1-'
-    assert center('1', 5, '-') == '--1--'
-
-
-def test_issue_2747():
-    # the = and + operators should be vertically centered
-    y = MatrixSymbol('y', 5, 1)
-    x = MatrixSymbol('x', 5, 2)
-    b = MatrixSymbol('b', 2, 1)
-    e = MatrixSymbol('epsilon', 5, 1)
-    expr = Eq(y.as_explicit(), MatAdd((x*b).as_explicit(), e.as_explicit()))
-    ascii_str = \
-"""\
-[y_00]   [b_00*x_00 + b_10*x_01]   [epsilon_00]\n\
-[    ]   [                     ]   [          ]\n\
-[y_10]   [b_00*x_10 + b_10*x_11]   [epsilon_10]\n\
-[    ]   [                     ]   [          ]\n\
-[y_20] = [b_00*x_20 + b_10*x_21] + [epsilon_20]\n\
-[    ]   [                     ]   [          ]\n\
-[y_30]   [b_00*x_30 + b_10*x_31]   [epsilon_30]\n\
-[    ]   [                     ]   [          ]\n\
-[y_40]   [b_00*x_40 + b_10*x_41]   [epsilon_40]\
-"""
-    ucode_str = \
-"""\
-⎡y₀₀⎤   ⎡b₀₀⋅x₀₀ + b₁₀⋅x₀₁⎤   ⎡ε₀₀⎤\n\
-⎢   ⎥   ⎢                 ⎥   ⎢   ⎥\n\
-⎢y₁₀⎥   ⎢b₀₀⋅x₁₀ + b₁₀⋅x₁₁⎥   ⎢ε₁₀⎥\n\
-⎢   ⎥   ⎢                 ⎥   ⎢   ⎥\n\
-⎢y₂₀⎥ = ⎢b₀₀⋅x₂₀ + b₁₀⋅x₂₁⎥ + ⎢ε₂₀⎥\n\
-⎢   ⎥   ⎢                 ⎥   ⎢   ⎥\n\
-⎢y₃₀⎥   ⎢b₀₀⋅x₃₀ + b₁₀⋅x₃₁⎥   ⎢ε₃₀⎥\n\
-⎢   ⎥   ⎢                 ⎥   ⎢   ⎥\n\
-⎣y₄₀⎦   ⎣b₀₀⋅x₄₀ + b₁₀⋅x₄₁⎦   ⎣ε₄₀⎦\
-"""
-    assert pretty(expr) == ascii_str
-    assert upretty(expr) == ucode_str

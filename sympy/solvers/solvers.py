@@ -11,7 +11,6 @@ This module contain solvers for all kinds of equations:
       (you will need a good starting point)
 
 """
-from __future__ import annotations
 
 from sympy.core import (S, Add, Symbol, Dummy, Expr, Mul)
 from sympy.core.assumptions import check_assumptions
@@ -20,11 +19,9 @@ from sympy.core.function import (expand_mul, expand_log, Derivative,
                                  AppliedUndef, UndefinedFunction, nfloat,
                                  Function, expand_power_exp, _mexpand, expand,
                                  expand_func)
-from sympy.core.logic import fuzzy_not, fuzzy_and
-from sympy.core.evalf import pure_complex
-from sympy.core.numbers import Float, Rational, _illegal
-from sympy.core.intfunc import integer_log, ilcm
-from sympy.core.power import Pow
+from sympy.core.logic import fuzzy_not
+from sympy.core.numbers import ilcm, Float, Rational, _illegal
+from sympy.core.power import integer_log, Pow
 from sympy.core.relational import Eq, Ne
 from sympy.core.sorting import ordered, default_sort_key
 from sympy.core.sympify import sympify, _sympify
@@ -32,7 +29,7 @@ from sympy.core.traversal import preorder_traversal
 from sympy.logic.boolalg import And, BooleanAtom
 
 from sympy.functions import (log, exp, LambertW, cos, sin, tan, acos, asin, atan,
-                             Abs, re, im, arg, sqrt, atan2, Max, Min)
+                             Abs, re, im, arg, sqrt, atan2)
 from sympy.functions.combinatorial.factorials import binomial
 from sympy.functions.elementary.hyperbolic import HyperbolicFunction
 from sympy.functions.elementary.piecewise import piecewise_fold, Piecewise
@@ -43,19 +40,19 @@ from sympy.simplify import (simplify, collect, powsimp, posify,  # type: ignore
     powdenest, nsimplify, denom, logcombine, sqrtdenest, fraction,
     separatevars)
 from sympy.simplify.sqrtdenest import sqrt_depth
-from sympy.simplify.fu import TR1, TR2i, TR10, TR11
-from sympy.strategies.rl import rebuild
-from sympy.matrices.exceptions import NonInvertibleMatrixError
+from sympy.simplify.fu import TR1, TR2i
+from sympy.matrices.common import NonInvertibleMatrixError
 from sympy.matrices import Matrix, zeros
 from sympy.polys import roots, cancel, factor, Poly
-from sympy.polys.solvers import sympy_eqs_to_ring, solve_lin_sys
 from sympy.polys.polyerrors import GeneratorsNeeded, PolynomialError
-from sympy.polys.polytools import gcd
+from sympy.polys.solvers import sympy_eqs_to_ring, solve_lin_sys
 from sympy.utilities.lambdify import lambdify
-from sympy.utilities.misc import filldedent, debugf
+from sympy.utilities.misc import filldedent, debug
 from sympy.utilities.iterables import (connected_components,
-    generate_bell, uniq, iterable, is_sequence, subsets, flatten, sift)
-from sympy.external.mpmath import conserve_mpmath_dps, findroot
+    generate_bell, uniq, iterable, is_sequence, subsets, flatten)
+from sympy.utilities.decorator import conserve_mpmath_dps
+
+from mpmath import findroot
 
 from sympy.solvers.polysys import solve_poly_system
 
@@ -96,7 +93,7 @@ def recast_to_symbols(eqs, symbols):
     symbols = list(ordered(symbols))
     swap_sym = {}
     i = 0
-    for s in symbols:
+    for j, s in enumerate(symbols):
         if not isinstance(s, Symbol) and s not in swap_sym:
             swap_sym[s] = Dummy('X%d' % i)
             i += 1
@@ -173,7 +170,8 @@ def denoms(eq, *symbols):
         den = denom(p)
         if den is S.One:
             continue
-        dens.update(Mul.make_args(den))
+        for d in Mul.make_args(den):
+            dens.add(d)
     if not symbols:
         return dens
     elif len(symbols) == 1:
@@ -246,7 +244,15 @@ def checksol(f, symbol, sol=None, **flags):
     if iterable(f):
         if not f:
             raise ValueError('no functions to check')
-        return fuzzy_and(checksol(fi, sol, **flags) for fi in f)
+        rv = True
+        for fi in f:
+            check = checksol(fi, sol, **flags)
+            if check:
+                continue
+            if check is False:
+                return False
+            rv = None  # don't return, wait to see if there's a False
+        return rv
 
     f = _sympify(f)
 
@@ -263,8 +269,8 @@ def checksol(f, symbol, sol=None, **flags):
             f = f.subs(sol)
             if not f.is_Boolean:
                 return
-        elif isinstance(f, Eq):
-            f = Add(f.lhs, -f.rhs, evaluate=False)
+        else:
+            f = f.rewrite(Add, evaluate=False)
 
     if isinstance(f, BooleanAtom):
         return bool(f)
@@ -350,45 +356,12 @@ def checksol(f, symbol, sol=None, **flags):
         if val.is_Rational:
             return val == 0
         if numerical and val.is_number:
-            if val is S.NaN:
-                return False
-            val_n = val.n(18).n(12, chop=True)
-            if val_n is S.NaN:
-                return False
-            return (abs(val_n) < 1e-9) is S.true
+            return (abs(val.n(18).n(12, chop=True)) < 1e-9) is S.true
 
     if flags.get('warn', False):
         warnings.warn("\n\tWarning: could not verify solution %s." % sol)
     # returns None if it can't conclude
     # TODO: improve solution testing
-
-
-def _reject_by_denominator(d, sol, **flags):
-    """Return True if a solution makes a captured denominator invalid.
-
-    Explanation
-    ===========
-
-    A candidate solution must be rejected if it makes any denominator in the
-    expression affirmatively zero or non-finite (e.g. ``log(0)`` evaluates to
-    ``zoo``). ``checksol`` only catches the zero case, so the value of the
-    denominator at ``sol`` is checked for finiteness as well. When a definite
-    conclusion cannot be reached, the candidate is kept.
-    """
-    if checksol(d, sol, **flags):
-        return True
-    val = d.subs(sol)
-    return bool(val.is_number and val.is_finite is False)
-
-
-def _reject_by_factor_finiteness(factor, sol, **flags):
-    """Return True if a candidate solution makes another factor affirmatively non-finite."""
-    if factor.is_polynomial(*sol):
-        return False
-    val = factor.subs(sol)
-    if val.is_finite is False or val in _illegal:
-        return True
-    return False
 
 
 def solve(f, *symbols, **flags):
@@ -492,7 +465,7 @@ def solve(f, *symbols, **flags):
         >>> solve(e, [a, b])
         {a: 2, b: 3}
         >>> solve([e], [a, b])
-        {a: (2*x + 3)/x - b/x}
+        {a: -b/x + (2*x + 3)/x}
 
     When there is no solution for any given symbol which will make all
     expressions zero, the empty list is returned (or an empty set in
@@ -521,7 +494,7 @@ def solve(f, *symbols, **flags):
         >>> solve(f(x).diff(x) - f(x) - x, f(x).diff(x))
         [x + f(x)]
         >>> solve(f(x).diff(x) - f(x) - x, f(x))
-        [Derivative(f(x), x) - x]
+        [-x + Derivative(f(x), x)]
         >>> solve(x + exp(x)**2, exp(x), set=True)
         ([exp(x)], {(-sqrt(-x),), (sqrt(-x),)})
 
@@ -546,14 +519,14 @@ def solve(f, *symbols, **flags):
         >>> solve(x + 2 + sqrt(3), x + 2)
         [-sqrt(3)]
         >>> solve((x + 2 + sqrt(3), x + 4 + y), y, x + 2)
-        {y: sqrt(3) - 2, x + 2: -sqrt(3)}
+        {y: -2 + sqrt(3), x + 2: -sqrt(3)}
 
         * Nothing heroic is done in this implicit solving so you may end up
           with a symbol still in the solution:
 
             >>> eqs = (x*y + 3*y + sqrt(3), x + 4 + y)
             >>> solve(eqs, y, x + 2)
-            {y: -sqrt(3)/(x + 3), x + 2: -2*x/(x + 3) + sqrt(3)/(x + 3) - 6/(x + 3)}
+            {y: -sqrt(3)/(x + 3), x + 2: -2*x/(x + 3) - 6/(x + 3) + sqrt(3)/(x + 3)}
             >>> solve(eqs, y*x, x)
             {x: -y - 4, x*y: -3*y - sqrt(3)}
 
@@ -566,7 +539,7 @@ def solve(f, *symbols, **flags):
             >>> solve(x - y + 1, 1)  # /!\ -1 is targeted, too
             [x/(y - 1)]
             >>> [_.subs(z, -1) for _ in solve((x - y + 1).subs(-1, z), 1)]
-            [y - x]
+            [-x + y]
 
     **Additional Examples**
 
@@ -676,7 +649,12 @@ def solve(f, *symbols, **flags):
     instances will be returned instead:
 
         >>> solve(x**3 - x + 1)
-        [-1/((3*sqrt(69)/2 + 27/2)**(1/3)*(-1/2 - sqrt(3)*I/2)) - (3*sqrt(69)/2 + 27/2)**(1/3)*(-1/2 - sqrt(3)*I/2)/3, -1/((3*sqrt(69)/2 + 27/2)**(1/3)*(-1/2 + sqrt(3)*I/2)) - (3*sqrt(69)/2 + 27/2)**(1/3)*(-1/2 + sqrt(3)*I/2)/3, -1/(3*sqrt(69)/2 + 27/2)**(1/3) - (3*sqrt(69)/2 + 27/2)**(1/3)/3]
+        [-1/((-1/2 - sqrt(3)*I/2)*(3*sqrt(69)/2 + 27/2)**(1/3)) -
+        (-1/2 - sqrt(3)*I/2)*(3*sqrt(69)/2 + 27/2)**(1/3)/3,
+        -(-1/2 + sqrt(3)*I/2)*(3*sqrt(69)/2 + 27/2)**(1/3)/3 -
+        1/((-1/2 + sqrt(3)*I/2)*(3*sqrt(69)/2 + 27/2)**(1/3)),
+        -(3*sqrt(69)/2 + 27/2)**(1/3)/3 -
+        1/(3*sqrt(69)/2 + 27/2)**(1/3)]
         >>> solve(x**3 - x + 1, cubics=False)
         [CRootOf(x**3 - x + 1, 0),
          CRootOf(x**3 - x + 1, 1),
@@ -694,7 +672,7 @@ def solve(f, *symbols, **flags):
 
         >>> eq = x**3 + 3*x**2 + x - 1
         >>> solve(eq, cubics=False)
-        [-1, -sqrt(2) - 1, sqrt(2) - 1]
+        [-1, -1 + sqrt(2), -sqrt(2) - 1]
 
     **Solving Equations Involving Radicals**
 
@@ -824,7 +802,7 @@ def solve(f, *symbols, **flags):
             Allows ``solve`` to return a solution for a pattern in terms of
             other functions that contain that pattern; this is only
             needed if the pattern is inside of some invertible function
-            like cos, exp, etc.
+            like cos, exp, ect.
         particular=True (default is False)
             Instructs ``solve`` to try to find a particular solution to
             a linear system with as many zeros as possible; this is very
@@ -847,7 +825,7 @@ def solve(f, *symbols, **flags):
     ========
 
     rsolve: For solving recurrence relationships
-    sympy.solvers.ode.dsolve: For solving differential equations
+    dsolve: For solving differential equations
 
     """
     from .inequalities import reduce_inequalities
@@ -965,8 +943,8 @@ def solve(f, *symbols, **flags):
                             Unanticipated argument of Eq when other arg
                             is True or False.
                         '''))
-                elif isinstance(fi, Eq):
-                    fi = Add(fi.lhs, -fi.rhs, evaluate=False)
+                else:
+                    fi = fi.rewrite(Add, evaluate=False)
             f[i] = fi
 
         # *** dispatch and handle as a system of relationals
@@ -991,12 +969,6 @@ def solve(f, *symbols, **flags):
 
         # if we have a Matrix, we need to iterate over its elements again
         if f[i].is_Matrix:
-            try:
-                f[i] = f[i].as_explicit()
-            except ValueError:
-                raise ValueError(
-                    "solve cannot handle matrices with symbolic shape."
-                )
             bare_f = False
             f.extend(list(f[i]))
             f[i] = S.Zero
@@ -1019,19 +991,17 @@ def solve(f, *symbols, **flags):
             return [], set()
         return []
 
-    repl_funcs = (Abs, Min, Max)
     for i, fi in enumerate(f):
-        # Abs / Max / Min
-        # Rewrites as piecewise functions prior to solving
+        # Abs
         while True:
             was = fi
-            fi = fi.replace(lambda ex: type(ex) in repl_funcs,
-                       lambda ex: separatevars(ex).rewrite(Piecewise) if any(
-                           arg.has(*symbols) for arg in ex.args) else ex)
+            fi = fi.replace(Abs, lambda arg:
+                separatevars(Abs(arg)).rewrite(Piecewise) if arg.has(*symbols)
+                else Abs(arg))
             if was == fi:
                 break
 
-        for e in fi.find(lambda ex: type(ex) in repl_funcs):
+        for e in fi.find(Abs):
             if e.has(*symbols):
                 raise NotImplementedError('solving %s when the argument '
                     'is not real or imaginary.' % e)
@@ -1163,29 +1133,6 @@ def solve(f, *symbols, **flags):
         if _has_piecewise(fi):
             f[i] = piecewise_fold(fi)
 
-    # expand angles of sums; in general, expand_trig will allow
-    # more roots to be found but this is not a great solultion
-    # to not returning a parametric solution, otherwise
-    # many values can be returned that have a simple
-    # relationship between values
-    targs = {t for fi in f for t in fi.atoms(TrigonometricFunction)}
-    if len(targs) > 1:
-        add, other = sift(targs, lambda x: x.args[0].is_Add, binary=True)
-        add, other = [[i for i in l if i.has_free(*symbols)] for l in (add, other)]
-        trep = {}
-        for t in add:
-            a = t.args[0]
-            ind, dep = a.as_independent(*symbols)
-            if dep in symbols or -dep in symbols:
-                # don't let expansion expand wrt anything in ind
-                n = Dummy() if not ind.is_Number else ind
-                trep[t] = TR10(t.func(dep + n)).xreplace({n: ind})
-        if other and len(other) <= 2:
-            base = gcd(*[i.args[0] for i in other]) if len(other) > 1 else other[0].args[0]
-            for i in other:
-                trep[i] = TR11(i, base)
-        f = [fi.xreplace(trep) for fi in f]
-
     #
     # try to get a solution
     ###########################################################################
@@ -1260,21 +1207,24 @@ def solve(f, *symbols, **flags):
     # restore floats
     if floats and solution and flags.get('rational', None) is None:
         solution = nfloat(solution, exponent=False)
-        # nfloat might reveal more duplicates
-        solution = _remove_duplicate_solutions(solution)
 
     if check and solution:  # assumption checking
         warn = flags.get('warn', False)
         got_None = []  # solutions for which one or more symbols gave None
         no_False = []  # solutions for which no symbols gave False
         for sol in solution:
-            v = fuzzy_and(check_assumptions(val, **symb.assumptions0)
-                          for symb, val in sol.items())
-            if v is False:
-                continue
-            no_False.append(sol)
-            if v is None:
-                got_None.append(sol)
+            a_None = False
+            for symb, val in sol.items():
+                test = check_assumptions(val, **symb.assumptions0)
+                if test:
+                    continue
+                if test is False:
+                    break
+                a_None = True
+            else:
+                no_False.append(sol)
+                if a_None:
+                    got_None.append(sol)
 
         solution = no_False
         if warn and got_None:
@@ -1422,14 +1372,13 @@ def _solve(f, *symbols, **flags):
             result.update(set(soln))
         result = [{symbol: v} for v in result]
         if check:
-            # all solutions have been checked for each individual factor, but
-            # now we must check that the candidate solution does not set any
-            # denominator to zero or to a non-finite value, and that it does
-            # not make other factors non-finite (e.g. 0 * zoo = nan).
+            # all solutions have been checked but now we must
+            # check that the solutions do not set denominators
+            # in any factor to zero
             dens = flags.get('_denominators', _simple_dens(f, symbols))
             result = [s for s in result if
-                not any(_reject_by_denominator(den, s, **flags) for den in dens)
-                and not any(_reject_by_factor_finiteness(m, s, **flags) for m in f.args)]
+                not any(checksol(den, s, **flags) for den in
+                        dens)]
         # set flags for quick exit at end; solutions for each
         # factor were already checked and simplified
         check = False
@@ -1437,34 +1386,25 @@ def _solve(f, *symbols, **flags):
 
     elif f.is_Piecewise:
         result = set()
-        if any(e.is_zero for e, c in f.args):
-            f = f.simplify()  # failure imminent w/o help
-
-        cond = neg = True
-        for expr, cnd in f.args:
+        for i, (expr, cond) in enumerate(f.args):
+            if expr.is_zero:
+                raise NotImplementedError(
+                    'solve cannot represent interval solutions')
+            candidates = _vsolve(expr, symbol, **flags)
             # the explicit condition for this expr is the current cond
             # and none of the previous conditions
-            cond = And(neg, cnd)
-            neg = And(neg, ~cond)
-
-            if expr.is_zero and cond.simplify() != False:
-                raise NotImplementedError(filldedent('''
-                    An expression is already zero when %s.
-                    This means that in this *region* the solution
-                    is zero but solve can only represent discrete,
-                    not interval, solutions. If this is a spurious
-                    interval it might be resolved with simplification
-                    of the Piecewise conditions.''' % cond))
-            candidates = _vsolve(expr, symbol, **flags)
-
+            args = [~c for _, c in f.args[:i]] + [cond]
+            cond = And(*args)
             for candidate in candidates:
                 if candidate in result:
                     # an unconditional value was already there
                     continue
                 try:
                     v = cond.subs(symbol, candidate)
-                    if hasattr(v, '_eval_simplify'):
-                        v = simplify(v, ratio=2)
+                    _eval_simplify = getattr(v, '_eval_simplify', None)
+                    if _eval_simplify is not None:
+                        # unconditionally take the simplification of v
+                        v = _eval_simplify(ratio=2, measure=lambda x: 1)
                 except TypeError:
                     # incompatible type with condition(s)
                     continue
@@ -1749,22 +1689,18 @@ def _solve(f, *symbols, **flags):
     if result is False:
         raise NotImplementedError('\n'.join([msg, not_impl_msg % f]))
 
-    result = _remove_duplicate_solutions(result)
-
     if flags.get('simplify', True):
         result = [{k: d[k].simplify() for k in d} for d in result]
-        # Simplification might reveal more duplicates
-        result = _remove_duplicate_solutions(result)
         # we just simplified the solution so we now set the flag to
         # False so the simplification doesn't happen again in checksol()
         flags['simplify'] = False
 
     if checkdens:
-        # reject any result that makes any denom. affirmatively 0 or
-        # non-finite; if in doubt, keep it
+        # reject any result that makes any denom. affirmatively 0;
+        # if in doubt, keep it
         dens = _simple_dens(f, symbols)
         result = [r for r in result if
-                  not any(_reject_by_denominator(d, r, **flags)
+                  not any(checksol(d, r, **flags)
                           for d in dens)]
     if check:
         # keep only results if the check is not False
@@ -1773,34 +1709,13 @@ def _solve(f, *symbols, **flags):
     return result
 
 
-def _remove_duplicate_solutions(solutions: list[dict[Expr, Expr]]
-                                ) -> list[dict[Expr, Expr]]:
-    """Remove duplicates from a list of dicts"""
-    solutions_set = set()
-    solutions_new = []
-
-    for sol in solutions:
-        solset = frozenset(sol.items())
-        if solset not in solutions_set:
-            solutions_new.append(sol)
-            solutions_set.add(solset)
-
-    return solutions_new
-
-
 def _solve_system(exprs, symbols, **flags):
     """return ``(linear, solution)`` where ``linear`` is True
-    if the system was linear or if no symbols were provided, else False; ``solution``
+    if the system was linear, else False; ``solution``
     is a list of dictionaries giving solutions for the symbols
     """
     if not exprs:
         return False, []
-
-    if not symbols:
-        u = Dummy()
-        if all(e.is_zero or checksol(u, u, e) for e in exprs):
-            return True, [{}]
-        return True, []
 
     if flags.pop('_split', True):
         # Split the system into connected components
@@ -1823,7 +1738,7 @@ def _solve_system(exprs, symbols, **flags):
                 subsyms = set()
                 for e in subexpr:
                     subsyms |= exprsyms[e]
-                subsyms = sorted(subsyms, key = lambda x: sym_indices[x])
+                subsyms = list(sorted(subsyms, key = lambda x: sym_indices[x]))
                 flags['_split'] = False  # skip split step
                 _linear, subsol = _solve_system(subexpr, subsyms, **flags)
                 if linear:
@@ -1831,7 +1746,7 @@ def _solve_system(exprs, symbols, **flags):
                 if not isinstance(subsol, list):
                     subsol = [subsol]
                 subsols.append(subsol)
-            # Full solution is cartesian product of subsystems
+            # Full solution is cartesion product of subsystems
             sols = []
             for soldicts in product(*subsols):
                 sols.append(dict(item for sd in soldicts
@@ -1899,7 +1814,7 @@ def _solve_system(exprs, symbols, **flags):
                 free = list(ordered(free.intersection(symbols)))
                 got_s = set()
                 result = []
-                for syms in subsets(free, min(len(free), len(polys))):
+                for syms in subsets(free, len(polys)):
                     try:
                         # returns [], None or list of tuples
                         res = solve_poly_system(polys, *syms)
@@ -1920,7 +1835,7 @@ def _solve_system(exprs, symbols, **flags):
                 if got_s:
                     solved_syms = list(got_s)
                 else:
-                    failed.extend([g.as_expr() for g in polys])
+                    raise NotImplementedError('no valid subset found')
             else:
                 try:
                     result = solve_poly_system(polys, *symbols)
@@ -2012,13 +1927,10 @@ def _solve_system(exprs, symbols, **flags):
                         # check that it is independent of previous solutions
                         iset = set(rnew.items())
                         for i in newresult:
-                            if len(i) < len(iset):
-                                # update i with what is known
-                                i_items_updated = {(k, v.xreplace(rnew)) for k, v in i.items()}
-                                if not i_items_updated - iset:
-                                    # this is a superset of a known solution that
-                                    # is smaller
-                                    break
+                            if len(i) < len(iset) and not set(i.items()) - iset:
+                                # this is a superset of a known solution that
+                                # is smaller
+                                break
                         else:
                             # keep it
                             newresult.append(rnew)
@@ -2169,7 +2081,6 @@ def solve_linear(lhs, rhs=0, symbols=[], exclude=[]):
     solution.)
 
     """
-    lhs, rhs = _sympify(lhs), _sympify(rhs)
     if isinstance(lhs, Eq):
         if rhs:
             raise ValueError(filldedent('''
@@ -2305,7 +2216,7 @@ def minsolve_linear_system(system, *symbols, **flags):
         bestsol = minsolve_linear_system(system, *symbols, quick=True)
         n0 = len([x for x in bestsol.values() if x != 0])
         for n in range(n0 - 1, 1, -1):
-            debugf('minsolve: %s', n)
+            debug('minsolve: %s' % n)
             thissol = None
             for nonzeros in combinations(range(N), n):
                 subm = Matrix([system.col(i).T for i in nonzeros] + [system.col(-1).T]).T
@@ -2607,9 +2518,9 @@ def det_minor(M):
     if n == 2:
         return M[0, 0]*M[1, 1] - M[1, 0]*M[0, 1]
     else:
-        return sum((1, -1)[i % 2]*Add(*[M[0, i]*d for d in
+        return sum([(1, -1)[i % 2]*Add(*[M[0, i]*d for d in
             Add.make_args(det_minor(M.minor_submatrix(0, i)))])
-            if M[0, i] else S.Zero for i in range(n))
+            if M[0, i] else S.Zero for i in range(n)])
 
 
 def det_quick(M, method=None):
@@ -2695,7 +2606,7 @@ def _tsolve(eq, sym, **flags):
     >>> from sympy.abc import x
 
     >>> list(ordered(tsolve(3**(2*x + 5) - 4, x)))
-    [log(2)/log(3) - 5/2, (I*pi + log(2) - 5*log(3)/2)/log(3)]
+    [-5/2 + log(2)/log(3), (-5*log(3)/2 + log(2) + I*pi)/log(3)]
 
     >>> tsolve(log(x) + 2*x, x)
     [LambertW(2)/2]
@@ -2712,22 +2623,7 @@ def _tsolve(eq, sym, **flags):
 
     if lhs == sym:
         return [rhs]
-    if not lhs.has_free(sym) and not rhs.has_free(sym):
-        # Inversion eliminated the symbol; an identity may still have
-        # domain restrictions, so it cannot be treated as a list of roots.
-        # e.g. _invert(2**x*4**(-x/2)-1,x) -> (1,1)
-        return None
     try:
-        if lhs.is_Mul and rhs.is_positive is True and not rhs.has_free(sym):
-            factors = [p.as_base_exp() for p in lhs.args]
-            powers = [(b, e) for (b, e) in factors if e.has_free(sym)]
-            if (len(powers) > 1 and
-                all(b.is_positive is True and
-                    not b.has_free(sym) and
-                    e.is_extended_real is True
-                    for b, e in factors)):
-                lhs = Add(*(e*log(b) for b, e in factors))
-                rhs = log(rhs)
         if lhs.is_Add:
             # it's time to try factoring; powdenest is used
             # to try get powers in standard form for better factoring
@@ -2852,7 +2748,6 @@ def _tsolve(eq, sym, **flags):
                 return _vsolve(lhs.args[0] - rhs*exp(rhs), sym, **flags)
 
         rewrite = lhs.rewrite(exp)
-        rewrite = rebuild(rewrite) # avoid rewrites involving evaluate=False
         if rewrite != lhs:
             return _vsolve(rewrite - rhs, sym, **flags)
     except NotImplementedError:
@@ -3070,8 +2965,6 @@ def nsolve(*args, dict=False, **kwargs):
             "solver".'''))
 
     if 'prec' in kwargs:
-        # XXX: This should use local_workprec instead of changing the global
-        # precision.
         import mpmath
         mpmath.mp.dps = kwargs.pop('prec')
 
@@ -3109,20 +3002,10 @@ def nsolve(*args, dict=False, **kwargs):
         f = Matrix(f).T
     if iterable(x0):
         x0 = list(x0)
-
-    for i in (x0 if isinstance(x0, list) else [x0]):
-        if isinstance(i, Expr) and pure_complex(i, or_real=True) is None:
-            raise TypeError(
-                "You must evaluate numeric initial guesses; "
-                "e.g. use pi.n() instead of pi"
-            )
-
     if not isinstance(f, Matrix):
         # assume it's a SymPy expression
         if isinstance(f, Eq):
             f = f.lhs - f.rhs
-        elif f.is_Relational:
-            raise TypeError('nsolve cannot accept inequalities')
         syms = f.free_symbols
         if fargs is None:
             fargs = syms.copy().pop()
@@ -3196,7 +3079,7 @@ def _invert(eq, *symbols, **kwargs):
     >>> invert(sqrt(x) + y, y)
     (-sqrt(x), y)
     >>> invert(sqrt(x) + y, x, y)
-    (0, y + sqrt(x))
+    (0, sqrt(x) + y)
 
     If there is more than one symbol in a power's base and the exponent
     is not an Integer, then the principal root will be used for the
@@ -3204,7 +3087,7 @@ def _invert(eq, *symbols, **kwargs):
 
     >>> invert(sqrt(x + y) - 2)
     (4, x + y)
-    >>> invert(sqrt(x + y) + 2)  # note +2 instead of -2
+    >>> invert(sqrt(x + y) - 2)
     (4, x + y)
 
     If the exponent is an Integer, setting ``integer_power`` to True
@@ -3276,12 +3159,9 @@ def _invert(eq, *symbols, **kwargs):
             if any(_ispow(i) for i in (ad, bd)):
                 a_base, a_exp = ad.as_base_exp()
                 b_base, b_exp = bd.as_base_exp()
-                if a_base == b_base and a_exp.extract_additively(b_exp) is None:
-                    # a = -b and exponents do not have canceling terms/factors
-                    # e.g. if exponents were 3*x and x then the ratio would have
-                    # an exponent of 2*x: one of the roots would be lost
-                    rat = powsimp(powdenest(ad/bd))
-                    lhs = rat
+                if a_base == b_base:
+                    # a = -b
+                    lhs = powsimp(powdenest(ad/bd))
                     rhs = -bi/ai
                 else:
                     rat = ad/bd
@@ -3423,7 +3303,7 @@ def unrad(eq, *syms, **flags):
 
     """
 
-    uflags = {"check": False, "simplify": False}
+    uflags = dict(check=False, simplify=False)
 
     def _cov(p, e):
         if cov:
@@ -3496,7 +3376,7 @@ def unrad(eq, *syms, **flags):
         return
 
     cov, nwas, rpt = [flags.setdefault(k, v) for k, v in
-        sorted({"cov": [], "n": None, "rpt": 0}.items())]
+        sorted(dict(cov=[], n=None, rpt=0).items())]
 
     # preconditioning
     eq = powdenest(factor_terms(eq, radical=True, clear=True))
@@ -3721,7 +3601,7 @@ def unrad(eq, *syms, **flags):
                 rpt > 3):
         raise NotImplementedError('Cannot remove all radicals')
 
-    flags.update({"cov": cov, "n": len(rterms), "rpt": rpt})
+    flags.update(dict(cov=cov, n=len(rterms), rpt=rpt))
     neq = unrad(eq, *syms, **flags)
     if neq:
         eq, cov = neq

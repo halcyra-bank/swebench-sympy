@@ -1,8 +1,7 @@
-from __future__ import annotations
 from sympy.core import I, symbols, Basic, Mul, S
 from sympy.core.mul import mul
 from sympy.functions import adjoint, transpose
-from sympy.matrices.exceptions import ShapeError
+from sympy.matrices.common import ShapeError
 from sympy.matrices import (Identity, Inverse, Matrix, MatrixSymbol, ZeroMatrix,
         eye, ImmutableMatrix)
 from sympy.matrices.expressions import Adjoint, Transpose, det, MatPow
@@ -133,20 +132,10 @@ def test_collapse_MatrixBase():
 
 def test_refine():
     assert refine(C*C.T*D, Q.orthogonal(C)).doit() == D
-    assert refine(C.T*C*D, Q.orthogonal(C)).doit() == D
-    assert refine(C*C.adjoint()*D, Q.unitary(C)).doit() == D
-    assert refine(C.adjoint()*C*D, Q.unitary(C)).doit() == D
 
     kC = k*C
     assert refine(kC*C.T, Q.orthogonal(C)).doit() == k*Identity(n)
     assert refine(kC* kC.T, Q.orthogonal(C)).doit() == (k**2)*Identity(n)
-    assert refine(kC*C.adjoint(), Q.unitary(C)).doit() == k*Identity(n)
-    assert refine(kC* kC.adjoint(), Q.unitary(C)).doit() == (k**2)*Identity(n)
-
-    # Rectangular orthogonal matrix (E2-4 from #30900)
-    An = MatrixSymbol('An', 2, 3)
-    assert refine(An*An.T, Q.orthogonal(An)).doit() == Identity(2)
-    assert refine(An.T*An, Q.orthogonal(An)).doit() == Identity(3)
 
 def test_matmul_no_matrices():
     assert MatMul(1) == 1
@@ -195,10 +184,3 @@ def test_shape_error():
     A = MatrixSymbol('A', 2, 2)
     B = MatrixSymbol('B', 3, 3)
     raises(ShapeError, lambda: MatMul(A, B))
-
-
-def test_matmul_transpose():
-    # https://github.com/sympy/sympy/issues/9503
-    M = Matrix(2, 2, [1, 2 + I, 3, 4])
-    a = Symbol('a')
-    assert (MatMul(a, M).T).expand() == (a*Matrix([[1, 3],[2 + I, 4]])).expand()

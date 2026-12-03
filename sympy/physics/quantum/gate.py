@@ -12,7 +12,6 @@ Medium Term Todo:
 * Get UGate to work with either sympy/numpy matrices and output either
   format. This should also use the matrix slots.
 """
-from __future__ import annotations
 
 from itertools import chain
 import random
@@ -38,7 +37,7 @@ from sympy.physics.quantum.operator import (UnitaryOperator, Operator,
 from sympy.physics.quantum.matrixutils import matrix_tensor_product, matrix_eye
 from sympy.physics.quantum.matrixcache import matrix_cache
 
-from sympy.matrices.matrixbase import MatrixBase
+from sympy.matrices.matrices import MatrixBase
 
 from sympy.utilities.iterables import is_sequence
 
@@ -626,7 +625,6 @@ class IdentityGate(OneQubitGate):
     ========
 
     """
-    is_hermitian = True
     gate_name = '1'
     gate_name_latex = '1'
 
@@ -808,7 +806,6 @@ class PhaseGate(OneQubitGate):
     ========
 
     """
-    is_hermitian =  False
     gate_name = 'S'
     gate_name_latex = 'S'
 
@@ -837,7 +834,6 @@ class TGate(OneQubitGate):
     ========
 
     """
-    is_hermitian = False
     gate_name = 'T'
     gate_name_latex = 'T'
 
@@ -865,7 +861,7 @@ Phase = S = PhaseGate
 #-----------------------------------------------------------------------------
 
 
-class CNotGate(HermitianOperator, CGate, TwoQubitGate): # type: ignore
+class CNotGate(HermitianOperator, CGate, TwoQubitGate):
     """Two qubit controlled-NOT.
 
     This gate performs the NOT or X gate on the target qubit if the control
@@ -993,7 +989,6 @@ class SwapGate(TwoQubitGate):
     ========
 
     """
-    is_hermitian = True
     gate_name = 'SWAP'
     gate_name_latex = r'\text{SWAP}'
 

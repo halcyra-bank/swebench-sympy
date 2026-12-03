@@ -1,5 +1,4 @@
 from __future__ import annotations
-import itertools
 from sympy.core.exprtools import factor_terms
 from sympy.core.numbers import Integer, Rational
 from sympy.core.singleton import S
@@ -69,7 +68,8 @@ def continued_fraction(a) -> list:
                         # (a + b*sqrt(c))/d
                         c = c.base
                         return continued_fraction_periodic(a, d, c, b)
-    raise ValueError(f"expecting a rational or quadratic irrational, not {e}")
+    raise ValueError(
+        'expecting a rational or quadratic irrational, not %s' % e)
 
 
 def continued_fraction_periodic(p, q, d=0, s=1) -> list:
@@ -134,7 +134,7 @@ def continued_fraction_periodic(p, q, d=0, s=1) -> list:
     p, q, d, s = list(map(as_int, [p, q, d, s]))
 
     if d < 0:
-        raise ValueError(f"expected non-negative for `d` but got {d}")
+        raise ValueError("expected non-negative for `d` but got %s" % d)
 
     if q == 0:
         raise ValueError("The denominator cannot be 0.")
@@ -213,7 +213,7 @@ def continued_fraction_reduce(cf):
     >>> continued_fraction_reduce([1, 4, 2, [3, 1]])
     (sqrt(21) + 287)/238
     >>> continued_fraction_reduce([[1]])
-    (sqrt(5) + 1)/2
+    (1 + sqrt(5))/2
     >>> from sympy.ntheory.continued_fraction import continued_fraction_periodic
     >>> continued_fraction_reduce(continued_fraction_periodic(8, 5, 13))
     (sqrt(13) + 8)/5
@@ -301,27 +301,15 @@ def continued_fraction_iterator(x):
 
 
 def continued_fraction_convergents(cf):
-    """Return an iterator over the convergents of a continued fraction (cf).
+    """
+    Return an iterator over the convergents of a continued fraction (cf).
 
-    The parameter should be in either of the following to forms:
-    - A list of partial quotients, possibly with the last element being a list
-    of repeating partial quotients, such as might be returned by
-    continued_fraction and continued_fraction_periodic.
-    - An iterable returning successive partial quotients of the continued
-    fraction, such as might be returned by continued_fraction_iterator.
-
-    In computing the convergents, the continued fraction need not be strictly
-    in canonical form (all integers, all but the first positive).
+    The parameter should be an iterable returning successive
+    partial quotients of the continued fraction, such as might be
+    returned by continued_fraction_iterator.  In computing the
+    convergents, the continued fraction need not be strictly in
+    canonical form (all integers, all but the first positive).
     Rational and negative elements may be present in the expansion.
-
-    Generalized continued fractions (with numerators not uniformly unity)
-    are also supported.  Instead of a simple number (the partial quotient),
-    an element of the continued fraction may be a tuple, (numerator,
-    denominator).  So a fraction like 2+2/(3+4/(5+1/6)) would be
-    represented as [2, (2,3), (4,5), (1,6)].  Note that `(1,6)` is
-    equivalent to `6`.  Be sure to use tuples, not lists, for these pairs,
-    to avoid confusion with repeating sequences.  The first element should
-    not be a tuple.
 
     Examples
     ========
@@ -348,50 +336,16 @@ def continued_fraction_convergents(cf):
     104348/33215
     208341/66317
 
-    >>> it = continued_fraction_convergents([1, [1, 2]])  # sqrt(3)
-    >>> for n in range(7):
-    ...     print(next(it))
-    1
-    2
-    5/3
-    7/4
-    19/11
-    26/15
-    71/41
-
-    >>> list(continued_fraction_convergents([1, (-1, 3), (-6, 1), (-2, 3)]))
-    [1, 2/3, 4/3, 16/15]
-
     See Also
     ========
 
-    continued_fraction_iterator, continued_fraction, continued_fraction_periodic
+    continued_fraction_iterator
 
     """
-    if isinstance(cf, list):
-        if not cf:
-            return
-        if isinstance(cf[-1], list):
-            cf = itertools.chain(cf[:-1], itertools.cycle(cf[-1]))
     p_2, q_2 = S.Zero, S.One
     p_1, q_1 = S.One, S.Zero
-    cf = iter(cf)
-    # Outside the loop saves checking every time.
-    a = next(cf, None)
-    if a is None:
-        return
-    if isinstance(a, tuple):
-        raise ValueError("First element of continued fraction should not be a tuple.")
-    p, q = a*p_1 + p_2, a*q_1 + q_2
-    p_2, q_2 = p_1, q_1
-    p_1, q_1 = p, q
-    yield p/q
     for a in cf:
-        if isinstance(a, tuple):
-            b, a = a
-        else:
-            b = 1
-        p, q = a*p_1 + b*p_2, a*q_1 + b*q_2
+        p, q = a*p_1 + p_2, a*q_1 + q_2
         p_2, q_2 = p_1, q_1
         p_1, q_1 = p, q
         yield p/q

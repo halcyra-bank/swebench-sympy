@@ -12,14 +12,14 @@
 [![SymPy Banner](https://github.com/sympy/sympy/raw/master/banner.svg)](https://sympy.org/)
 
 
-See the [AUTHORS](https://github.com/sympy/sympy/blob/master/AUTHORS) file for the list of authors.
+See the [AUTHORS](AUTHORS) file for the list of authors.
 
 And many more people helped on the SymPy mailing list, reported bugs,
 helped organize SymPy's participation in the Google Summer of Code, the
 Google Highly Open Participation Contest, Google Code-In, wrote and
 blogged about SymPy...
 
-License: New BSD License (see the [LICENSE](https://github.com/sympy/sympy/blob/master/LICENSE) file for details) covers all
+License: New BSD License (see the [LICENSE](LICENSE) file for details) covers all
 files in the sympy repository unless stated otherwise.
 
 Our mailing list is at
@@ -32,7 +32,7 @@ community.
 ## Download
 
 The recommended installation method is through Anaconda,
-<https://www.anaconda.com/products/distribution>
+<https://www.anaconda.com/download/>
 
 You can also get the latest version of SymPy from
 <https://pypi.python.org/pypi/sympy/>
@@ -88,6 +88,12 @@ if SymPy is installed.
 
 ## Installation
 
+SymPy has a hard dependency on the [mpmath](http://mpmath.org/) library
+(version \>= 0.19). You should install it first, please refer to the
+mpmath installation guide:
+
+<https://github.com/fredrik-johansson/mpmath#1-download--installation>
+
 To install SymPy using PyPI, run the following command:
 
     $ pip install sympy
@@ -102,14 +108,14 @@ To install SymPy from GitHub source, first clone SymPy using `git`:
 
 Then, in the `sympy` repository that you cloned, simply run:
 
-    $ pip install .
+    $ python setup.py install
 
 See <https://docs.sympy.org/dev/install.html> for more information.
 
 ## Contributing
 
 We welcome contributions from anyone, even if you are new to open
-source. Please read our [Contributor Guide](https://docs.sympy.org/dev/contributing/index.html)
+source. Please read our [Introduction to Contributing](https://github.com/sympy/sympy/wiki/Introduction-to-contributing)
 page and the [SymPy Documentation Style Guide](https://docs.sympy.org/dev/documentation-style-guide.html). If you
 are new and looking for some way to contribute, a good place to start is
 to look at the issues tagged [Easy to Fix](https://github.com/sympy/sympy/issues?q=is%3Aopen+is%3Aissue+label%3A%22Easy+to+Fix%22).
@@ -120,13 +126,15 @@ by its terms. See [CODE\_OF\_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Tests
 
-To run the tests and doctests, run:
+To execute all tests, run:
 
-    $ python bin/test
-    $ python bin/doctest
+    $./setup.py test
 
-in the repository root. Both commands accept paths to run specific tests
-or doctests. The master branch is automatically tested by GitHub Actions.
+in the current directory.
+
+For the more fine-grained running of tests or doctests, use `bin/test`
+or respectively `bin/doctest`. The master branch is automatically tested
+by GitHub Actions.
 
 To test pull requests, use
 [sympy-bot](https://github.com/sympy/sympy-bot).
@@ -153,12 +161,7 @@ java -jar /usr/local/lib/antlr-4.11.1-complete.jar "$@"
 
 After making changes to `sympy/parsing/latex/LaTeX.g4`, run:
 
-    $ python -m sympy.parsing.latex._build_latex_antlr
-
-To regenerate the Autolev parser and lexer after changing
-`sympy/parsing/autolev/Autolev.g4`, run:
-
-    $ python -m sympy.parsing.autolev._build_autolev_antlr
+    $ ./setup.py antlr
 
 ## Clean
 
@@ -214,7 +217,10 @@ place. Ondřej Čertík is still active in the community but is too busy
 with work and family to play a lead development role.
 
 Since then, a lot more people have joined the development and some
-people have also left. You can see the full list in [AUTHORS](https://github.com/sympy/sympy/blob/master/AUTHORS).
+people have also left. You can see the full list in doc/src/aboutus.rst,
+or online at:
+
+<https://docs.sympy.org/dev/aboutus.html#sympy-development-team>
 
 The git history goes back to 2007 when development moved from svn to hg.
 To see the history before that point, look at

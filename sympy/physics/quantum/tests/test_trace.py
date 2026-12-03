@@ -1,4 +1,3 @@
-from __future__ import annotations
 from sympy.core.containers import Tuple
 from sympy.core.symbol import symbols
 from sympy.matrices.dense import Matrix

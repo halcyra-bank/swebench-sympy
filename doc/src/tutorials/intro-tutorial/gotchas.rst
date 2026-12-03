@@ -101,7 +101,7 @@ you're wrong.  Let's see what really happens
 Changing ``x`` to ``2`` had no effect on ``expr``.  This is because ``x = 2``
 changes the Python variable ``x`` to ``2``, but has no effect on the SymPy
 Symbol ``x``, which was what we used in creating ``expr``.  When we created
-``expr``, the Python variable ``x`` was a Symbol.  After we created it, we
+``expr``, the Python variable ``x`` was a Symbol.  After we created, it, we
 changed the Python variable ``x`` to 2.  But ``expr`` remains the same.  This
 behavior is not unique to SymPy.  All Python programs work this way: if a
 variable is changed, expressions that were already created with that variable
@@ -248,17 +248,20 @@ object.
     <... 'int'>
 
 This is usually not a big deal. Python ints work much the same as SymPy
-Integers, but there is one important exception: division. In SymPy, the
-division of two Integers gives a Rational (which is similar to Python's `Fraction
-<https://docs.python.org/3/library/fractions.html>`_):
+Integers, but there is one important exception:  division.  In SymPy, the
+division of two Integers gives a Rational:
 
     >>> Integer(1)/Integer(3)
     1/3
     >>> type(Integer(1)/Integer(3))
     <class 'sympy.core.numbers.Rational'>
 
-But in Python 3 ``/`` represents  floating point division:
+But in Python ``/`` represents either integer division or floating point
+division, depending on whether you are in Python 2 or Python 3, and depending
+on whether or not you have run ``from __future__ import division`` in Python 2
+which is no longer supported from versions above SymPy 1.5.1:
 
+    >>> from __future__ import division
     >>> 1/2
     0.5
 

@@ -18,7 +18,6 @@ transform matrix multiplication under certain assumptions:
     ...     optimize(expr, [matinv_opt])
     MatrixSolve(A, vector=x)
 """
-from __future__ import annotations
 
 from .ast import Token
 from sympy.matrices import MatrixExpr
@@ -61,12 +60,7 @@ class MatrixSolve(Token, MatrixExpr):
     __slots__ = _fields = ('matrix', 'vector')
 
     _construct_matrix = staticmethod(sympify)
-    _construct_vector = staticmethod(sympify)
 
     @property
     def shape(self):
         return self.vector.shape
-
-    def _eval_derivative(self, x):
-        A, b = self.matrix, self.vector
-        return MatrixSolve(A, b.diff(x) - A.diff(x) * MatrixSolve(A, b))

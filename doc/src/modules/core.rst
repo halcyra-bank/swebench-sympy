@@ -6,12 +6,9 @@ Core
 
 sympify
 -------
-
 .. module:: sympy.core.sympify
 
 .. autofunction:: sympify
-
-.. py:class:: Tbasic
 
 assumptions
 -----------
@@ -27,12 +24,6 @@ cache
 basic
 -----
 .. module:: sympy.core.basic
-
-.. py:class:: collections.abc.Mapping
-
-.. py:class:: collections.abc.Iterable
-
-.. py:class:: _SupportsItems
 
 .. autoclass:: Basic
    :members:
@@ -54,8 +45,6 @@ singleton
 expr
 ----
 .. module:: sympy.core.expr
-
-.. py:class:: MonomKey
 
 .. autoclass:: Expr
    :members:
@@ -83,30 +72,6 @@ symbol
 
 .. autofunction:: var
 
-intfunc
--------
-.. module:: sympy.core.intfunc
-
-.. autofunction:: num_digits
-
-.. autofunction:: trailing
-
-.. autofunction:: ilcm
-
-.. autofunction:: igcd
-
-.. autofunction:: igcd_lehmer
-
-.. autofunction:: igcdex
-
-.. autofunction:: isqrt
-
-.. autofunction:: integer_nthroot
-
-.. autofunction:: integer_log
-
-.. autofunction:: mod_inverse
-
 numbers
 -------
 .. module:: sympy.core.numbers
@@ -133,6 +98,10 @@ numbers
 
 .. autoclass:: RealNumber
    :members:
+
+.. autofunction:: igcd
+
+.. autofunction:: ilcm
 
 .. autofunction:: seterr
 
@@ -199,9 +168,6 @@ numbers
 
 .. autofunction:: mod_inverse
 
-.. autofunction:: equal_valued
-
-
 power
 -----
 .. module:: sympy.core.power
@@ -209,11 +175,13 @@ power
 .. autoclass:: Pow
    :members:
 
+.. autofunction:: integer_nthroot
+
+.. autofunction:: integer_log
+
 mul
 ---
 .. module:: sympy.core.mul
-
-.. py:class:: MonomKey
 
 .. autoclass:: Mul
    :members:

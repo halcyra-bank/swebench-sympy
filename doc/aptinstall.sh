@@ -12,17 +12,8 @@
 
 set -o errexit
 
-browser_packages=(chromium-browser)
-for browser in google-chrome chrome chromium chromium-browser; do
-  if command -v "$browser" >/dev/null 2>&1 && "$browser" --version >/dev/null 2>&1; then
-    browser_packages=()
-    echo "Using existing browser: $browser"
-    break
-  fi
-done
-
-sudo apt-get update
-sudo apt-get install\
+sudo apt update
+sudo apt install\
   texlive-latex-recommended\
   texlive-fonts-recommended\
   texlive-fonts-extra\
@@ -31,9 +22,8 @@ sudo apt-get install\
   dvipng\
   librsvg2-bin\
   imagemagick\
-  "${browser_packages[@]}"\
+  chromium-browser\
+  libcanberra-gtk-module\
   docbook2x\
   graphviz\
   #
-
-sudo dot -c

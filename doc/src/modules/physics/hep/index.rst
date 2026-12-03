@@ -1,7 +1,5 @@
-.. _physics_high_energy_physics:
-
 ===================
-High Energy Physics
+High energy physics
 ===================
 
 .. topic:: Abstract

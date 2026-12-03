@@ -1,52 +1,10 @@
 """Singleton mechanism"""
 
-from __future__ import annotations
-
-from typing import TYPE_CHECKING, overload
 
 from .core import Registry
+from .assumptions import ManagedProperties
 from .sympify import sympify
 
-
-if TYPE_CHECKING:
-    from typing import Any, TypeVar
-
-    from sympy.core.numbers import (
-        Zero as _Zero,
-        One as _One,
-        NegativeOne as _NegativeOne,
-        Half as _Half,
-        ImaginaryUnit as _ImaginaryUnit,
-        Exp1 as _Exp1,
-        Pi as _Pi,
-        GoldenRatio as _GoldenRatio,
-        TribonacciConstant as _TribonacciConstant,
-        EulerGamma as _EulerGamma,
-        Catalan as _Catalan,
-        Infinity as _Infinity,
-        NegativeInfinity as _NegativeInfinity,
-        ComplexInfinity as _ComplexInfinity,
-        NaN as _NaN,
-    )
-    from sympy.logic.boolalg import (
-        BooleanTrue as _BooleanTrue,
-        BooleanFalse as _BooleanFalse,
-    )
-    from sympy.sets.fancysets import (
-        Rationals as _Rationals,
-        Naturals as _Naturals,
-        Naturals0 as _Naturals0,
-        Integers as _Integers,
-        Reals as _Reals,
-        Complexes as _Complexes,
-    )
-    from sympy.sets.sets import UniversalSet as _UniversalSet
-
-    from .basic import Basic
-    from .expr import Expr
-    from .numbers import Float, Integer
-
-    Tbasic = TypeVar('Tbasic', bound=Basic)
 
 class SingletonRegistry(Registry):
     """
@@ -126,49 +84,8 @@ class SingletonRegistry(Registry):
     """
     __slots__ = ()
 
-    Zero: _Zero
-    One: _One
-    NegativeOne: _NegativeOne
-    Half: _Half
-    ImaginaryUnit: _ImaginaryUnit
-    Exp1: _Exp1
-    Pi: _Pi
-    GoldenRatio: _GoldenRatio
-    TribonacciConstant: _TribonacciConstant
-    EulerGamma: _EulerGamma
-    Catalan: _Catalan
-    Infinity: _Infinity
-    NegativeInfinity: _NegativeInfinity
-    ComplexInfinity: _ComplexInfinity
-    NaN: _NaN
-
-    true: _BooleanTrue
-    false: _BooleanFalse
-
-    Complexes: _Complexes
-    Integers: _Integers
-    Naturals: _Naturals
-    Naturals0: _Naturals0
-    Rationals: _Rationals
-    Reals: _Reals
-    UniversalSet: _UniversalSet
-
     # Also allow things like S(5)
-    @overload
-    def __call__(self, a: int, *, strict: bool = False) -> Integer: ... # type: ignore
-    @overload
-    def __call__(self, a: float, *, strict: bool = False) -> Float: ...
-    @overload
-    def __call__(self, a: Expr | complex, *, strict: bool = False) -> Expr: ...
-    @overload
-    def __call__(self, a: Tbasic, *, strict: bool = False) -> Tbasic: ...
-    @overload
-    def __call__(self, a: Any, *, strict: bool = False) -> Basic: ...
-
-    def __call__(self, a, locals=None, convert_xor=True, strict=False, rational=False,
-            evaluate=None):
-        return sympify(a, locals=locals, convert_xor=convert_xor, strict=strict,
-                       rational=rational, evaluate=evaluate) # type: ignore
+    __call__ = staticmethod(sympify)
 
     def __init__(self):
         self._classes_to_install = {}
@@ -208,18 +125,13 @@ class SingletonRegistry(Registry):
         del self._classes_to_install[name]
         return value_to_install
 
-    def __repr__(self) -> str:
-        return "S"
-
-    def __reduce__(self) -> str:
-        # S is a singleton: pickling and copying should return the same
-        # instance so that it compares equal to itself after a round-trip.
+    def __repr__(self):
         return "S"
 
 S = SingletonRegistry()
 
 
-class Singleton(type):
+class Singleton(ManagedProperties):
     """
     Metaclass for singleton classes.
 
@@ -250,8 +162,14 @@ class Singleton(type):
     Instance creation is delayed until the first time the value is accessed.
     (SymPy versions before 1.0 would create the instance during class
     creation time, which would be prone to import cycles.)
+
+    This metaclass is a subclass of ManagedProperties because that is the
+    metaclass of many classes that need to be Singletons (Python does not allow
+    subclasses to have a different metaclass than the superclass, except the
+    subclass may use a subclassed metaclass).
     """
     def __init__(cls, *args, **kwargs):
+        super().__init__(cls, *args, **kwargs)
         cls._instance = obj = Basic.__new__(cls)
         cls.__new__ = lambda cls: obj
         cls.__getnewargs__ = lambda obj: ()
