@@ -152,8 +152,6 @@ class Point(GeometryEntity):
                         'warn' or 'ignore'.'''))
         if any(coords[dim:]):
             raise ValueError('Nonzero coordinates cannot be removed.')
-        if any(a.is_number and im(a) for a in coords):
-            raise ValueError('Imaginary coordinates are not permitted.')
         if not all(isinstance(a, Expr) for a in coords):
             raise TypeError('Coordinates must be valid SymPy expressions.')
 
@@ -167,6 +165,9 @@ class Point(GeometryEntity):
                 f: simplify(nsimplify(f, rational=True))
                  for f in coords.atoms(Float)})
 
+        # Check for non-real coordinates after evaluation
+        if any(not a.is_real for a in coords):
+            raise ValueError('Non-real coordinates are not permitted.')
         # return 2D or 3D instances
         if len(coords) == 2:
             kwargs['_nocheck'] = True
